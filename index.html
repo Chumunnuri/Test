@@ -46,7 +46,7 @@
   <button class="buy" data-upg="def"><b>🛡 방어업 [W]</b><span></span></button>
   <span id="target" style="font-size:13px;color:#aab;min-width:120px"></span>
 </div>
-<div id="help">적 기지 클릭 = 공격 · 중앙 클릭 = 광장 집결 · 내 기지 클릭 = 방어 · P = 일시정지</div>
+<div id="help">적 기지 클릭 = 공격 · 중앙 클릭 = 광장 집결 · 내 기지 클릭 = 방어 · P = 일시정지 · 기지는 사거리 안의 적을 자동 포격</div>
 <div id="overlay"><div><h1 id="result"></h1><button id="restart">다시 하기</button></div></div>
 
 <script>
@@ -75,9 +75,11 @@ const TYPES = {
 const UPG_MAX = 5;
 const upgCost = lv => 60 * (lv + 1);
 const AGGRO = 150;
+const TURRET_R = 190, TURRET_CD = 0.5, TURRET = { dmg: 11, baseMul: 1 };
+const GRACE = 60; // seconds before AI starts attacking bases
 
 // ---------- state ----------
-let teams, units, projs, fx, paused, over, lastT;
+let teams, units, projs, fx, paused, over, lastT, time;
 const PLAYER = 0;
 
 function init() {
@@ -85,9 +87,10 @@ function init() {
     const a = Math.PI / 2 + Math.PI / 4 * i; // player at bottom
     return { id: i, color, name: NAMES[i], x: CX + Math.cos(a) * RING, y: CY + Math.sin(a) * RING,
       hp: BASE_HP, alive: true, isBase: true, money: 0, spawnT: Math.random() * SPAWN_EVERY, count: 0,
-      want: null, target: "center", aiT: 8 + Math.random() * 10, atk: 0, def: 0 };
+      want: null, tcd: 0, target: "center", aiT: 8 + Math.random() * 10, atk: 0, def: 0 };
   });
-  units = []; projs = []; fx = [];
+  units = []; projs = []; fx = []; time = 0;
+  teams[PLAYER].money = 60;
   paused = false; over = false;
   document.getElementById("overlay").style.display = "none";
 }
@@ -199,7 +202,7 @@ function aiThink(team, dt) {
   team.aiT -= dt;
   const threatened = units.some(u => u.alive && u.team !== team.id && Math.hypot(u.x - team.x, u.y - team.y) < 220);
   if (team.hp < BASE_HP * .35 && threatened) { team.target = "home"; return; }
-  if (team.aiT > 0) return;
+  if (team.aiT > 0 || time < GRACE) return;
   team.aiT = 12 + Math.random() * 14;
   const foes = teams.filter(t => t.alive && t.id !== team.id);
   if (!foes.length) return;
@@ -208,7 +211,7 @@ function aiThink(team, dt) {
   foes.sort((a, b) => score(team, a) - score(team, b));
   team.target = foes[Math.random() < .7 ? 0 : Math.min(1, foes.length - 1)].id;
 }
-function score(me, t) { return Math.hypot(t.x - me.x, t.y - me.y) + t.hp * .15; }
+function score(me, t) { return Math.hypot(t.x - me.x, t.y - me.y) + t.hp * .15 + (t.id === PLAYER ? 500 : 0); }
 
 // ---------- strategic abilities ----------
 function ability(u, dt) {
@@ -252,6 +255,20 @@ function update(dt) {
     if (t.id !== PLAYER) aiThink(t, dt);
   }
   buildGrid();
+  time += dt;
+  // base turrets: each base shoots the nearest enemy close to it
+  for (const b of teams) {
+    if (!b.alive) continue;
+    b.tcd -= dt;
+    if (b.tcd > 0) continue;
+    let tg = null, td = TURRET_R;
+    near(b.x, b.y, TURRET_R, o => {
+      if (o.team === b.id || !o.alive) return;
+      const d = Math.hypot(o.x - b.x, o.y - b.y);
+      if (d < td) { td = d; tg = o; }
+    });
+    if (tg) { b.tcd = TURRET_CD; projs.push({ x: b.x, y: b.y, tgt: tg, from: { team: b.id, t: TURRET }, dmg: TURRET.dmg, color: b.color, big: true }); }
+  }
 
   for (const u of units) {
     if (!u.alive) continue;
@@ -383,6 +400,8 @@ function draw() {
       ctx.fillStyle = "rgba(255,255,255,.05)"; shapePath("circle", b.x, b.y, BASE_R); ctx.fill();
       continue;
     }
+    ctx.strokeStyle = b.color; ctx.globalAlpha = .12; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(b.x, b.y, TURRET_R, 0, Math.PI * 2); ctx.stroke();
     ctx.fillStyle = b.color; ctx.globalAlpha = .18; shapePath("circle", b.x, b.y, BASE_R + 18); ctx.fill();
     ctx.globalAlpha = 1; shapePath("circle", b.x, b.y, BASE_R); ctx.fill();
     ctx.fillStyle = "rgba(0,0,0,.25)"; shapePath("circle", b.x, b.y, BASE_R * .55); ctx.fill();
