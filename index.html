@@ -108,10 +108,10 @@ const TYPES = {
   sq:    { shape: "square",   r: 15, hp: 330, dmg: 16, cd: 1.0, range: 0,   speed: 36, cost: 65, reward: 15, baseMul: 1, proj: false },
   dia:   { shape: "diamond",  r: 13, hp: 110, dmg: 18, cd: 1.6, range: 200, speed: 42, cost: 80, reward: 15, baseMul: 6, proj: true },
   // counter unit: very long range, huge bonus damage vs strategic units
-  snipe: { shape: "cross",    r: 10, hp: 40,  dmg: 14, cd: 2.0, range: 270, speed: 50, cost: 45, reward: 10, baseMul: .5, proj: true, vsStrat: 4 },
+  snipe: { shape: "cross",    r: 10, hp: 80,  dmg: 18, cd: 2.0, range: 290, speed: 50, cost: 100, reward: 40, baseMul: .5, proj: true, vsStrat: 7, limit: 3 },
   // strategic weapons: expensive, max 2 each per team, special abilities
   star:  { shape: "star",     r: 20, hp: 900, dmg: 10, cd: 0.9, range: 250,  speed: 40, cost: 250, reward: 60, baseMul: 1, proj: true, strat: true, limit: 2,
-           ability: "storm", abCd: 6, abR: 100, castR: 300, dps: 30, dur: 4 },
+           ability: "storm", abCd: 6, abR: 100, castR: 270, dps: 30, dur: 4 },
   hex:   { shape: "hexagon",  r: 18, hp: 600, dmg: 20, cd: 1.0, range: 110, speed: 44, cost: 220, reward: 50, baseMul: 1, proj: true, strat: true, limit: 2,
            ability: "stasis", abCd: 6, abR: 120, castR: 220, dur: 5 },
   // support: no attack, keeps nearby wounded allies alive
@@ -899,8 +899,8 @@ function draw() {
 const moneyEl = document.getElementById("money"), targetEl = document.getElementById("target");
 const btns = [...document.querySelectorAll(".buy")];
 const TIPS = { tri: "원거리 사수: 사거리 길고 빠름", sq: "탱커: 체력 매우 높고 느림", dia: "공성: 기지에 6배 피해, 사거리 김. 기지는 장갑이 있어 일반 유닛 피해는 35%만 들어감",
-  snipe: "저격수: 초장거리, 전략 유닛에게 4배 피해 (전략 유닛 우선 조준)",
-  star: "전략 · 폭풍: 사거리 300 안에서 적이 가장 몰린 곳에 4초간 타는 장판(반경 100, 초당 30 피해). 쿨타임 6초 (팀당 최대 2)",
+  snipe: "정예 저격수: 사거리 290으로 폭풍 시전 거리보다 길고, 전략 유닛에게 7배 피해 (전략 유닛 우선 조준, 팀당 최대 3)",
+  star: "전략 · 폭풍: 사거리 270 안에서 적이 가장 몰린 곳에 4초간 타는 장판(반경 100, 초당 30 피해). 쿨타임 6초 (팀당 최대 2)",
   hex: "전략 · 약화장: 적이 몰린 곳에 5초간 약화장. 안의 적은 이동속도 -50%, 받는 피해 +50% (전략 유닛은 면역, 팀당 최대 2)",
   heal: "치유사: 공격은 못 하지만 주변 아군 2기를 초당 8씩 회복 (치유끼리도 회복 가능)",
   atk: "모든 유닛 공격력 +15% (최대 5단계)", def: "모든 유닛 받는 피해 -10%, 기지 -8% (최대 5단계)",
@@ -930,7 +930,7 @@ function tipHtml(k) {
   if (TYPES[k]) {
     const t = TYPES[k], dps = t.dmg ? (t.dmg / t.cd).toFixed(1) : "-";
     const bar = (v, max) => `<span class="bar"><i style="width:${Math.min(100, v / max * 100)}%"></i></span>`;
-    return `<div class="hd">${shapeSvg(t.shape)}<b>${NAMES_K[k]}</b><span class="tag${t.strat ? "" : " u"}">${t.strat ? "전략 · 최대 " + t.limit : "유닛"}</span></div>
+    return `<div class="hd">${shapeSvg(t.shape)}<b>${NAMES_K[k]}</b><span class="tag${t.strat ? "" : " u"}">${t.strat ? "전략 · 최대 " + t.limit : t.limit ? "정예 · 최대 " + t.limit : "유닛"}</span></div>
       <div class="grid">
         <span>가격</span><span>💰 ${t.cost}  ·  처치 시 상대 +${t.reward}</span>
         <span>체력 ${t.hp}</span>${bar(t.hp, 900)}
