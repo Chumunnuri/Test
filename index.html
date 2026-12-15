@@ -47,7 +47,7 @@
   <button class="buy" data-type="dia"><b>◆ 공성 [3]</b><span></span></button>
   <button class="buy" data-type="snipe"><b>✚ 저격 [4]</b><span></span></button>
   <button class="buy strat" data-type="star"><b>★ 폭발 [5]</b><span></span></button>
-  <button class="buy strat" data-type="hex"><b>⬢ 세뇌 [6]</b><span></span></button>
+  <button class="buy strat" data-type="hex"><b>⬢ 정지 [6]</b><span></span></button>
   <button class="buy" data-upg="atk"><b>⚔ 공격업 [Q]</b><span></span></button>
   <button class="buy" data-upg="def"><b>🛡 방어업 [W]</b><span></span></button>
   <span id="target" style="font-size:13px;color:#aab;min-width:120px"></span>
@@ -76,7 +76,7 @@ const TYPES = {
   star:  { shape: "star",     r: 20, hp: 700, dmg: 10, cd: 0.9, range: 90,  speed: 40, cost: 250, reward: 60, baseMul: 1, proj: true, strat: true, limit: 2,
            ability: "nova", abCd: 4, abR: 120, abDmg: 26 },
   hex:   { shape: "hexagon",  r: 18, hp: 520, dmg: 8,  cd: 1.0, range: 110, speed: 44, cost: 220, reward: 50, baseMul: 1, proj: true, strat: true, limit: 2,
-           ability: "convert", abCd: 2.5, abR: 170 },
+           ability: "stasis", abCd: 9, abR: 100, castR: 220, dur: 4 },
 };
 const UPG_MAX = 5;
 const upgCost = lv => 60 * (lv + 1);
@@ -234,19 +234,23 @@ function ability(u, dt) {
       if (o.team !== u.team && o.alive && Math.hypot(o.x - u.x, o.y - u.y) < t.abR + o.t.r) hit(u, o, t.abDmg);
     });
     fx.push({ kind: "nova", x: u.x, y: u.y, life: .45, color: teams[u.team].color, r: t.abR });
-  } else if (t.ability === "convert") {
-    // turn the nearest enemy basic or ranged unit into our own
-    let best = null, bd = t.abR;
-    near(u.x, u.y, t.abR, o => {
-      if (o.team === u.team || !o.alive || (o.type !== "basic" && o.type !== "tri")) return;
-      const d = Math.hypot(o.x - u.x, o.y - u.y);
-      if (d < bd) { bd = d; best = o; }
-    });
-    if (!best) return;
+  } else if (t.ability === "stasis") {
+    // freeze every non-strategic enemy in a circle, centred on the densest enemy group in cast range
+    const enemies = [];
+    near(u.x, u.y, t.castR, o => { if (o.team !== u.team && o.alive && !o.t.strat && Math.hypot(o.x - u.x, o.y - u.y) < t.castR) enemies.push(o); });
+    if (enemies.length < 3) return;
+    let c = enemies[0], cn = 0;
+    for (const e of enemies.slice(0, 12)) {
+      let n = 0;
+      for (const o of enemies) if (Math.hypot(o.x - e.x, o.y - e.y) < t.abR) n++;
+      if (n > cn) { cn = n; c = e; }
+    }
     u.ab = t.abCd;
-    teams[best.team].count--; teams[u.team].count++;
-    best.team = u.team;
-    fx.push({ kind: "beam", x: u.x, y: u.y, x2: best.x, y2: best.y, life: .4, color: teams[u.team].color });
+    const cx = c.x, cy = c.y;
+    near(cx, cy, t.abR, o => {
+      if (o.team !== u.team && o.alive && !o.t.strat && Math.hypot(o.x - cx, o.y - cy) < t.abR) o.stun = t.dur;
+    });
+    fx.push({ kind: "stasis", x: cx, y: cy, life: t.dur, dur: t.dur, r: t.abR });
   }
 }
 
@@ -280,6 +284,7 @@ function update(dt) {
   for (const u of units) {
     if (!u.alive) continue;
     const team = teams[u.team], t = u.t;
+    if (u.stun > 0) { u.stun -= dt; continue; }
     u.cd -= dt;
     // a fresh move order makes units ignore fights until they arrive
     if (u.moving) {
@@ -491,6 +496,12 @@ function draw() {
       const k = 1 - f.life / .35;
       ctx.strokeStyle = f.color; ctx.globalAlpha = 1 - k; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.arc(f.x, f.y, f.r + k * 10, 0, Math.PI * 2); ctx.stroke();
+    } else if (f.kind === "stasis") {
+      const a = Math.min(1, f.life / .4, (f.dur - f.life) / .15 + .2);
+      ctx.globalAlpha = .18 * a; ctx.fillStyle = "#bfe6ff";
+      ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2); ctx.fill();
+      ctx.globalAlpha = .7 * a; ctx.strokeStyle = "#dff3ff"; ctx.lineWidth = 2; ctx.setLineDash([4, 6]);
+      ctx.lineDashOffset = performance.now() / 60; ctx.stroke(); ctx.setLineDash([]);
     } else if (f.kind === "order") {
       const k = 1 - f.life / .5;
       ctx.strokeStyle = f.color; ctx.globalAlpha = 1 - k; ctx.lineWidth = 3;
@@ -528,7 +539,7 @@ const btns = [...document.querySelectorAll(".buy")];
 const TIPS = { tri: "원거리 사수: 사거리 길고 빠름", sq: "탱커: 체력 매우 높고 느림", dia: "공성: 기지에 6배 피해, 사거리 김",
   snipe: "저격수: 초장거리, 전략 유닛에게 6배 피해 (전략 유닛 우선 조준)",
   star: "전략 · 폭발체: 주변 적 전체에 주기적 광역 피해 (팀당 최대 2)",
-  hex: "전략 · 세뇌체: 주변 적 기본/사수 유닛을 우리 편으로 전향 (팀당 최대 2)",
+  hex: "전략 · 정지장: 적이 몰린 곳에 4초간 움직이지도 공격하지도 못하는 정지장 (전략 유닛은 면역, 팀당 최대 2)",
   atk: "모든 유닛 공격력 +15% (최대 5단계)", def: "모든 유닛 받는 피해 -10%, 기지 -8% (최대 5단계)" };
 btns.forEach(b => {
   const k = b.dataset.type || b.dataset.upg;
