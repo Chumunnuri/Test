@@ -92,7 +92,7 @@ const FORT = { basic: .35, tri: .35, sq: .5, snipe: .25, star: .4, hex: .4, heal
 for (const k in FORT) TYPES[k].baseMul = FORT[k];
 const BASE_REGEN = 8; // hp/s while no enemy is near
 // guard towers: two per base at its wedge entrance; the base is shielded until both fall
-const TOWER_HP = 1500, TOWER_R = 20, TOWER_DIST = 430, TOWER_SPREAD = .17, TOWER_REWARD = 60;
+const TOWER_HP = 1500, TOWER_R = 20, TOWER_DIST = 555, TOWER_SPREAD = .12, TOWER_REWARD = 60;
 let towers = [];
 const towersUp = id => towers.some(w => w.alive && w.team === id);
 const UPG_MAX = 5;
@@ -608,19 +608,23 @@ function draw() {
     ctx.fillStyle = "rgba(0,0,0,.25)"; shapePath("circle", b.x, b.y, BASE_R * .55); ctx.fill();
     // hp bar
     const w = 110, f = b.hp / BASE_HP;
-    ctx.fillStyle = "rgba(0,0,0,.6)"; ctx.fillRect(b.x - w / 2, b.y - BASE_R - 26, w, 9);
+    // hp bar and upgrade levels sit on the outer side of the base, clear of its guard towers
+    const ux = (b.x - CX) / RING, uy = (b.y - CY) / RING, ld = BASE_R + 40 + Math.abs(ux) * 50;
+    let lx = b.x + ux * ld, ly = b.y + uy * ld;
+    if (Math.abs(uy) < .5) { lx = b.x + ux * 30; ly = b.y + BASE_R + 54; } // side bases: just below
+    ctx.fillStyle = "rgba(0,0,0,.6)"; ctx.fillRect(lx - w / 2, ly - 16, w, 9);
     ctx.fillStyle = f > .5 ? "#7be37b" : f > .25 ? "#ffd54a" : "#ff5a5a";
-    ctx.fillRect(b.x - w / 2 + 1, b.y - BASE_R - 25, (w - 2) * f, 7);
+    ctx.fillRect(lx - w / 2 + 1, ly - 15, (w - 2) * f, 7);
     ctx.fillStyle = "#fff"; ctx.font = "bold 18px system-ui, sans-serif"; ctx.textAlign = "center";
     ctx.fillText(b.id === PLAYER ? "나" : "", b.x, b.y + 6);
     // upgrade levels above the hp bar
     ctx.font = "bold 15px system-ui, sans-serif";
-    ctx.fillStyle = "rgba(0,0,0,.55)"; ctx.fillRect(b.x - 98, b.y - BASE_R - 50, 196, 20);
-    ctx.fillStyle = b.atk ? "#ffb4a0" : "#aab"; ctx.fillText("⚔" + b.atk, b.x - 76, b.y - BASE_R - 34);
-    ctx.fillStyle = b.def ? "#a0d8ff" : "#aab"; ctx.fillText("🛡" + b.def, b.x - 38, b.y - BASE_R - 34);
-    ctx.fillStyle = b.spd ? "#b6f5a0" : "#aab"; ctx.fillText("⏩" + b.spd, b.x, b.y - BASE_R - 34);
-    ctx.fillStyle = b.mov ? "#ffe08a" : "#aab"; ctx.fillText("👟" + b.mov, b.x + 38, b.y - BASE_R - 34);
-    ctx.fillStyle = b.eco ? "#ffd54a" : "#aab"; ctx.fillText("💰" + b.eco, b.x + 76, b.y - BASE_R - 34);
+    ctx.fillStyle = "rgba(0,0,0,.55)"; ctx.fillRect(lx - 98, ly - 4, 196, 20);
+    ctx.fillStyle = b.atk ? "#ffb4a0" : "#aab"; ctx.fillText("⚔" + b.atk, lx - 76, ly + 12);
+    ctx.fillStyle = b.def ? "#a0d8ff" : "#aab"; ctx.fillText("🛡" + b.def, lx - 38, ly + 12);
+    ctx.fillStyle = b.spd ? "#b6f5a0" : "#aab"; ctx.fillText("⏩" + b.spd, lx, ly + 12);
+    ctx.fillStyle = b.mov ? "#ffe08a" : "#aab"; ctx.fillText("👟" + b.mov, lx + 38, ly + 12);
+    ctx.fillStyle = b.eco ? "#ffd54a" : "#aab"; ctx.fillText("💰" + b.eco, lx + 76, ly + 12);
   }
 
   // units: basic first, then advanced with glow
