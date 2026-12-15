@@ -90,8 +90,10 @@ const UPG_MAX = 5;
 const AI_WEIGHTS = [["tri", 20], ["sq", 13], ["dia", 7], ["snipe", 5], ["heal", 6], ["star", 8], ["hex", 7],
   ["atk", 9], ["def", 9], ["spd", 9], ["mov", 7]];
 const AI_TOTAL = AI_WEIGHTS.reduce((s, [, w]) => s + w, 0);
-const UPG_PRICE = { atk: 60, def: 60, spd: 60, mov: 40 };
-const upgCost = (lv, kind) => UPG_PRICE[kind] * (lv + 1);
+// steep curve: level 1 is cheap, stacking levels gets expensive fast (80, 180, 300, 440, 600)
+const UPG_PRICE = { atk: 80, def: 80, spd: 80, mov: 55 };
+const UPG_CURVE = [1, 2.25, 3.75, 5.5, 7.5];
+const upgCost = (lv, kind) => Math.round(UPG_PRICE[kind] * UPG_CURVE[Math.min(lv, UPG_CURVE.length - 1)] / 5) * 5;
 // anti-siege: steady income, and fighting at home is easier
 const INCOME = 1;          // money per second for every living base
 const HOME_DEF = .25;      // units near their own base take 25% less damage
