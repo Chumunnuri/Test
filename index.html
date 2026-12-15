@@ -6,12 +6,13 @@
 <title>도형 전쟁 (Shape War)</title>
 <meta name="claude:search" content="A top-down browser strategy game where eight colored bases ring a dark map and endlessly spawn small geometric units. The player sends their circle army to attack enemy bases or the center plaza, earns coins per kill, and buys triangles, squares, diamonds, snipers, star and hexagon strategic units, plus attack and defense upgrades. Last base standing wins; minimalist flat-shape art style.">
 <style>
-  html, body { margin: 0; height: 100%; background: #1b1d21; overflow: hidden;
+  html, body { margin: 0; height: 100%; background: #04050a; overflow: hidden;
     font-family: system-ui, -apple-system, "Segoe UI", "Noto Sans KR", sans-serif; color: #e8e8e8; }
   canvas { display: block; touch-action: none; }
   #hud { position: fixed; top: 10px; left: 0; right: 0; margin: 0 auto; width: fit-content; box-sizing: border-box;
     display: flex; gap: 8px; align-items: center; padding: 8px 12px;
-    background: rgba(10,12,16,.72); border: 1px solid rgba(255,255,255,.08); border-radius: 10px;
+    background: rgba(6,10,20,.78); border: 1px solid rgba(41,231,255,.35); border-radius: 10px;
+    box-shadow: 0 0 18px rgba(41,231,255,.18), inset 0 0 12px rgba(41,231,255,.06);
     user-select: none; flex-wrap: wrap; justify-content: center; max-width: 96vw; }
   #fold { background: none; border: 1px solid rgba(255,255,255,.15); color: #ccd; border-radius: 8px;
     width: 34px; height: 34px; cursor: pointer; font-size: 13px; }
@@ -19,11 +20,11 @@
   body.min #help { display: none; }
   @media (max-width: 600px) { .buy { padding: 4px 7px; font-size: 12px; } .buy b { font-size: 12px; } body #help { white-space: normal; text-align: center; } }
   #money { font-weight: 700; font-size: 18px; min-width: 84px; color: #ffd54a; }
-  .buy { background: rgba(255,255,255,.06); color: #e8e8e8; border: 1px solid rgba(255,255,255,.15);
+  .buy { background: rgba(41,231,255,.05); color: #e6f7ff; border: 1px solid rgba(41,231,255,.3);
     border-radius: 8px; padding: 6px 10px; cursor: pointer; font: inherit; font-size: 13px; line-height: 1.25; }
-  .buy:hover:not(:disabled) { background: rgba(255,255,255,.14); }
+  .buy:hover:not(:disabled) { background: rgba(41,231,255,.16); box-shadow: 0 0 10px rgba(41,231,255,.35); }
   .buy:disabled { opacity: .4; cursor: default; }
-  .buy.strat { border-color: rgba(255,213,74,.45); }
+  .buy.strat { border-color: rgba(255,94,196,.6); }
   .buy b { display: block; font-size: 14px; }
   #help { position: fixed; bottom: 10px; left: 0; right: 0; margin: 0 auto; width: fit-content; max-width: 94vw; box-sizing: border-box;
     padding: 6px 12px; font-size: 12px; color: #aab; background: rgba(10,12,16,.6); border-radius: 8px;
@@ -65,7 +66,7 @@
 const W = 1600, H = 1600, CX = W / 2, CY = H / 2;
 const RING = 640, PLAZA_R = 140, BASE_R = 46, BASE_HP = 4000;
 const SPAWN_EVERY = 1.1, UNIT_CAP = 90;
-const COLORS = ["#4fa3ff", "#ff5a5a", "#ffc23d", "#5ad16b", "#b57bff", "#ff8a3d", "#3de0d0", "#ff6fb5"];
+const COLORS = ["#3fa9ff", "#ff4560", "#ffd23f", "#3dff7a", "#b86bff", "#ff8a2a", "#2ff0e0", "#ff5ec4"];
 const NAMES = ["파랑(나)", "빨강", "노랑", "초록", "보라", "주황", "청록", "분홍"];
 
 // shape, radius, hp, damage, attack cooldown (s), range, speed (px/s), cost, kill reward, base damage multiplier, projectile?
@@ -131,7 +132,7 @@ const TURRET_R = 190, TURRET_CD = 1.0, TURRET = { dmg: 9, baseMul: 1 };
 const GRACE = 60; // seconds before AI starts attacking bases
 
 // ---------- state ----------
-let teams, units, projs, fx, paused, over, lastT, time;
+let teams, units, projs, fx, paused, over, lastT, time, shake = 0;
 const PLAYER = 0;
 
 function init() {
@@ -210,6 +211,7 @@ function near(x, y, r, fn) {
 function hit(attacker, victim, dmg) {
   if (!victim.alive) return;
   dmg *= 1 + .15 * teams[attacker.team].atk;
+  victim.flashT = time;
   if (victim.isTower) {
     victim.hp -= dmg * attacker.t.baseMul * (1 - .08 * teams[victim.team].def);
     if (victim.hp <= 0) {
@@ -218,6 +220,7 @@ function hit(attacker, victim, dmg) {
       killer.money += TOWER_REWARD;
       if (killer.id === PLAYER) fx.push({ kind: "coin", x: victim.x, y: victim.y, life: 1.4, text: "+" + TOWER_REWARD });
       fx.push({ kind: "boom", x: victim.x, y: victim.y, life: .6, color: victim.color });
+      shake = Math.max(shake, 8);
     }
     return;
   }
@@ -240,6 +243,8 @@ function hit(attacker, victim, dmg) {
     killer.money += bounty;
     if (killer.id === PLAYER) fx.push({ kind: "coin", x: victim.x, y: victim.y, life: 1, text: "+" + bounty });
     fx.push({ kind: "pop", x: victim.x, y: victim.y, life: .35, color: teams[victim.team].color, r: victim.t.r });
+    if (fx.length < 400) fx.push({ kind: "shards", x: victim.x, y: victim.y, life: .5, color: teams[victim.team].color,
+      parts: Array.from({ length: victim.type === "basic" ? 4 : 8 }, () => ({ a: Math.random() * 6.283, v: 14 + Math.random() * 22 + victim.t.r, s: 1.5 + Math.random() * victim.t.r * .25 })) });
   }
 }
 
@@ -248,6 +253,7 @@ function destroyBase(b, killer) {
   killer.money += 100;
   if (killer.id === PLAYER) fx.push({ kind: "coin", x: b.x, y: b.y, life: 1.6, text: "+100" });
   fx.push({ kind: "boom", x: b.x, y: b.y, life: .8, color: b.color });
+  shake = 16;
   for (const u of units) if (u.team === b.id && u.alive) {
     u.alive = false; fx.push({ kind: "pop", x: u.x, y: u.y, life: .35, color: b.color, r: u.t.r });
   }
@@ -375,7 +381,7 @@ function update(dt) {
       const d = Math.hypot(o.x - b.x, o.y - b.y);
       if (d < td) { td = d; tg = o; }
     });
-    if (tg) { b.tcd = TURRET_CD; projs.push({ x: b.x, y: b.y, tgt: tg, from: { team: b.id, t: TURRET }, dmg: TURRET.dmg, color: b.color, big: true }); }
+    if (tg) { b.aim = Math.atan2(tg.y - b.y, tg.x - b.x); b.tcd = TURRET_CD; projs.push({ x: b.x, y: b.y, tgt: tg, from: { team: b.id, t: TURRET }, dmg: TURRET.dmg, color: b.color, big: true }); }
   }
 
   // focus targets follow their unit; when it dies the order becomes "hold that spot"
@@ -508,7 +514,7 @@ function update(dt) {
     const dx = tg.x - p.x, dy = tg.y - p.y, d = Math.hypot(dx, dy), sp = 420 * dt;
     const hitR = tg.isTower ? TOWER_R : tg.isBase ? BASE_R : tg.t.r;
     if (d < sp + hitR * .5) { hit(p.from, tg, p.dmg); p.done = true; }
-    else { p.x += dx / d * sp; p.y += dy / d * sp; }
+    else { p.lx = p.x - dx / d * 14; p.ly = p.y - dy / d * 14; p.x += dx / d * sp; p.y += dy / d * sp; }
   }
   projs = projs.filter(p => !p.done);
 
@@ -516,6 +522,7 @@ function update(dt) {
     if (!u.alive) teams[u.team].count--;
     return u.alive;
   });
+  shake *= Math.pow(.02, dt);
   for (const f of fx) { f.life -= dt; if (f.kind === "coin") f.y -= 30 * dt; }
   fx = fx.filter(f => f.life > 0);
 }
@@ -564,29 +571,71 @@ function shapePath(shape, x, y, r) {
   else if (shape === "diamond") { ctx.moveTo(x, y - r * 1.2); ctx.lineTo(x + r, y); ctx.lineTo(x, y + r * 1.2); ctx.lineTo(x - r, y); ctx.closePath(); }
 }
 
-function draw() {
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.fillStyle = "#1b1d21"; ctx.fillRect(0, 0, cv.width, cv.height);
-  ctx.setTransform(scale, 0, 0, scale, ox, oy);
-
-  // floor
-  ctx.fillStyle = "#2a2d33"; ctx.beginPath(); ctx.arc(CX, CY, RING + 120, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = "rgba(255,255,255,.04)"; ctx.lineWidth = 2;
-  for (let i = 0; i < 8; i++) {
-    const b = teams[i]; ctx.beginPath(); ctx.moveTo(CX, CY); ctx.lineTo(b.x, b.y); ctx.stroke();
+// ---------- ground (neon): drawn as vectors so it stays sharp at any zoom ----------
+const NEON = "#29e7ff";
+let floorGrad = null;
+// fake glow without shadowBlur: wide faint strokes under a thin bright one
+function glowStroke(color, w) {
+  ctx.strokeStyle = color;
+  ctx.globalAlpha = .08; ctx.lineWidth = w * 6; ctx.stroke();
+  ctx.globalAlpha = .22; ctx.lineWidth = w * 2.5; ctx.stroke();
+  ctx.globalAlpha = 1; ctx.lineWidth = w; ctx.stroke();
+}
+function drawGround() {
+  const FR = RING + 120;
+  if (!floorGrad) {
+    floorGrad = ctx.createRadialGradient(CX, CY, 0, CX, CY, FR);
+    floorGrad.addColorStop(0, "#121726"); floorGrad.addColorStop(.7, "#0b0f1a"); floorGrad.addColorStop(1, "#070910");
   }
-  // walls
+  ctx.fillStyle = floorGrad; ctx.beginPath(); ctx.arc(CX, CY, FR, 0, Math.PI * 2); ctx.fill();
+  // grid, clipped to the arena
+  ctx.save(); ctx.beginPath(); ctx.arc(CX, CY, FR, 0, Math.PI * 2); ctx.clip();
+  ctx.strokeStyle = "rgba(41,231,255,.07)"; ctx.lineWidth = 1.5; ctx.beginPath();
+  for (let g = 0; g <= W; g += 64) { ctx.moveTo(g, 0); ctx.lineTo(g, H); ctx.moveTo(0, g); ctx.lineTo(W, g); }
+  ctx.stroke();
+  // each wedge glows faintly in its owner's colour
+  for (let i = 0; i < 8; i++) {
+    const a = Math.PI / 2 + Math.PI / 4 * i;
+    ctx.fillStyle = teams[i].alive ? teams[i].color : "#000";
+    ctx.globalAlpha = teams[i].alive ? .06 : .3;
+    ctx.beginPath(); ctx.arc(CX, CY, FR, a - Math.PI / 8, a + Math.PI / 8); ctx.arc(CX, CY, WALL_IN, a + Math.PI / 8, a - Math.PI / 8, true); ctx.closePath(); ctx.fill();
+  }
+  ctx.globalAlpha = 1; ctx.restore();
+  // arena rim
+  ctx.beginPath(); ctx.arc(CX, CY, FR, 0, Math.PI * 2); glowStroke(NEON, 3);
+  ctx.strokeStyle = "rgba(41,231,255,.12)"; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(CX, CY, WALL_IN, 0, Math.PI * 2); ctx.stroke();
+  // walls: dark slab with neon edges
   ctx.lineCap = "round";
   for (let i = 0; i < 8; i++) {
     const a = Math.PI / 2 + Math.PI / 4 * i + Math.PI / 8, c = Math.cos(a), sn = Math.sin(a);
-    ctx.strokeStyle = "#111317"; ctx.lineWidth = 26;
-    ctx.beginPath(); ctx.moveTo(CX + c * WALL_IN, CY + sn * WALL_IN); ctx.lineTo(CX + c * WALL_OUT, CY + sn * WALL_OUT); ctx.stroke();
-    ctx.strokeStyle = "#4a4f58"; ctx.lineWidth = 16; ctx.stroke();
+    const x1 = CX + c * WALL_IN, y1 = CY + sn * WALL_IN, x2 = CX + c * WALL_OUT, y2 = CY + sn * WALL_OUT;
+    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2);
+    glowStroke("#b04dff", 22);
+    ctx.strokeStyle = "#0a0c14"; ctx.lineWidth = 16; ctx.stroke();
+    ctx.strokeStyle = "rgba(200,140,255,.55)"; ctx.lineWidth = 2; ctx.stroke();
   }
   ctx.lineCap = "butt";
-  // plaza
-  ctx.fillStyle = "#30343b"; ctx.beginPath(); ctx.arc(CX, CY, PLAZA_R, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = "rgba(255,255,255,.08)"; ctx.lineWidth = 3; ctx.stroke();
+  // plaza: concentric neon rings, slowly turning ticks
+  ctx.fillStyle = "rgba(41,231,255,.05)"; ctx.beginPath(); ctx.arc(CX, CY, PLAZA_R, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(CX, CY, PLAZA_R, 0, Math.PI * 2); glowStroke(NEON, 2.5);
+  ctx.strokeStyle = "rgba(41,231,255,.35)"; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.arc(CX, CY, 90, 0, Math.PI * 2); ctx.stroke();
+  ctx.beginPath(); ctx.arc(CX, CY, 40, 0, Math.PI * 2); ctx.stroke();
+  const rot = performance.now() / 6000;
+  ctx.lineWidth = 3; ctx.beginPath();
+  for (let k = 0; k < 16; k++) { const a = rot + k * Math.PI / 8; ctx.moveTo(CX + Math.cos(a) * (PLAZA_R - 12), CY + Math.sin(a) * (PLAZA_R - 12)); ctx.lineTo(CX + Math.cos(a) * (PLAZA_R - 2), CY + Math.sin(a) * (PLAZA_R - 2)); }
+  ctx.stroke();
+}
+
+function draw() {
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.fillStyle = "#04050a"; ctx.fillRect(0, 0, cv.width, cv.height);
+  ctx.setTransform(scale, 0, 0, scale, ox, oy);
+
+  // screen shake (big explosions)
+  if (shake > .2) { ctx.translate((Math.random() - .5) * shake, (Math.random() - .5) * shake); }
+  drawGround();
 
   // player target marker
   const me = teams[PLAYER];
@@ -604,10 +653,17 @@ function draw() {
 
   // guard towers
   for (const w of towers) {
-    if (!w.alive) { ctx.fillStyle = "rgba(255,255,255,.06)"; shapePath("square", w.x, w.y, TOWER_R * .8); ctx.fill(); continue; }
-    ctx.fillStyle = "#15171b"; shapePath("square", w.x, w.y, TOWER_R + 3); ctx.fill();
-    ctx.fillStyle = w.color; shapePath("square", w.x, w.y, TOWER_R); ctx.fill();
-    ctx.fillStyle = "rgba(0,0,0,.35)"; shapePath("circle", w.x, w.y, TOWER_R * .5); ctx.fill();
+    if (!w.alive) { ctx.strokeStyle = "rgba(255,255,255,.12)"; ctx.lineWidth = 2; shapePath("square", w.x, w.y, TOWER_R * .8); ctx.stroke(); continue; }
+    ctx.fillStyle = "#0b0e17"; shapePath("square", w.x, w.y, TOWER_R); ctx.fill();
+    glowStroke(w.color, 3);
+    ctx.fillStyle = w.color; ctx.globalAlpha = .25; shapePath("square", w.x, w.y, TOWER_R * .7); ctx.fill(); ctx.globalAlpha = 1;
+    // turret head turns toward its last shot
+    const ta = w.aim || 0;
+    ctx.fillStyle = w.color; shapePath("circle", w.x, w.y, TOWER_R * .4); ctx.fill();
+    ctx.strokeStyle = w.color; ctx.lineWidth = 5; ctx.lineCap = "round";
+    ctx.beginPath(); ctx.moveTo(w.x, w.y); ctx.lineTo(w.x + Math.cos(ta) * TOWER_R * 1.1, w.y + Math.sin(ta) * TOWER_R * 1.1); ctx.stroke();
+    ctx.lineCap = "butt";
+    if (w.flashT && time - w.flashT < .08) { ctx.fillStyle = "rgba(255,255,255,.5)"; shapePath("square", w.x, w.y, TOWER_R); ctx.fill(); }
     const f = w.hp / TOWER_HP;
     ctx.fillStyle = "rgba(0,0,0,.6)"; ctx.fillRect(w.x - 26, w.y - TOWER_R - 14, 52, 6);
     ctx.fillStyle = f > .5 ? "#7be37b" : f > .25 ? "#ffd54a" : "#ff5a5a"; ctx.fillRect(w.x - 25, w.y - TOWER_R - 13, 50 * f, 4);
@@ -618,12 +674,20 @@ function draw() {
       ctx.fillStyle = "rgba(255,255,255,.05)"; shapePath("circle", b.x, b.y, BASE_R); ctx.fill();
       continue;
     }
-    ctx.strokeStyle = b.color; ctx.globalAlpha = .12; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.arc(b.x, b.y, TURRET_R, 0, Math.PI * 2); ctx.stroke();
-    ctx.fillStyle = b.color; ctx.globalAlpha = .18; shapePath("circle", b.x, b.y, BASE_R + 18); ctx.fill();
-    ctx.globalAlpha = 1; shapePath("circle", b.x, b.y, BASE_R); ctx.fill();
+    ctx.strokeStyle = b.color; ctx.globalAlpha = .16; ctx.lineWidth = 2; ctx.setLineDash([4, 10]);
+    ctx.beginPath(); ctx.arc(b.x, b.y, TURRET_R, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = b.color; ctx.globalAlpha = .12; shapePath("circle", b.x, b.y, BASE_R + 22); ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = "#0b0e17"; shapePath("circle", b.x, b.y, BASE_R); ctx.fill();
+    glowStroke(b.color, 4);
+    ctx.fillStyle = b.color; ctx.globalAlpha = .85; shapePath("hexagon", b.x, b.y, BASE_R * .55); ctx.fill(); ctx.globalAlpha = 1;
+    // rotating outer segments
+    const rot = performance.now() / 2400 * (b.id % 2 ? 1 : -1);
+    ctx.strokeStyle = b.color; ctx.lineWidth = 4;
+    for (let k = 0; k < 3; k++) { ctx.beginPath(); ctx.arc(b.x, b.y, BASE_R + 11, rot + k * 2.094, rot + k * 2.094 + 1.2); ctx.stroke(); }
+    if (b.flashT && time - b.flashT < .08) { ctx.fillStyle = "rgba(255,255,255,.45)"; shapePath("circle", b.x, b.y, BASE_R); ctx.fill(); }
     if (towersUp(b.id)) { ctx.strokeStyle = "rgba(220,240,255,.55)"; ctx.lineWidth = 3; ctx.setLineDash([6, 5]); shapePath("hexagon", b.x, b.y, BASE_R + 8); ctx.stroke(); ctx.setLineDash([]); }
-    ctx.fillStyle = "rgba(0,0,0,.25)"; shapePath("circle", b.x, b.y, BASE_R * .55); ctx.fill();
+
     // hp bar
     const w = 110, f = b.hp / BASE_HP;
     // hp bar and upgrade levels sit on the outer side of the base, clear of its guard towers
@@ -645,11 +709,26 @@ function draw() {
     ctx.fillStyle = b.eco ? "#ffd54a" : "#aab"; ctx.fillText("💰" + b.eco, lx + 76, ly + 12);
   }
 
-  // units: basic first, then advanced with glow
-  for (const u of units) {
-    if (u.type !== "basic") continue;
-    ctx.fillStyle = teams[u.team].color; shapePath("circle", u.x, u.y, u.t.r); ctx.fill();
+  // basic units batched per team: additive halo, then a bright core
+  ctx.globalCompositeOperation = "lighter";
+  for (const tm of teams) {
+    ctx.fillStyle = tm.color; ctx.globalAlpha = .22; ctx.beginPath();
+    for (const u of units) if (u.team === tm.id && u.type === "basic") { ctx.moveTo(u.x + u.t.r * 2.2, u.y); ctx.arc(u.x, u.y, u.t.r * 2.2, 0, Math.PI * 2); }
+    ctx.fill();
   }
+  ctx.globalAlpha = 1; ctx.globalCompositeOperation = "source-over";
+  for (const tm of teams) {
+    ctx.fillStyle = tm.color; ctx.beginPath();
+    for (const u of units) if (u.team === tm.id && u.type === "basic") { ctx.moveTo(u.x + u.t.r, u.y); ctx.arc(u.x, u.y, u.t.r, 0, Math.PI * 2); }
+    ctx.fill();
+  }
+  ctx.fillStyle = "rgba(255,255,255,.7)"; ctx.beginPath();
+  for (const u of units) if (u.type === "basic") { ctx.moveTo(u.x + 2, u.y); ctx.arc(u.x, u.y, 2, 0, Math.PI * 2); }
+  ctx.fill();
+  // hit flash
+  ctx.fillStyle = "rgba(255,255,255,.85)"; ctx.beginPath();
+  for (const u of units) if (u.flashT && time - u.flashT < .07) { ctx.moveTo(u.x + u.t.r, u.y); ctx.arc(u.x, u.y, u.t.r, 0, Math.PI * 2); }
+  ctx.fill();
   for (const u of units) {
     if (u.type === "basic") continue;
     const c = teams[u.team].color;
@@ -659,10 +738,12 @@ function draw() {
       ctx.beginPath(); ctx.arc(u.x, u.y, u.t.r + 9, 0, Math.PI * 2); ctx.stroke();
       ctx.setLineDash([]); ctx.globalAlpha = 1;
     }
-    ctx.shadowColor = c; ctx.shadowBlur = u.t.strat ? 26 : 14;
-    ctx.fillStyle = c; shapePath(u.t.shape, u.x, u.y, u.t.r); ctx.fill();
-    ctx.shadowBlur = 0;
-    ctx.strokeStyle = "rgba(255,255,255,.85)"; ctx.lineWidth = 2; ctx.stroke();
+    // dark body, neon outline with glow, bright inner core
+    ctx.fillStyle = "#0b0e17"; shapePath(u.t.shape, u.x, u.y, u.t.r); ctx.fill();
+    glowStroke(c, u.t.strat ? 3 : 2.2);
+    ctx.fillStyle = c; ctx.globalAlpha = .55; shapePath(u.t.shape, u.x, u.y, u.t.r * .5); ctx.fill(); ctx.globalAlpha = 1;
+    shapePath(u.t.shape, u.x, u.y, u.t.r);
+    if (u.flashT && time - u.flashT < .07) { ctx.fillStyle = "rgba(255,255,255,.6)"; ctx.fill(); }
     if (u.hp < u.t.hp) {
       ctx.fillStyle = "rgba(0,0,0,.6)"; ctx.fillRect(u.x - u.t.r, u.y - u.t.r - 9, u.t.r * 2, 4);
       ctx.fillStyle = "#7be37b"; ctx.fillRect(u.x - u.t.r, u.y - u.t.r - 9, u.t.r * 2 * u.hp / u.t.hp, 4);
@@ -674,15 +755,26 @@ function draw() {
   for (const u of units) if (u.weak > time) { ctx.beginPath(); ctx.arc(u.x, u.y, u.t.r + 3, 0, Math.PI * 2); ctx.stroke(); }
 
   // projectiles
+  ctx.lineCap = "round"; ctx.globalCompositeOperation = "lighter";
   for (const p of projs) {
+    if (p.lx !== undefined) {
+      ctx.strokeStyle = p.color; ctx.globalAlpha = .5; ctx.lineWidth = p.big ? 5 : 3;
+      ctx.beginPath(); ctx.moveTo(p.lx, p.ly); ctx.lineTo(p.x, p.y); ctx.stroke(); ctx.globalAlpha = 1;
+    }
     ctx.fillStyle = p.big ? "#fff" : p.color;
     ctx.beginPath(); ctx.arc(p.x, p.y, p.big ? 5 : 3, 0, Math.PI * 2); ctx.fill();
+    ctx.globalAlpha = .25; ctx.beginPath(); ctx.arc(p.x, p.y, p.big ? 12 : 7, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1;
   }
+  ctx.lineCap = "butt"; ctx.globalCompositeOperation = "source-over";
 
   // fx
   ctx.textAlign = "center";
   for (const f of fx) {
-    if (f.kind === "pop") {
+    if (f.kind === "shards") {
+      const k = 1 - f.life / .5;
+      ctx.fillStyle = f.color; ctx.globalAlpha = 1 - k;
+      for (const q of f.parts) { const d = 4 + k * q.v; shapePath("square", f.x + Math.cos(q.a) * d, f.y + Math.sin(q.a) * d, q.s * (1 - k * .6)); ctx.fill(); }
+    } else if (f.kind === "pop") {
       const k = 1 - f.life / .35;
       ctx.strokeStyle = f.color; ctx.globalAlpha = 1 - k; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.arc(f.x, f.y, f.r + k * 10, 0, Math.PI * 2); ctx.stroke();
