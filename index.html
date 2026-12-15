@@ -87,10 +87,14 @@ const TYPES = {
 };
 // risk: the pricier the unit, the bigger the bounty for whoever kills it (40% of its price)
 for (const k in TYPES) if (TYPES[k].cost) TYPES[k].reward = Math.round(TYPES[k].cost * .4);
+// fortified bases: ordinary units barely scratch them, siege units are the real base-breakers
+const FORT = { basic: .35, tri: .35, sq: .5, snipe: .25, star: .4, hex: .4, heal: 0, dia: 6 };
+for (const k in FORT) TYPES[k].baseMul = FORT[k];
+const BASE_REGEN = 8; // hp/s while no enemy is near
 const UPG_MAX = 5;
 const maxLv = kind => kind === "eco" ? 3 : UPG_MAX;
 const ECO_COST = [180, 360, 600]; // economy: +1 money/s per level
-const AI_WEIGHTS = [["tri", 20], ["sq", 13], ["dia", 7], ["snipe", 5], ["heal", 6], ["star", 8], ["hex", 7],
+const AI_WEIGHTS = [["tri", 20], ["sq", 13], ["dia", 10], ["snipe", 5], ["heal", 6], ["star", 8], ["hex", 7],
   ["atk", 9], ["def", 9], ["spd", 9], ["mov", 7], ["eco", 6]];
 const AI_TOTAL = AI_WEIGHTS.reduce((s, [, w]) => s + w, 0);
 // steep curve: level 1 is cheap, stacking levels gets expensive fast (80, 180, 300, 440, 600)
@@ -193,6 +197,7 @@ function hit(attacker, victim, dmg) {
   dmg *= 1 + .15 * teams[attacker.team].atk;
   if (victim.isBase) {
     victim.hp -= dmg * attacker.t.baseMul * (1 - .08 * victim.def);
+    victim.hitT = time;
     if (victim.hp <= 0) destroyBase(victim, teams[attacker.team]);
     return;
   }
@@ -328,6 +333,7 @@ function update(dt) {
   // base turrets: each base shoots the nearest enemy close to it
   for (const b of teams) {
     if (!b.alive) continue;
+    if (time - (b.hitT || 0) > 5) b.hp = Math.min(BASE_HP, b.hp + BASE_REGEN * dt);
     b.tcd -= dt;
     if (b.tcd > 0) continue;
     let tg = null, td = TURRET_R;
@@ -653,7 +659,7 @@ function draw() {
 // ---------- HUD ----------
 const moneyEl = document.getElementById("money"), targetEl = document.getElementById("target");
 const btns = [...document.querySelectorAll(".buy")];
-const TIPS = { tri: "원거리 사수: 사거리 길고 빠름", sq: "탱커: 체력 매우 높고 느림", dia: "공성: 기지에 6배 피해, 사거리 김",
+const TIPS = { tri: "원거리 사수: 사거리 길고 빠름", sq: "탱커: 체력 매우 높고 느림", dia: "공성: 기지에 6배 피해, 사거리 김. 기지는 장갑이 있어 일반 유닛 피해는 35%만 들어감",
   snipe: "저격수: 초장거리, 전략 유닛에게 4배 피해 (전략 유닛 우선 조준)",
   star: "전략 · 폭발체: 주변 적 전체에 주기적 광역 피해 (팀당 최대 2)",
   hex: "전략 · 정지장: 적이 몰린 곳에 5초간 정지장. 갇힌 적은 움직이지도 공격하지도 못하고 받는 피해 +30% (전략 유닛은 면역, 팀당 최대 2)",
