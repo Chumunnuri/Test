@@ -415,18 +415,20 @@ function update(dt) {
       else [tx, ty] = route(u.x, u.y, tx, ty);
     }
     if (support) {
-      // stay a step behind the most wounded nearby ally; back off when an enemy gets close
-      let w = null, wd = 260;
-      near(u.x, u.y, 260, o => {
-        if (o.team !== u.team || !o.alive || o === u || o.t.ability === "heal" || o.hp >= o.t.hp) return;
+      // go where the wounded are (heal reach is 140, so ~100 away is enough); only dodge an enemy that is right on top of us
+      let w = null, wd = 260, f = null, fd = 400;
+      near(u.x, u.y, 400, o => {
+        if (o.team !== u.team || !o.alive || o === u || o.t.ability === "heal") return;
         const d = Math.hypot(o.x - u.x, o.y - u.y);
-        if (d < wd) { wd = d; w = o; }
+        if (o.hp < o.t.hp && d < wd) { wd = d; w = o; }
+        if (o.type !== "basic" && d < fd) { fd = d; f = o; } // escort the nearest real unit
       });
-      if (threat && tdist < 150) {
+      if (!w && f) { w = f; wd = fd; }
+      if (threat && tdist < 55) {
         const dx = u.x - threat.x, dy = u.y - threat.y, d = Math.hypot(dx, dy) || 1;
         tx = u.x + dx / d * 60; ty = u.y + dy / d * 60;
       } else if (w) {
-        if (wd > 70) [tx, ty] = route(u.x, u.y, w.x, w.y); else tx = ty = null;
+        if (wd > 100) [tx, ty] = route(u.x, u.y, w.x, w.y); else tx = ty = null;
       }
     }
     let vx = 0, vy = 0;
