@@ -29,6 +29,25 @@
   #help { position: fixed; bottom: 10px; left: 0; right: 0; margin: 0 auto; width: fit-content; max-width: 94vw; box-sizing: border-box;
     padding: 6px 12px; font-size: 12px; color: #aab; background: rgba(10,12,16,.6); border-radius: 8px;
     white-space: nowrap; user-select: none; }
+  #tip { position: fixed; z-index: 5; width: 260px; padding: 12px 14px; pointer-events: none; display: none;
+    background: rgba(6,10,20,.94); border: 1px solid rgba(41,231,255,.45); border-radius: 10px; color: #dff6ff;
+    box-shadow: 0 0 22px rgba(41,231,255,.25); font-size: 13px; line-height: 1.45; }
+  #tip.show { display: block; animation: tipIn .12s ease-out; }
+  @keyframes tipIn { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+  #tip .hd { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+  #tip .hd b { font-size: 16px; color: #fff; }
+  #tip .tag { font-size: 11px; padding: 1px 7px; border-radius: 99px; border: 1px solid rgba(255,94,196,.6); color: #ff9ad8; margin-left: auto; }
+  #tip .tag.u { border-color: rgba(41,231,255,.5); color: #7fefff; }
+  #tip .grid { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin: 6px 0; }
+  #tip .grid span:nth-child(odd) { color: #7f9bb0; }
+  #tip .bar { height: 5px; border-radius: 3px; background: rgba(41,231,255,.12); align-self: center; position: relative; }
+  #tip .bar i { position: absolute; inset: 0 auto 0 0; border-radius: 3px; background: linear-gradient(90deg, #29e7ff, #b86bff); }
+  #tip p { margin: 6px 0 0; color: #b8d4e4; }
+  #tip .lv { display: flex; gap: 4px; margin-top: 6px; }
+  #tip .lv i { flex: 1; height: 6px; border-radius: 3px; background: rgba(255,255,255,.1); }
+  #tip .lv i.on { background: #29e7ff; box-shadow: 0 0 6px #29e7ff; }
+  #tip .lv i.nx { background: rgba(41,231,255,.35); }
+  @media (hover: none) { #tip { display: none !important; } }
   #overlay { position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
     background: rgba(0,0,0,.55); }
   #overlay div { background: rgba(14,16,20,.92); padding: 28px 40px; border-radius: 14px; text-align: center;
@@ -57,6 +76,7 @@
   <button class="buy" data-upg="eco"><b>💰 경제업 [T]</b><span></span></button>
   <span id="target" style="font-size:13px;color:#aab;min-width:120px"></span>
 </div>
+<div id="tip"></div>
 <div id="help">기지 사이엔 벽, 옆 기지는 중앙을 돌아서 · 클릭한 곳으로 이동 (가는 길엔 붙은 적만 상대) · 적 유닛 클릭 = 집중 공격 · 적 기지 클릭 = 공격 (입구의 수호탑 2개를 먼저 부숴야 기지가 맞음) · 내 기지 클릭 = 방어 · P = 일시정지 · 휠/핀치 = 확대축소 · 드래그 = 화면 이동 · 0 = 전체 보기</div>
 <div id="overlay"><div><h1 id="result"></h1><button id="restart">다시 하기</button></div></div>
 
@@ -835,10 +855,59 @@ const TIPS = { tri: "원거리 사수: 사거리 길고 빠름", sq: "탱커: �
   spd: "기본 유닛 생산 속도 +20% (최대 5단계)",
   mov: "모든 유닛 이동 속도 +15% (최대 5단계, 다른 업그레이드보다 저렴)",
   eco: "기본 수입 초당 +1원 (최대 3단계: 180/360/600원)" };
+// ---------- rich tooltip card ----------
+const tipEl = document.getElementById("tip");
+const NAMES_K = { tri: "사수", sq: "탱커", dia: "공성", snipe: "저격", star: "폭발", hex: "약화", heal: "치유",
+  atk: "공격 업그레이드", def: "방어 업그레이드", spd: "생산 업그레이드", mov: "이속 업그레이드", eco: "경제 업그레이드" };
+const ICON_K = { atk: "⚔", def: "🛡", spd: "⏩", mov: "👟", eco: "💰" };
+const UPG_EFFECT = { atk: lv => `공격력 +${lv * 15}%`, def: lv => `받는 피해 -${lv * 10}%`, spd: lv => `생산 속도 +${lv * 20}%`,
+  mov: lv => `이동 속도 +${lv * 15}%`, eco: lv => `수입 +${lv}원/초` };
+function shapeSvg(shape) {
+  const c = "#3fa9ff", st = `fill="#0b0e17" stroke="${c}" stroke-width="2.5"`;
+  const pts = (n, r, rot = -Math.PI / 2, inner) => Array.from({ length: n * (inner ? 2 : 1) }, (_, i) => {
+    const rr = inner && i % 2 ? inner : r, a = rot + i * Math.PI * 2 / (n * (inner ? 2 : 1));
+    return (20 + Math.cos(a) * rr).toFixed(1) + "," + (20 + Math.sin(a) * rr).toFixed(1); }).join(" ");
+  const body = { circle: `<circle cx="20" cy="20" r="13" ${st}/>`, square: `<rect x="7" y="7" width="26" height="26" ${st}/>`,
+    triangle: `<polygon points="20,6 33,30 7,30" ${st}/>`, diamond: `<polygon points="20,4 33,20 20,36 7,20" ${st}/>`,
+    cross: `<path d="M15 6h10v9h9v10h-9v9H15v-9H6V15h9z" ${st}/>`, star: `<polygon points="${pts(5, 15, -Math.PI / 2, 6.5)}" ${st}/>`,
+    hexagon: `<polygon points="${pts(6, 14, 0)}" ${st}/>`, pentagon: `<polygon points="${pts(5, 14)}" ${st}/>` }[shape];
+  return `<svg width="40" height="40" viewBox="0 0 40 40" style="filter:drop-shadow(0 0 4px ${c})">${body}</svg>`;
+}
+function tipHtml(k) {
+  const me = teams[PLAYER];
+  if (TYPES[k]) {
+    const t = TYPES[k], dps = t.dmg ? (t.dmg / t.cd).toFixed(1) : "-";
+    const bar = (v, max) => `<span class="bar"><i style="width:${Math.min(100, v / max * 100)}%"></i></span>`;
+    return `<div class="hd">${shapeSvg(t.shape)}<b>${NAMES_K[k]}</b><span class="tag${t.strat ? "" : " u"}">${t.strat ? "전략 · 최대 " + t.limit : "유닛"}</span></div>
+      <div class="grid">
+        <span>가격</span><span>💰 ${t.cost}  ·  처치 시 상대 +${t.reward}</span>
+        <span>체력 ${t.hp}</span>${bar(t.hp, 900)}
+        <span>초당 피해 ${dps}</span>${bar(t.dmg / t.cd || 0, 20)}
+        <span>사거리 ${t.range || "근접"}</span>${bar(t.range || 10, 270)}
+        <span>이동 ${t.speed}</span>${bar(t.speed, 80)}
+        <span>건물 피해</span><span>${t.baseMul >= 1 ? "×" + t.baseMul : Math.round(t.baseMul * 100) + "%"}</span>
+      </div><p>${TIPS[k]}</p>`;
+  }
+  const lv = me[k], max = maxLv(k), nx = lv < max;
+  return `<div class="hd"><span style="font-size:26px">${ICON_K[k]}</span><b>${NAMES_K[k]}</b><span class="tag u">Lv ${lv}/${max}</span></div>
+    <div class="lv">${Array.from({ length: max }, (_, i) => `<i class="${i < lv ? "on" : i === lv ? "nx" : ""}"></i>`).join("")}</div>
+    <div class="grid"><span>지금</span><span>${lv ? UPG_EFFECT[k](lv) : "효과 없음"}</span>
+      <span>다음</span><span>${nx ? UPG_EFFECT[k](lv + 1) + "  ·  💰 " + upgCost(lv, k) : "최대 단계"}</span></div>
+    <p>${TIPS[k]}</p>`;
+}
+let tipKey = null, tipBtn = null;
+function showTip(b) {
+  tipBtn = b; tipKey = b.dataset.type || b.dataset.upg;
+  tipEl.innerHTML = tipHtml(tipKey); tipEl.classList.add("show");
+  const r = b.getBoundingClientRect(), w = tipEl.offsetWidth;
+  tipEl.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + "px";
+  tipEl.style.top = (r.bottom + 8) + "px";
+}
 btns.forEach(b => {
   const k = b.dataset.type || b.dataset.upg;
-  b.title = TIPS[k];
-  b.onclick = () => b.dataset.type ? buy(teams[PLAYER], k) : upgrade(teams[PLAYER], k);
+  b.onclick = () => { b.dataset.type ? buy(teams[PLAYER], k) : upgrade(teams[PLAYER], k); if (tipBtn === b) showTip(b); };
+  b.addEventListener("mouseenter", () => showTip(b));
+  b.addEventListener("mouseleave", () => { tipEl.classList.remove("show"); tipBtn = null; });
 });
 function hud() {
   const me = teams[PLAYER];
