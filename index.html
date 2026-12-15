@@ -89,7 +89,7 @@
 </div>
 <div id="score"></div>
 <div id="tip"></div>
-<div id="help">기지 사이엔 벽, 옆 기지는 중앙을 돌아서 · 클릭한 곳으로 이동 (가는 길엔 붙은 적만 상대) · 적 유닛 클릭 = 집중 공격 · 적 기지 클릭 = 공격 (입구의 수호탑 2개를 먼저 부숴야 기지가 맞음) · 내 기지 클릭 = 방어 · P = 일시정지 · 휠/핀치 = 확대축소 · 드래그 = 화면 이동 · 0 = 전체 보기</div>
+<div id="help">기지 사이엔 벽, 옆 기지는 중앙을 돌아서 · 우클릭(모바일은 탭) = 그곳으로 이동 (가는 길엔 붙은 적만 상대) · 적 유닛 우클릭 = 집중 공격 · 적 기지 우클릭 = 공격 (입구의 수호탑 2개를 먼저 부숴야 기지가 맞음) · 내 기지 우클릭 = 방어 · P = 일시정지 · 휠/핀치 = 확대축소 · 좌클릭 드래그 = 화면 이동 · 0 = 전체 보기</div>
 <div id="overlay"><div><h1 id="result"></h1><button id="restart">다시 하기</button></div></div>
 
 <script>
@@ -104,7 +104,7 @@ const NAMES = ["파랑(나)", "빨강", "노랑", "초록", "보라", "주황", 
 // shape, radius, hp, damage, attack cooldown (s), range, speed (px/s), cost, kill reward, base damage multiplier, projectile?
 const TYPES = {
   basic: { shape: "circle",   r: 6,  hp: 30,  dmg: 6,  cd: 0.8, range: 0,   speed: 78, cost: 0,  reward: 1,  baseMul: 1, proj: false },
-  tri:   { shape: "triangle", r: 10, hp: 50,  dmg: 11, cd: 1.0, range: 130, speed: 62, cost: 30, reward: 8,  baseMul: 1, proj: true },
+  tri:   { shape: "triangle", r: 10, hp: 60,  dmg: 11, cd: 1.0, range: 130, speed: 62, cost: 30, reward: 8,  baseMul: 1, proj: true },
   sq:    { shape: "square",   r: 15, hp: 260, dmg: 16, cd: 1.0, range: 0,   speed: 54, cost: 65, reward: 15, baseMul: 1, proj: false },
   dia:   { shape: "diamond",  r: 13, hp: 110, dmg: 18, cd: 1.6, range: 200, speed: 42, cost: 80, reward: 15, baseMul: 6, proj: true },
   // counter unit: very long range, huge bonus damage vs strategic units
@@ -138,7 +138,7 @@ const AI_WEIGHTS = [["tri", 20], ["sq", 13], ["dia", 10], ["snipe", 5], ["heal",
 const AI_TOTAL = AI_WEIGHTS.reduce((s, [, w]) => s + w, 0);
 // steep curve: level 1 is cheap, stacking levels gets expensive fast (80, 180, 300, 440, 600)
 const UPG_PRICE = { atk: 80, def: 80, spd: 80, mov: 55 };
-const UPG_CURVE = [1, 2.25, 3.75, 5.5, 7.5];
+const UPG_CURVE = [.9, 2.25, 3.75, 5.5, 7.5]; // cheap first level so an early upgrade is a real option
 const upgCost = (lv, kind) => kind === "eco" ? ECO_COST[Math.min(lv, 2)] : Math.round(UPG_PRICE[kind] * UPG_CURVE[Math.min(lv, UPG_CURVE.length - 1)] / 5) * 5;
 // anti-siege: steady income, and fighting at home is easier
 const INCOME = 2;          // money per second for every living base
@@ -328,15 +328,23 @@ function aiThink(team, dt) {
   team.aiT -= dt;
   const threatened = units.some(u => u.alive && u.team !== team.id && Math.hypot(u.x - team.x, u.y - team.y) < 220);
   if (team.hp < BASE_HP * .35 && threatened) { team.target = "home"; return; }
-  if (team.aiT > 0 || time < GRACE) return;
-  team.aiT = 40 + Math.random() * 30;
+  if (time < GRACE) return;
   const foes = teams.filter(t => t.alive && t.id !== team.id);
   if (!foes.length) return;
-  // someone camping the centre? either contest it or hit their (emptier) home
-  const inMid = new Array(8).fill(0);
-  for (const o of units) if (o.alive && Math.hypot(o.x - CX, o.y - CY) < PLAZA_R + 100) inMid[o.team]++;
-  const camper = foes.reduce((m, f) => inMid[f.id] > (m ? inMid[m.id] : 9) ? f : m, null);
-  if (camper && Math.random() < .7) { team.target = Math.random() < .5 ? "center" : camper.id; return; }
+  // someone camping the centre? checked often, and every AI checks on its own, so several teams pile in together
+  team.campT = (team.campT || 0) - dt;
+  if (team.campT <= 0) {
+    team.campT = 15 + Math.random() * 10;
+    const inMid = new Array(8).fill(0);
+    for (const o of units) if (o.alive && Math.hypot(o.x - CX, o.y - CY) < PLAZA_R + 100) inMid[o.team]++;
+    const camper = foes.reduce((m, f) => inMid[f.id] > (m ? inMid[m.id] : 9) ? f : m, null);
+    if (camper && inMid[camper.id] > inMid[team.id] && team.target !== "center" && team.target !== camper.id && Math.random() < .6) {
+      // mostly fight for the plaza itself; sometimes punish the camper's emptier home instead
+      team.target = Math.random() < .75 ? "center" : camper.id; team.aiT = 40 + Math.random() * 20; return;
+    }
+  }
+  if (team.aiT > 0) return;
+  team.aiT = 40 + Math.random() * 30;
   if (Math.random() < .15) { team.target = "center"; return; }
   // prefer near and weak bases
   foes.sort((a, b) => score(team, a) - score(team, b));
@@ -1011,7 +1019,11 @@ cv.addEventListener("wheel", e => {
   e.preventDefault();
   zoomAt(e.clientX * dpr, e.clientY * dpr, Math.exp(-e.deltaY * .0015));
 }, { passive: false });
+cv.addEventListener("contextmenu", e => e.preventDefault());
 cv.addEventListener("pointerdown", e => {
+  // mouse: right button gives orders, left button only drags the view; touch: tap gives orders
+  if (e.pointerType === "mouse" && e.button === 2) { clickAt(e); return; }
+  if (e.pointerType === "mouse" && e.button !== 0) return;
   cv.setPointerCapture(e.pointerId);
   ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (ptrs.size === 1) dragMoved = 0;
@@ -1036,7 +1048,7 @@ const endPtr = e => {
   if (!ptrs.has(e.pointerId)) return;
   ptrs.delete(e.pointerId);
   if (ptrs.size < 2) pinchD = 0;
-  if (e.type === "pointerup" && ptrs.size === 0 && dragMoved <= 6) clickAt(e);
+  if (e.type === "pointerup" && ptrs.size === 0 && dragMoved <= 6 && e.pointerType !== "mouse") clickAt(e);
 };
 cv.addEventListener("pointerup", endPtr);
 cv.addEventListener("pointercancel", endPtr);
