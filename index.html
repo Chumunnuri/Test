@@ -52,7 +52,7 @@
   <button class="buy" data-upg="def"><b>🛡 방어업 [W]</b><span></span></button>
   <span id="target" style="font-size:13px;color:#aab;min-width:120px"></span>
 </div>
-<div id="help">적 기지 클릭 = 공격 · 중앙 클릭 = 광장 집결 · 내 기지 클릭 = 방어 · P = 일시정지 · 휠/핀치 = 확대축소 · 드래그 = 화면 이동 · 0 = 전체 보기</div>
+<div id="help">클릭한 곳으로 이동 (가는 길엔 붙은 적만 상대) · 적 기지 클릭 = 공격 · 내 기지 클릭 = 방어 · P = 일시정지 · 휠/핀치 = 확대축소 · 드래그 = 화면 이동 · 0 = 전체 보기</div>
 <div id="overlay"><div><h1 id="result"></h1><button id="restart">다시 하기</button></div></div>
 
 <script>
@@ -128,6 +128,7 @@ function upgrade(team, kind) {
 function targetPoint(team, u) {
   if (team.target === "center") return [CX + u.jx, CY + u.jy];
   if (team.target === "home") return [team.x + u.jx * .6, team.y + u.jy * .6];
+  if (typeof team.target === "object") return [team.target.x + u.jx * .6, team.target.y + u.jy * .6];
   const b = teams[team.target];
   return [b.x, b.y];
 }
@@ -280,8 +281,16 @@ function update(dt) {
     if (!u.alive) continue;
     const team = teams[u.team], t = u.t;
     u.cd -= dt;
+    // a fresh move order makes units ignore fights until they arrive
+    if (u.moving) {
+      const [mx, my] = targetPoint(team, u);
+      const arrive = typeof team.target === "number" ? BASE_R + Math.max(t.range, 20) + 30 : 60;
+      if (Math.hypot(mx - u.x, my - u.y) < arrive) u.moving = false;
+    }
     // find nearest enemy unit in aggro range
-    let best = null, bd = AGGRO + t.range, bp = bd;
+    // while moving, only fight what is right next to us (ranged units shoot on the move)
+    const reach = (t.range || (t.r + 3));
+    let best = null, bd = u.moving ? reach + 25 : AGGRO + t.range, bp = bd;
     near(u.x, u.y, bd, o => {
       if (o.team === u.team || !o.alive) return;
       const d = Math.hypot(o.x - u.x, o.y - u.y) - o.t.r;
@@ -291,13 +300,17 @@ function update(dt) {
     if (t.ability) ability(u, dt);
     // nearby enemy base
     for (const b of teams) {
-      if (!b.alive || b.id === u.team) continue;
+      if (!b.alive || b.id === u.team || u.moving) continue;
       const d = Math.hypot(b.x - u.x, b.y - u.y) - BASE_R;
       // siege units prefer bases
       if (d < AGGRO && (d < bd || (u.type === "dia" && d < t.range + 40))) { bd = d; best = b; }
     }
     let tx, ty;
-    const reach = (t.range || (t.r + 3));
+    if (u.moving && best && t.range) {
+      // shoot while walking, but keep following the order
+      if (bd <= reach && u.cd <= 0) { u.cd = t.cd; projs.push({ x: u.x, y: u.y, tgt: best, from: u, dmg: t.dmg, color: team.color, big: u.type === "dia" }); }
+      best = null;
+    }
     if (best) {
       tx = best.x; ty = best.y;
       if (bd <= reach) {
@@ -411,11 +424,13 @@ function draw() {
   const me = teams[PLAYER];
   if (me.alive) {
     let mx, my;
+    const pt = typeof me.target === "object";
     if (me.target === "center") { mx = CX; my = CY; } else if (me.target === "home") { mx = me.x; my = me.y; }
+    else if (pt) { mx = me.target.x; my = me.target.y; }
     else { mx = teams[me.target].x; my = teams[me.target].y; }
     const pulse = 1 + Math.sin(performance.now() / 200) * .08;
     ctx.strokeStyle = me.color; ctx.globalAlpha = .7; ctx.lineWidth = 3; ctx.setLineDash([10, 8]);
-    ctx.beginPath(); ctx.arc(mx, my, (me.target === "center" ? PLAZA_R : BASE_R + 16) * pulse, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.arc(mx, my, (me.target === "center" ? PLAZA_R : pt ? 30 : BASE_R + 16) * pulse, 0, Math.PI * 2); ctx.stroke();
     ctx.setLineDash([]); ctx.globalAlpha = 1;
   }
 
@@ -476,6 +491,10 @@ function draw() {
       const k = 1 - f.life / .35;
       ctx.strokeStyle = f.color; ctx.globalAlpha = 1 - k; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.arc(f.x, f.y, f.r + k * 10, 0, Math.PI * 2); ctx.stroke();
+    } else if (f.kind === "order") {
+      const k = 1 - f.life / .5;
+      ctx.strokeStyle = f.color; ctx.globalAlpha = 1 - k; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(f.x, f.y, 26 * (1 - k) + 6, 0, Math.PI * 2); ctx.stroke();
     } else if (f.kind === "nova") {
       const k = 1 - f.life / .45;
       ctx.strokeStyle = f.color; ctx.globalAlpha = 1 - k; ctx.lineWidth = 6 * (1 - k) + 1;
@@ -532,7 +551,7 @@ function hud() {
       b.disabled = !me.alive || me.money < t.cost || (t.limit && n >= t.limit);
     }
   });
-  targetEl.textContent = "목표: " + (me.target === "center" ? "중앙 광장" : me.target === "home" ? "내 기지 방어" : teams[me.target].name + " 기지");
+  targetEl.textContent = "목표: " + (me.target === "center" ? "중앙 광장" : me.target === "home" ? "내 기지 방어" : typeof me.target === "object" ? "지정 위치" : teams[me.target].name + " 기지");
 }
 
 // ---------- input ----------
@@ -575,14 +594,17 @@ function clickAt(e) {
   if (over) return;
   const x = (e.clientX * dpr - ox) / scale, y = (e.clientY * dpr - oy) / scale;
   const me = teams[PLAYER];
-  if (Math.hypot(x - CX, y - CY) < PLAZA_R) { me.target = "center"; return; }
+  if (!me.alive) return;
+  me.target = { x: Math.max(20, Math.min(W - 20, x)), y: Math.max(20, Math.min(H - 20, y)) };
+  if (Math.hypot(x - CX, y - CY) < 40) me.target = "center";
   for (const b of teams) {
     if (Math.hypot(x - b.x, y - b.y) < BASE_R + 30) {
       if (b.id === PLAYER) me.target = "home";
       else if (b.alive) me.target = b.id;
-      return;
     }
   }
+  for (const u of units) if (u.team === PLAYER) u.moving = true;
+  fx.push({ kind: "order", x, y, life: .5, color: me.color });
 }
 addEventListener("keydown", e => {
   if (e.key === "1") buy(teams[PLAYER], "tri");
