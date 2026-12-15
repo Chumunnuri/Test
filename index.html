@@ -115,8 +115,8 @@ const TYPES = {
   hex:   { shape: "hexagon",  r: 18, hp: 600, dmg: 20, cd: 1.0, range: 110, speed: 44, cost: 220, reward: 50, baseMul: 1, proj: true, strat: true, limit: 2,
            ability: "stasis", abCd: 6, abR: 120, castR: 220, dur: 5 },
   // support: no attack, keeps nearby wounded allies alive
-  heal:  { shape: "cross",    r: 11, hp: 45,  dmg: 0,  cd: 1.0, range: 110, speed: 45, cost: 50, reward: 0, baseMul: 0, proj: false,
-           ability: "heal", abCd: 1, abR: 140, abHeal: 8, targets: 2, noBasic: true },
+  heal:  { shape: "cross",    r: 11, hp: 45,  dmg: 0,  cd: 1.0, range: 110, speed: 45, cost: 75, reward: 0, baseMul: 0, proj: false,
+           ability: "heal", abCd: 1, abR: 140, abHeal: 6, targets: 2 },
 };
 // risk: the pricier the unit, the bigger the bounty for whoever kills it (40% of its price)
 for (const k in TYPES) if (TYPES[k].cost) TYPES[k].reward = Math.round(TYPES[k].cost * .4);
@@ -922,7 +922,7 @@ const TIPS = { tri: "원거리 사수: 사거리 길고 빠름", sq: "탱커: �
   snipe: "정예 저격수: 사거리 290으로 폭풍 시전 거리보다 길고, 전략 유닛에게 7배 피해 (전략 유닛 우선 조준, 팀당 최대 3)",
   star: "전략 · 폭풍: 사거리 270 안에서 적이 가장 몰린 곳에 4초간 타는 장판(반경 100, 초당 30 피해). 쿨타임 6초 (팀당 최대 2)",
   hex: "전략 · 약화장: 적이 몰린 곳에 5초간 약화장. 안의 적은 이동속도 -50%, 받는 피해 +50% (전략 유닛은 면역, 팀당 최대 2)",
-  heal: "치유사: 공격은 못 하지만 주변 아군 2기를 초당 8씩 회복 (치유끼리도 회복 가능, 기본 유닛인 원은 치료하지 않음)",
+  heal: "치유사: 공격은 못 하지만 주변 아군 2기를 초당 6씩 회복 (치유끼리도 회복 가능)",
   atk: "모든 유닛 공격력 +15% (최대 5단계)", def: "모든 유닛 받는 피해 -10%, 기지 -8% (최대 5단계)",
   spd: "기본 유닛 생산 속도 +20% (최대 5단계)",
   mov: "모든 유닛 이동 속도 +15% (최대 5단계, 다른 업그레이드보다 저렴)",
