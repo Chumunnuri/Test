@@ -311,7 +311,7 @@ function ability(u, dt) {
     near(cx, cy, t.abR, o => {
       if (o.team !== u.team && o.alive && !o.t.strat && Math.hypot(o.x - cx, o.y - cy) < t.abR) o.stun = t.dur;
     });
-    fx.push({ kind: "stasis", x: cx, y: cy, life: t.dur, dur: t.dur, r: t.abR });
+    fx.push({ kind: "stasis", x: cx, y: cy, life: t.dur, dur: t.dur, r: t.abR, color: teams[u.team].color, sx: u.x, sy: u.y });
   }
 }
 
@@ -625,8 +625,16 @@ function draw() {
       const a = Math.min(1, f.life / .4, (f.dur - f.life) / .15 + .2);
       ctx.globalAlpha = .18 * a; ctx.fillStyle = "#bfe6ff";
       ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2); ctx.fill();
-      ctx.globalAlpha = .7 * a; ctx.strokeStyle = "#dff3ff"; ctx.lineWidth = 2; ctx.setLineDash([4, 6]);
+      // rim in the caster's colour, plus a short-lived beam from the caster
+      ctx.globalAlpha = .9 * a; ctx.strokeStyle = f.color; ctx.lineWidth = 4; ctx.setLineDash([10, 8]);
       ctx.lineDashOffset = performance.now() / 60; ctx.stroke(); ctx.setLineDash([]);
+      const age = f.dur - f.life;
+      if (age < .6) {
+        ctx.globalAlpha = 1 - age / .6; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(f.sx, f.sy); ctx.lineTo(f.x, f.y); ctx.stroke();
+      }
+      ctx.globalAlpha = .55 * a; ctx.fillStyle = f.color;
+      shapePath("hexagon", f.x, f.y, 14); ctx.fill();
     } else if (f.kind === "order") {
       const k = 1 - f.life / .5;
       ctx.strokeStyle = f.color; ctx.globalAlpha = 1 - k; ctx.lineWidth = 3;
