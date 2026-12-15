@@ -9,10 +9,15 @@
   html, body { margin: 0; height: 100%; background: #1b1d21; overflow: hidden;
     font-family: system-ui, -apple-system, "Segoe UI", "Noto Sans KR", sans-serif; color: #e8e8e8; }
   canvas { display: block; touch-action: none; }
-  #hud { position: fixed; top: 10px; left: 50%; transform: translateX(-50%);
+  #hud { position: fixed; top: 10px; left: 0; right: 0; margin: 0 auto; width: fit-content; box-sizing: border-box;
     display: flex; gap: 8px; align-items: center; padding: 8px 12px;
     background: rgba(10,12,16,.72); border: 1px solid rgba(255,255,255,.08); border-radius: 10px;
     user-select: none; flex-wrap: wrap; justify-content: center; max-width: 96vw; }
+  #fold { background: none; border: 1px solid rgba(255,255,255,.15); color: #ccd; border-radius: 8px;
+    width: 34px; height: 34px; cursor: pointer; font-size: 13px; }
+  #hud.min .buy, #hud.min #target { display: none; }
+  body.min #help { display: none; }
+  @media (max-width: 600px) { .buy { padding: 4px 7px; font-size: 12px; } .buy b { font-size: 12px; } body #help { white-space: normal; text-align: center; } }
   #money { font-weight: 700; font-size: 18px; min-width: 84px; color: #ffd54a; }
   .buy { background: rgba(255,255,255,.06); color: #e8e8e8; border: 1px solid rgba(255,255,255,.15);
     border-radius: 8px; padding: 6px 10px; cursor: pointer; font: inherit; font-size: 13px; line-height: 1.25; }
@@ -20,7 +25,7 @@
   .buy:disabled { opacity: .4; cursor: default; }
   .buy.strat { border-color: rgba(255,213,74,.45); }
   .buy b { display: block; font-size: 14px; }
-  #help { position: fixed; bottom: 10px; left: 50%; transform: translateX(-50%);
+  #help { position: fixed; bottom: 10px; left: 0; right: 0; margin: 0 auto; width: fit-content; max-width: 94vw; box-sizing: border-box;
     padding: 6px 12px; font-size: 12px; color: #aab; background: rgba(10,12,16,.6); border-radius: 8px;
     white-space: nowrap; user-select: none; }
   #overlay { position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
@@ -35,6 +40,7 @@
 <body>
 <canvas id="c"></canvas>
 <div id="hud">
+  <button id="fold" title="패널 접기/펴기 (Tab)">▲</button>
   <span id="money">💰 0</span>
   <button class="buy" data-type="tri"><b>▲ 사수 [1]</b><span></span></button>
   <button class="buy" data-type="sq"><b>■ 탱커 [2]</b><span></span></button>
@@ -350,7 +356,7 @@ function resize() {
   dpr = window.devicePixelRatio || 1;
   cv.width = innerWidth * dpr; cv.height = innerHeight * dpr;
   cv.style.width = innerWidth + "px"; cv.style.height = innerHeight + "px";
-  const top = document.getElementById("hud").getBoundingClientRect().bottom + 8, bottom = 40;
+  const top = document.getElementById("hud").getBoundingClientRect().bottom + 8, bottom = document.body.classList.contains("min") ? 8 : 40;
   fitScale = Math.min(innerWidth / 1560, (innerHeight - top - bottom) / 1560) * dpr;
   scale = fitScale; zoom = 1;
   ox = (cv.width - W * scale) / 2; oy = top * dpr + ((innerHeight - top - bottom) * dpr - H * scale) / 2;
@@ -588,11 +594,19 @@ addEventListener("keydown", e => {
   if (e.key === "q" || e.key === "Q") upgrade(teams[PLAYER], "atk");
   if (e.key === "w" || e.key === "W") upgrade(teams[PLAYER], "def");
   if (e.key === "p" || e.key === "P") paused = !paused;
+  if (e.key === "Tab") { e.preventDefault(); toggleHud(); }
   if (e.key === "+" || e.key === "=") zoomAt(cv.width / 2, cv.height / 2, 1.25);
   if (e.key === "-" || e.key === "_") zoomAt(cv.width / 2, cv.height / 2, 0.8);
   if (e.key === "0") clampCam(zoom = 1);
 });
 document.getElementById("restart").onclick = init;
+function toggleHud() {
+  const min = document.getElementById("hud").classList.toggle("min");
+  document.body.classList.toggle("min", min);
+  document.getElementById("fold").textContent = min ? "▼" : "▲";
+  resize();
+}
+document.getElementById("fold").onclick = toggleHud;
 
 // ---------- loop ----------
 function frame(now) {
