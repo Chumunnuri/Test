@@ -471,7 +471,7 @@ function update(dt) {
         const dx = u.x - threat.x, dy = u.y - threat.y, d = Math.hypot(dx, dy) || 1;
         tx = u.x + dx / d * 60; ty = u.y + dy / d * 60;
       } else if (w) {
-        if (wd > 100) [tx, ty] = route(u.x, u.y, w.x, w.y); else tx = ty = null;
+        if (wd > t.abR * .7) [tx, ty] = route(u.x, u.y, w.x, w.y); else tx = ty = null;
       }
     }
     let vx = 0, vy = 0;
