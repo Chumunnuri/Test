@@ -464,10 +464,13 @@ function update(dt) {
         if (o.team !== u.team || !o.alive || o === u || o.t.ability === "heal") return;
         const d = Math.hypot(o.x - u.x, o.y - u.y);
         if (o.hp < o.t.hp && d < wd) { wd = d; w = o; }
-        if (o.type !== "basic" && d < fd) { fd = d; f = o; } // escort the nearest real unit
+        // escort the nearest real unit that is following the same order state (marching with us, or holding with us)
+        if (o.type !== "basic" && !!o.moving === !!u.moving && d < fd) { fd = d; f = o; }
       });
       if (!w && f) { w = f; wd = fd; }
-      if (threat && tdist < 55) {
+      // on the march a healer simply follows the order with the army; escorting/dodging is for when it has arrived
+      if (u.moving) { if (f && fd > 60) [tx, ty] = route(u.x, u.y, f.x, f.y); else if (f) tx = ty = null; }
+      else if (threat && tdist < 55) {
         const dx = u.x - threat.x, dy = u.y - threat.y, d = Math.hypot(dx, dy) || 1;
         tx = u.x + dx / d * 60; ty = u.y + dy / d * 60;
       } else if (w) {
