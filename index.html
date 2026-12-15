@@ -353,6 +353,8 @@ function update(dt) {
     u.cd -= dt;
     // a fresh move order makes units ignore fights until they arrive
     const [rx, ry] = targetPoint(team, u);
+    // pulled too far from the rally point (or the order changed): march back
+    if (!u.moving && Math.hypot(rx - u.x, ry - u.y) > LEASH + 120) u.moving = true;
     if (u.moving) {
       const arrive = typeof team.target === "number" ? BASE_R + Math.max(t.range, 20) + 30 : 60;
       if (Math.hypot(rx - u.x, ry - u.y) < arrive) u.moving = false;
@@ -379,8 +381,12 @@ function update(dt) {
     }
     // focus order: everyone goes for the clicked enemy unit; ranged units stop at their own range
     const foc = team.target && team.target.unit;
-    if (foc && foc.alive) { best = foc; bd = Math.hypot(foc.x - u.x, foc.y - u.y) - foc.t.r; }
+    if (foc && foc.alive) { u.moving = false; best = foc; bd = Math.hypot(foc.x - u.x, foc.y - u.y) - foc.t.r; }
     let tx, ty;
+    // healers never pick fights: remember the closest enemy only to keep away from it
+    const support = t.ability === "heal";
+    let threat = null, tdist = 0;
+    if (support) { threat = best; tdist = bd; best = null; }
     if (u.moving && best && t.range) {
       // shoot while walking, but keep following the order
       if (bd <= reach && u.cd <= 0) { u.cd = t.cd; projs.push({ x: u.x, y: u.y, tgt: best, from: u, dmg: t.dmg, color: team.color, big: u.type === "dia" }); }
@@ -401,6 +407,21 @@ function update(dt) {
       [tx, ty] = targetPoint(team, u);
       if (Math.hypot(tx - u.x, ty - u.y) < 8) tx = ty = null;
       else [tx, ty] = route(u.x, u.y, tx, ty);
+    }
+    if (support) {
+      // stay a step behind the most wounded nearby ally; back off when an enemy gets close
+      let w = null, wd = 260;
+      near(u.x, u.y, 260, o => {
+        if (o.team !== u.team || !o.alive || o === u || o.t.ability === "heal" || o.hp >= o.t.hp) return;
+        const d = Math.hypot(o.x - u.x, o.y - u.y);
+        if (d < wd) { wd = d; w = o; }
+      });
+      if (threat && tdist < 150) {
+        const dx = u.x - threat.x, dy = u.y - threat.y, d = Math.hypot(dx, dy) || 1;
+        tx = u.x + dx / d * 60; ty = u.y + dy / d * 60;
+      } else if (w) {
+        if (wd > 70) [tx, ty] = route(u.x, u.y, w.x, w.y); else tx = ty = null;
+      }
     }
     let vx = 0, vy = 0;
     if (tx !== null) {
