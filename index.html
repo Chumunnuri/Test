@@ -46,6 +46,7 @@
   <button class="buy" data-type="sq"><b>■ 탱커 [2]</b><span></span></button>
   <button class="buy" data-type="dia"><b>◆ 공성 [3]</b><span></span></button>
   <button class="buy" data-type="snipe"><b>✚ 저격 [4]</b><span></span></button>
+  <button class="buy" data-type="heal"><b>⬟ 치유 [7]</b><span></span></button>
   <button class="buy strat" data-type="star"><b>★ 폭발 [5]</b><span></span></button>
   <button class="buy strat" data-type="hex"><b>⬢ 정지 [6]</b><span></span></button>
   <button class="buy" data-upg="atk"><b>⚔ 공격업 [Q]</b><span></span></button>
@@ -69,16 +70,21 @@ const NAMES = ["파랑(나)", "빨강", "노랑", "초록", "보라", "주황", 
 const TYPES = {
   basic: { shape: "circle",   r: 6,  hp: 30,  dmg: 6,  cd: 0.8, range: 0,   speed: 78, cost: 0,  reward: 2,  baseMul: 1, proj: false },
   tri:   { shape: "triangle", r: 10, hp: 50,  dmg: 11, cd: 1.0, range: 130, speed: 62, cost: 30, reward: 8,  baseMul: 1, proj: true },
-  sq:    { shape: "square",   r: 15, hp: 360, dmg: 16, cd: 1.0, range: 0,   speed: 36, cost: 60, reward: 15, baseMul: 1, proj: false },
-  dia:   { shape: "diamond",  r: 13, hp: 90,  dmg: 18, cd: 1.6, range: 170, speed: 42, cost: 80, reward: 15, baseMul: 6, proj: true },
+  sq:    { shape: "square",   r: 15, hp: 330, dmg: 16, cd: 1.0, range: 0,   speed: 36, cost: 65, reward: 15, baseMul: 1, proj: false },
+  dia:   { shape: "diamond",  r: 13, hp: 110, dmg: 18, cd: 1.6, range: 170, speed: 42, cost: 80, reward: 15, baseMul: 6, proj: true },
   // counter unit: very long range, huge bonus damage vs strategic units
   snipe: { shape: "cross",    r: 10, hp: 40,  dmg: 14, cd: 2.0, range: 270, speed: 50, cost: 45, reward: 10, baseMul: .5, proj: true, vsStrat: 6 },
   // strategic weapons: expensive, max 2 each per team, special abilities
-  star:  { shape: "star",     r: 20, hp: 700, dmg: 10, cd: 0.9, range: 90,  speed: 40, cost: 250, reward: 60, baseMul: 1, proj: true, strat: true, limit: 2,
-           ability: "nova", abCd: 4, abR: 120, abDmg: 26 },
-  hex:   { shape: "hexagon",  r: 18, hp: 520, dmg: 8,  cd: 1.0, range: 110, speed: 44, cost: 220, reward: 50, baseMul: 1, proj: true, strat: true, limit: 2,
-           ability: "stasis", abCd: 9, abR: 100, castR: 220, dur: 4 },
+  star:  { shape: "star",     r: 20, hp: 900, dmg: 10, cd: 0.9, range: 90,  speed: 40, cost: 250, reward: 60, baseMul: 1, proj: true, strat: true, limit: 2,
+           ability: "nova", abCd: 3.5, abR: 120, abDmg: 35 },
+  hex:   { shape: "hexagon",  r: 18, hp: 600, dmg: 14, cd: 1.0, range: 110, speed: 44, cost: 220, reward: 50, baseMul: 1, proj: true, strat: true, limit: 2,
+           ability: "stasis", abCd: 6, abR: 140, castR: 220, dur: 5 },
+  // support: no attack, keeps nearby wounded allies alive
+  heal:  { shape: "pentagon", r: 11, hp: 70,  dmg: 0,  cd: 1.0, range: 110, speed: 55, cost: 50, reward: 0, baseMul: 0, proj: false,
+           ability: "heal", abCd: 1, abR: 140, abHeal: 12, targets: 3 },
 };
+// risk: the pricier the unit, the bigger the bounty for whoever kills it (40% of its price)
+for (const k in TYPES) if (TYPES[k].cost) TYPES[k].reward = Math.round(TYPES[k].cost * .4);
 const UPG_MAX = 5;
 const upgCost = lv => 60 * (lv + 1);
 const AGGRO = 150;
@@ -177,6 +183,7 @@ function hit(attacker, victim, dmg) {
     return;
   }
   if (victim.t.strat && attacker.t.vsStrat) dmg *= attacker.t.vsStrat;
+  if (victim.stun > 0) dmg *= 1.3; // frozen units are easier to break
   victim.hp -= dmg * (1 - .1 * teams[victim.team].def);
   if (victim.hp <= 0) {
     victim.alive = false;
@@ -214,7 +221,7 @@ function aiThink(team, dt) {
   if (!team.want) {
     const r = Math.random();
     const enemyStrat = units.some(u => u.alive && u.team !== team.id && u.t.strat && Math.hypot(u.x - team.x, u.y - team.y) < 500);
-    team.want = enemyStrat && r < .5 ? "snipe" : r < .3 ? "tri" : r < .45 ? "sq" : r < .57 ? "dia" : r < .65 ? "snipe"
+    team.want = enemyStrat && r < .5 ? "snipe" : r < .3 ? "tri" : r < .45 ? "sq" : r < .52 ? "dia" : r < .58 ? "snipe" : r < .65 ? "heal"
       : r < .75 ? "star" : r < .85 ? "hex" : r < .9 ? "atk" : r < .95 ? "def" : "spd";
   }
   const w = team.want, isUpg = w === "atk" || w === "def" || w === "spd";
@@ -252,6 +259,16 @@ function ability(u, dt) {
       if (o.team !== u.team && o.alive && Math.hypot(o.x - u.x, o.y - u.y) < t.abR + o.t.r) hit(u, o, t.abDmg);
     });
     fx.push({ kind: "nova", x: u.x, y: u.y, life: .45, color: teams[u.team].color, r: t.abR });
+  } else if (t.ability === "heal") {
+    const hurt = [];
+    near(u.x, u.y, t.abR, o => { if (o.team === u.team && o.alive && o !== u && o.hp < o.t.hp && Math.hypot(o.x - u.x, o.y - u.y) < t.abR) hurt.push(o); });
+    if (!hurt.length) return;
+    u.ab = t.abCd;
+    hurt.sort((a, b) => a.hp / a.t.hp - b.hp / b.t.hp);
+    for (const o of hurt.slice(0, t.targets)) {
+      o.hp = Math.min(o.t.hp, o.hp + t.abHeal);
+      fx.push({ kind: "beam", x: u.x, y: u.y, x2: o.x, y2: o.y, life: .3, color: "#9dffb0" });
+    }
   } else if (t.ability === "stasis") {
     // freeze every non-strategic enemy in a circle, centred on the densest enemy group in cast range
     const enemies = [];
@@ -432,6 +449,7 @@ function shapePath(shape, x, y, r) {
   else if (shape === "cross") { const w = r * .38; ctx.rect(x - w, y - r, w * 2, r * 2); ctx.rect(x - r, y - w, r * 2, w * 2); }
   else if (shape === "star") { for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * .45 : r * 1.15; ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); } ctx.closePath(); }
   else if (shape === "hexagon") { for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; ctx.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); } ctx.closePath(); }
+  else if (shape === "pentagon") { for (let i = 0; i < 5; i++) { const a = -Math.PI / 2 + i * Math.PI * 2 / 5; ctx.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); } ctx.closePath(); }
   else if (shape === "diamond") { ctx.moveTo(x, y - r * 1.2); ctx.lineTo(x + r, y); ctx.lineTo(x, y + r * 1.2); ctx.lineTo(x - r, y); ctx.closePath(); }
 }
 
@@ -579,7 +597,8 @@ const btns = [...document.querySelectorAll(".buy")];
 const TIPS = { tri: "원거리 사수: 사거리 길고 빠름", sq: "탱커: 체력 매우 높고 느림", dia: "공성: 기지에 6배 피해, 사거리 김",
   snipe: "저격수: 초장거리, 전략 유닛에게 6배 피해 (전략 유닛 우선 조준)",
   star: "전략 · 폭발체: 주변 적 전체에 주기적 광역 피해 (팀당 최대 2)",
-  hex: "전략 · 정지장: 적이 몰린 곳에 4초간 움직이지도 공격하지도 못하는 정지장 (전략 유닛은 면역, 팀당 최대 2)",
+  hex: "전략 · 정지장: 적이 몰린 곳에 5초간 정지장. 갇힌 적은 움직이지도 공격하지도 못하고 받는 피해 +30% (전략 유닛은 면역, 팀당 최대 2)",
+  heal: "치유사: 공격은 못 하지만 주변 아군 3기를 초당 12씩 회복",
   atk: "모든 유닛 공격력 +15% (최대 5단계)", def: "모든 유닛 받는 피해 -10%, 기지 -8% (최대 5단계)",
   spd: "기본 유닛 생산 속도 +20% (최대 5단계)" };
 btns.forEach(b => {
@@ -665,6 +684,7 @@ addEventListener("keydown", e => {
   if (e.key === "4") buy(teams[PLAYER], "snipe");
   if (e.key === "5") buy(teams[PLAYER], "star");
   if (e.key === "6") buy(teams[PLAYER], "hex");
+  if (e.key === "7") buy(teams[PLAYER], "heal");
   if (e.key === "q" || e.key === "Q") upgrade(teams[PLAYER], "atk");
   if (e.key === "w" || e.key === "W") upgrade(teams[PLAYER], "def");
   if (e.key === "e" || e.key === "E") upgrade(teams[PLAYER], "spd");
