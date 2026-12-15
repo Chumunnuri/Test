@@ -52,6 +52,7 @@
   <button class="buy" data-upg="atk"><b>⚔ 공격업 [Q]</b><span></span></button>
   <button class="buy" data-upg="def"><b>🛡 방어업 [W]</b><span></span></button>
   <button class="buy" data-upg="spd"><b>⏩ 생산업 [E]</b><span></span></button>
+  <button class="buy" data-upg="mov"><b>👟 이속업 [R]</b><span></span></button>
   <span id="target" style="font-size:13px;color:#aab;min-width:120px"></span>
 </div>
 <div id="help">기지 사이엔 벽, 옆 기지는 중앙을 돌아서 · 클릭한 곳으로 이동 (가는 길엔 붙은 적만 상대) · 적 기지 클릭 = 공격 · 내 기지 클릭 = 방어 · P = 일시정지 · 휠/핀치 = 확대축소 · 드래그 = 화면 이동 · 0 = 전체 보기</div>
@@ -86,7 +87,15 @@ const TYPES = {
 // risk: the pricier the unit, the bigger the bounty for whoever kills it (40% of its price)
 for (const k in TYPES) if (TYPES[k].cost) TYPES[k].reward = Math.round(TYPES[k].cost * .4);
 const UPG_MAX = 5;
-const upgCost = lv => 60 * (lv + 1);
+const AI_WEIGHTS = [["tri", 20], ["sq", 13], ["dia", 7], ["snipe", 5], ["heal", 6], ["star", 8], ["hex", 7],
+  ["atk", 9], ["def", 9], ["spd", 9], ["mov", 7]];
+const AI_TOTAL = AI_WEIGHTS.reduce((s, [, w]) => s + w, 0);
+const UPG_PRICE = { atk: 60, def: 60, spd: 60, mov: 40 };
+const upgCost = (lv, kind) => UPG_PRICE[kind] * (lv + 1);
+// anti-siege: steady income, and fighting at home is easier
+const INCOME = 1;          // money per second for every living base
+const HOME_DEF = .25;      // units near their own base take 25% less damage
+const CAMP_BOUNTY = .5;    // kills made inside the victim's home zone pay half
 const AGGRO = 150;
 // ---------- terrain: walls between neighbouring bases, open in the middle ----------
 const WALL_IN = 330, WALL_OUT = RING + 130, INNER = WALL_IN - 70;
@@ -117,7 +126,7 @@ function init() {
     const a = Math.PI / 2 + Math.PI / 4 * i; // player at bottom
     return { id: i, color, name: NAMES[i], x: CX + Math.cos(a) * RING, y: CY + Math.sin(a) * RING,
       hp: BASE_HP, alive: true, isBase: true, money: 0, spawnT: Math.random() * SPAWN_EVERY, count: 0,
-      want: null, tcd: 0, target: "center", aiT: 8 + Math.random() * 10, atk: 0, def: 0, spd: 0 };
+      want: null, tcd: 0, target: "center", aiT: 8 + Math.random() * 10, atk: 0, def: 0, spd: 0, mov: 0 };
   });
   units = []; projs = []; fx = []; time = 0;
   teams[PLAYER].money = 60;
@@ -143,7 +152,7 @@ function buy(team, type) {
 }
 
 function upgrade(team, kind) {
-  const lv = team[kind], c = upgCost(lv);
+  const lv = team[kind], c = upgCost(lv, kind);
   if (!team.alive || lv >= UPG_MAX || team.money < c) return false;
   team.money -= c; team[kind]++;
   return true;
@@ -184,12 +193,15 @@ function hit(attacker, victim, dmg) {
   }
   if (victim.t.strat && attacker.t.vsStrat) dmg *= attacker.t.vsStrat;
   if (victim.stun > 0) dmg *= 1.3; // frozen units are easier to break
-  victim.hp -= dmg * (1 - .1 * teams[victim.team].def);
+  const home = teams[victim.team], atHome = home.alive && Math.hypot(victim.x - home.x, victim.y - home.y) < TURRET_R;
+  if (atHome) dmg *= 1 - HOME_DEF;
+  victim.hp -= dmg * (1 - .1 * home.def);
   if (victim.hp <= 0) {
     victim.alive = false;
     const killer = teams[attacker.team];
-    killer.money += victim.t.reward;
-    if (killer.id === PLAYER) fx.push({ kind: "coin", x: victim.x, y: victim.y, life: 1, text: "+" + victim.t.reward });
+    const bounty = atHome ? Math.max(1, Math.floor(victim.t.reward * CAMP_BOUNTY)) : victim.t.reward;
+    killer.money += bounty;
+    if (killer.id === PLAYER) fx.push({ kind: "coin", x: victim.x, y: victim.y, life: 1, text: "+" + bounty });
     fx.push({ kind: "pop", x: victim.x, y: victim.y, life: .35, color: teams[victim.team].color, r: victim.t.r });
   }
 }
@@ -221,11 +233,15 @@ function aiThink(team, dt) {
   if (!team.want) {
     const r = Math.random();
     const enemyStrat = units.some(u => u.alive && u.team !== team.id && u.t.strat && Math.hypot(u.x - team.x, u.y - team.y) < 500);
-    team.want = enemyStrat && r < .5 ? "snipe" : r < .3 ? "tri" : r < .45 ? "sq" : r < .52 ? "dia" : r < .58 ? "snipe" : r < .65 ? "heal"
-      : r < .75 ? "star" : r < .85 ? "hex" : r < .9 ? "atk" : r < .95 ? "def" : "spd";
+    if (enemyStrat && r < .4) team.want = "snipe";
+    else {
+      // weighted shopping list: ~2/3 units, ~1/3 upgrades
+      let x = Math.random() * AI_TOTAL;
+      for (const [k, w] of AI_WEIGHTS) { if ((x -= w) <= 0) { team.want = k; break; } }
+    }
   }
-  const w = team.want, isUpg = w === "atk" || w === "def" || w === "spd";
-  const cost = isUpg ? upgCost(team[w]) : TYPES[w].cost;
+  const w = team.want, isUpg = w === "atk" || w === "def" || w === "spd" || w === "mov";
+  const cost = isUpg ? upgCost(team[w], w) : TYPES[w].cost;
   if (team.money >= cost) {
     if (!(isUpg ? upgrade(team, w) : buy(team, w))) team.want = null; // at limit/max: choose again
     else team.want = null;
@@ -298,6 +314,8 @@ function update(dt) {
       t.spawnT += SPAWN_EVERY / (1 + .2 * t.spd);
       if (t.count < UNIT_CAP) spawn(t, "basic");
     }
+    t.inc = (t.inc || 0) + INCOME * dt;
+    if (t.inc >= 1) { t.money += Math.floor(t.inc); t.inc -= Math.floor(t.inc); }
     if (t.id !== PLAYER) aiThink(t, dt);
   }
   buildGrid();
@@ -370,7 +388,8 @@ function update(dt) {
     let vx = 0, vy = 0;
     if (tx !== null) {
       const d = Math.hypot(tx - u.x, ty - u.y) || 1;
-      vx = (tx - u.x) / d * t.speed; vy = (ty - u.y) / d * t.speed;
+      const sp = t.speed * (1 + .15 * team.mov);
+      vx = (tx - u.x) / d * sp; vy = (ty - u.y) / d * sp;
     }
     // separation
     near(u.x, u.y, 30, o => {
@@ -511,10 +530,11 @@ function draw() {
     ctx.fillText(b.id === PLAYER ? "나" : "", b.x, b.y + 6);
     // upgrade levels above the hp bar
     ctx.font = "bold 15px system-ui, sans-serif";
-    ctx.fillStyle = "rgba(0,0,0,.55)"; ctx.fillRect(b.x - 62, b.y - BASE_R - 50, 124, 20);
-    ctx.fillStyle = b.atk ? "#ffb4a0" : "#aab"; ctx.fillText("⚔" + b.atk, b.x - 38, b.y - BASE_R - 34);
-    ctx.fillStyle = b.def ? "#a0d8ff" : "#aab"; ctx.fillText("🛡" + b.def, b.x, b.y - BASE_R - 34);
-    ctx.fillStyle = b.spd ? "#b6f5a0" : "#aab"; ctx.fillText("⏩" + b.spd, b.x + 38, b.y - BASE_R - 34);
+    ctx.fillStyle = "rgba(0,0,0,.55)"; ctx.fillRect(b.x - 80, b.y - BASE_R - 50, 160, 20);
+    ctx.fillStyle = b.atk ? "#ffb4a0" : "#aab"; ctx.fillText("⚔" + b.atk, b.x - 57, b.y - BASE_R - 34);
+    ctx.fillStyle = b.def ? "#a0d8ff" : "#aab"; ctx.fillText("🛡" + b.def, b.x - 19, b.y - BASE_R - 34);
+    ctx.fillStyle = b.spd ? "#b6f5a0" : "#aab"; ctx.fillText("⏩" + b.spd, b.x + 19, b.y - BASE_R - 34);
+    ctx.fillStyle = b.mov ? "#ffe08a" : "#aab"; ctx.fillText("👟" + b.mov, b.x + 57, b.y - BASE_R - 34);
   }
 
   // units: basic first, then advanced with glow
@@ -600,7 +620,8 @@ const TIPS = { tri: "원거리 사수: 사거리 길고 빠름", sq: "탱커: �
   hex: "전략 · 정지장: 적이 몰린 곳에 5초간 정지장. 갇힌 적은 움직이지도 공격하지도 못하고 받는 피해 +30% (전략 유닛은 면역, 팀당 최대 2)",
   heal: "치유사: 공격은 못 하지만 주변 아군 3기를 초당 12씩 회복",
   atk: "모든 유닛 공격력 +15% (최대 5단계)", def: "모든 유닛 받는 피해 -10%, 기지 -8% (최대 5단계)",
-  spd: "기본 유닛 생산 속도 +20% (최대 5단계)" };
+  spd: "기본 유닛 생산 속도 +20% (최대 5단계)",
+  mov: "모든 유닛 이동 속도 +15% (최대 5단계, 다른 업그레이드보다 저렴)" };
 btns.forEach(b => {
   const k = b.dataset.type || b.dataset.upg;
   b.title = TIPS[k];
@@ -613,8 +634,8 @@ function hud() {
     const span = b.querySelector("span");
     if (b.dataset.upg) {
       const lv = me[b.dataset.upg];
-      span.textContent = lv >= UPG_MAX ? `Lv${lv} MAX` : `Lv${lv} · 💰${upgCost(lv)}`;
-      b.disabled = !me.alive || lv >= UPG_MAX || me.money < upgCost(lv);
+      span.textContent = lv >= UPG_MAX ? `Lv${lv} MAX` : `Lv${lv} · 💰${upgCost(lv, b.dataset.upg)}`;
+      b.disabled = !me.alive || lv >= UPG_MAX || me.money < upgCost(lv, b.dataset.upg);
     } else {
       const t = TYPES[b.dataset.type];
       const n = t.limit ? units.filter(u => u.alive && u.team === PLAYER && u.type === b.dataset.type).length : 0;
@@ -688,6 +709,7 @@ addEventListener("keydown", e => {
   if (e.key === "q" || e.key === "Q") upgrade(teams[PLAYER], "atk");
   if (e.key === "w" || e.key === "W") upgrade(teams[PLAYER], "def");
   if (e.key === "e" || e.key === "E") upgrade(teams[PLAYER], "spd");
+  if (e.key === "r" || e.key === "R") upgrade(teams[PLAYER], "mov");
   if (e.key === "p" || e.key === "P") paused = !paused;
   if (e.key === "Tab") { e.preventDefault(); toggleHud(); }
   if (e.key === "+" || e.key === "=") zoomAt(cv.width / 2, cv.height / 2, 1.25);
