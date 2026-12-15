@@ -50,6 +50,7 @@
   <button class="buy strat" data-type="hex"><b>⬢ 정지 [6]</b><span></span></button>
   <button class="buy" data-upg="atk"><b>⚔ 공격업 [Q]</b><span></span></button>
   <button class="buy" data-upg="def"><b>🛡 방어업 [W]</b><span></span></button>
+  <button class="buy" data-upg="spd"><b>⏩ 생산업 [E]</b><span></span></button>
   <span id="target" style="font-size:13px;color:#aab;min-width:120px"></span>
 </div>
 <div id="help">기지 사이엔 벽, 옆 기지는 중앙을 돌아서 · 클릭한 곳으로 이동 (가는 길엔 붙은 적만 상대) · 적 기지 클릭 = 공격 · 내 기지 클릭 = 방어 · P = 일시정지 · 휠/핀치 = 확대축소 · 드래그 = 화면 이동 · 0 = 전체 보기</div>
@@ -110,7 +111,7 @@ function init() {
     const a = Math.PI / 2 + Math.PI / 4 * i; // player at bottom
     return { id: i, color, name: NAMES[i], x: CX + Math.cos(a) * RING, y: CY + Math.sin(a) * RING,
       hp: BASE_HP, alive: true, isBase: true, money: 0, spawnT: Math.random() * SPAWN_EVERY, count: 0,
-      want: null, tcd: 0, target: "center", aiT: 8 + Math.random() * 10, atk: 0, def: 0 };
+      want: null, tcd: 0, target: "center", aiT: 8 + Math.random() * 10, atk: 0, def: 0, spd: 0 };
   });
   units = []; projs = []; fx = []; time = 0;
   teams[PLAYER].money = 60;
@@ -214,9 +215,9 @@ function aiThink(team, dt) {
     const r = Math.random();
     const enemyStrat = units.some(u => u.alive && u.team !== team.id && u.t.strat && Math.hypot(u.x - team.x, u.y - team.y) < 500);
     team.want = enemyStrat && r < .5 ? "snipe" : r < .3 ? "tri" : r < .45 ? "sq" : r < .57 ? "dia" : r < .65 ? "snipe"
-      : r < .75 ? "star" : r < .85 ? "hex" : r < .93 ? "atk" : "def";
+      : r < .75 ? "star" : r < .85 ? "hex" : r < .9 ? "atk" : r < .95 ? "def" : "spd";
   }
-  const w = team.want, isUpg = w === "atk" || w === "def";
+  const w = team.want, isUpg = w === "atk" || w === "def" || w === "spd";
   const cost = isUpg ? upgCost(team[w]) : TYPES[w].cost;
   if (team.money >= cost) {
     if (!(isUpg ? upgrade(team, w) : buy(team, w))) team.want = null; // at limit/max: choose again
@@ -277,7 +278,7 @@ function update(dt) {
     if (!t.alive) continue;
     t.spawnT -= dt;
     if (t.spawnT <= 0) {
-      t.spawnT += SPAWN_EVERY;
+      t.spawnT += SPAWN_EVERY / (1 + .2 * t.spd);
       if (t.count < UNIT_CAP) spawn(t, "basic");
     }
     if (t.id !== PLAYER) aiThink(t, dt);
@@ -492,9 +493,10 @@ function draw() {
     ctx.fillText(b.id === PLAYER ? "나" : "", b.x, b.y + 6);
     // upgrade levels above the hp bar
     ctx.font = "bold 15px system-ui, sans-serif";
-    ctx.fillStyle = "rgba(0,0,0,.55)"; ctx.fillRect(b.x - 44, b.y - BASE_R - 50, 88, 20);
-    ctx.fillStyle = b.atk ? "#ffb4a0" : "#aab"; ctx.fillText("⚔" + b.atk, b.x - 20, b.y - BASE_R - 34);
-    ctx.fillStyle = b.def ? "#a0d8ff" : "#aab"; ctx.fillText("🛡" + b.def, b.x + 20, b.y - BASE_R - 34);
+    ctx.fillStyle = "rgba(0,0,0,.55)"; ctx.fillRect(b.x - 62, b.y - BASE_R - 50, 124, 20);
+    ctx.fillStyle = b.atk ? "#ffb4a0" : "#aab"; ctx.fillText("⚔" + b.atk, b.x - 38, b.y - BASE_R - 34);
+    ctx.fillStyle = b.def ? "#a0d8ff" : "#aab"; ctx.fillText("🛡" + b.def, b.x, b.y - BASE_R - 34);
+    ctx.fillStyle = b.spd ? "#b6f5a0" : "#aab"; ctx.fillText("⏩" + b.spd, b.x + 38, b.y - BASE_R - 34);
   }
 
   // units: basic first, then advanced with glow
@@ -578,7 +580,8 @@ const TIPS = { tri: "원거리 사수: 사거리 길고 빠름", sq: "탱커: �
   snipe: "저격수: 초장거리, 전략 유닛에게 6배 피해 (전략 유닛 우선 조준)",
   star: "전략 · 폭발체: 주변 적 전체에 주기적 광역 피해 (팀당 최대 2)",
   hex: "전략 · 정지장: 적이 몰린 곳에 4초간 움직이지도 공격하지도 못하는 정지장 (전략 유닛은 면역, 팀당 최대 2)",
-  atk: "모든 유닛 공격력 +15% (최대 5단계)", def: "모든 유닛 받는 피해 -10%, 기지 -8% (최대 5단계)" };
+  atk: "모든 유닛 공격력 +15% (최대 5단계)", def: "모든 유닛 받는 피해 -10%, 기지 -8% (최대 5단계)",
+  spd: "기본 유닛 생산 속도 +20% (최대 5단계)" };
 btns.forEach(b => {
   const k = b.dataset.type || b.dataset.upg;
   b.title = TIPS[k];
@@ -664,6 +667,7 @@ addEventListener("keydown", e => {
   if (e.key === "6") buy(teams[PLAYER], "hex");
   if (e.key === "q" || e.key === "Q") upgrade(teams[PLAYER], "atk");
   if (e.key === "w" || e.key === "W") upgrade(teams[PLAYER], "def");
+  if (e.key === "e" || e.key === "E") upgrade(teams[PLAYER], "spd");
   if (e.key === "p" || e.key === "P") paused = !paused;
   if (e.key === "Tab") { e.preventDefault(); toggleHud(); }
   if (e.key === "+" || e.key === "=") zoomAt(cv.width / 2, cv.height / 2, 1.25);
