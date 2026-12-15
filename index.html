@@ -1,0 +1,532 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>도형 전쟁 (Shape War)</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #1b1d21; overflow: hidden;
+    font-family: system-ui, -apple-system, "Segoe UI", "Noto Sans KR", sans-serif; color: #e8e8e8; }
+  canvas { display: block; touch-action: none; }
+  #hud { position: fixed; top: 10px; left: 50%; transform: translateX(-50%);
+    display: flex; gap: 8px; align-items: center; padding: 8px 12px;
+    background: rgba(10,12,16,.72); border: 1px solid rgba(255,255,255,.08); border-radius: 10px;
+    user-select: none; flex-wrap: wrap; justify-content: center; max-width: 96vw; }
+  #money { font-weight: 700; font-size: 18px; min-width: 84px; color: #ffd54a; }
+  .buy { background: rgba(255,255,255,.06); color: #e8e8e8; border: 1px solid rgba(255,255,255,.15);
+    border-radius: 8px; padding: 6px 10px; cursor: pointer; font: inherit; font-size: 13px; line-height: 1.25; }
+  .buy:hover:not(:disabled) { background: rgba(255,255,255,.14); }
+  .buy:disabled { opacity: .4; cursor: default; }
+  .buy.strat { border-color: rgba(255,213,74,.45); }
+  .buy b { display: block; font-size: 14px; }
+  #help { position: fixed; bottom: 10px; left: 50%; transform: translateX(-50%);
+    padding: 6px 12px; font-size: 12px; color: #aab; background: rgba(10,12,16,.6); border-radius: 8px;
+    white-space: nowrap; user-select: none; }
+  #overlay { position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
+    background: rgba(0,0,0,.55); }
+  #overlay div { background: rgba(14,16,20,.92); padding: 28px 40px; border-radius: 14px; text-align: center;
+    border: 1px solid rgba(255,255,255,.1); }
+  #overlay h1 { margin: 0 0 14px; font-size: 32px; }
+  #overlay button { font: inherit; font-size: 16px; padding: 8px 22px; border-radius: 8px; cursor: pointer;
+    background: #3a7bd5; color: #fff; border: 0; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud">
+  <span id="money">💰 0</span>
+  <button class="buy" data-type="tri"><b>▲ 사수 [1]</b><span></span></button>
+  <button class="buy" data-type="sq"><b>■ 탱커 [2]</b><span></span></button>
+  <button class="buy" data-type="dia"><b>◆ 공성 [3]</b><span></span></button>
+  <button class="buy" data-type="snipe"><b>✚ 저격 [4]</b><span></span></button>
+  <button class="buy strat" data-type="star"><b>★ 폭발 [5]</b><span></span></button>
+  <button class="buy strat" data-type="hex"><b>⬢ 세뇌 [6]</b><span></span></button>
+  <button class="buy" data-upg="atk"><b>⚔ 공격업 [Q]</b><span></span></button>
+  <button class="buy" data-upg="def"><b>🛡 방어업 [W]</b><span></span></button>
+  <span id="target" style="font-size:13px;color:#aab;min-width:120px"></span>
+</div>
+<div id="help">적 기지 클릭 = 공격 · 중앙 클릭 = 광장 집결 · 내 기지 클릭 = 방어 · P = 일시정지</div>
+<div id="overlay"><div><h1 id="result"></h1><button id="restart">다시 하기</button></div></div>
+
+<script>
+"use strict";
+// ---------- config ----------
+const W = 1600, H = 1600, CX = W / 2, CY = H / 2;
+const RING = 640, PLAZA_R = 140, BASE_R = 46, BASE_HP = 6000;
+const SPAWN_EVERY = 1.1, UNIT_CAP = 90;
+const COLORS = ["#4fa3ff", "#ff5a5a", "#ffc23d", "#5ad16b", "#b57bff", "#ff8a3d", "#3de0d0", "#ff6fb5"];
+const NAMES = ["파랑(나)", "빨강", "노랑", "초록", "보라", "주황", "청록", "분홍"];
+
+// shape, radius, hp, damage, attack cooldown (s), range, speed (px/s), cost, kill reward, base damage multiplier, projectile?
+const TYPES = {
+  basic: { shape: "circle",   r: 6,  hp: 30,  dmg: 6,  cd: 0.8, range: 0,   speed: 78, cost: 0,  reward: 2,  baseMul: 1, proj: false },
+  tri:   { shape: "triangle", r: 10, hp: 50,  dmg: 11, cd: 1.0, range: 130, speed: 62, cost: 30, reward: 8,  baseMul: 1, proj: true },
+  sq:    { shape: "square",   r: 15, hp: 360, dmg: 16, cd: 1.0, range: 0,   speed: 36, cost: 60, reward: 15, baseMul: 1, proj: false },
+  dia:   { shape: "diamond",  r: 13, hp: 90,  dmg: 18, cd: 1.6, range: 170, speed: 42, cost: 80, reward: 15, baseMul: 6, proj: true },
+  // counter unit: very long range, huge bonus damage vs strategic units
+  snipe: { shape: "cross",    r: 10, hp: 40,  dmg: 14, cd: 2.0, range: 270, speed: 50, cost: 45, reward: 10, baseMul: .5, proj: true, vsStrat: 6 },
+  // strategic weapons: expensive, max 2 each per team, special abilities
+  star:  { shape: "star",     r: 20, hp: 700, dmg: 10, cd: 0.9, range: 90,  speed: 40, cost: 250, reward: 60, baseMul: 1, proj: true, strat: true, limit: 2,
+           ability: "nova", abCd: 4, abR: 120, abDmg: 26 },
+  hex:   { shape: "hexagon",  r: 18, hp: 520, dmg: 8,  cd: 1.0, range: 110, speed: 44, cost: 220, reward: 50, baseMul: 1, proj: true, strat: true, limit: 2,
+           ability: "convert", abCd: 2.5, abR: 170 },
+};
+const UPG_MAX = 5;
+const upgCost = lv => 60 * (lv + 1);
+const AGGRO = 150;
+
+// ---------- state ----------
+let teams, units, projs, fx, paused, over, lastT;
+const PLAYER = 0;
+
+function init() {
+  teams = COLORS.map((color, i) => {
+    const a = Math.PI / 2 + Math.PI / 4 * i; // player at bottom
+    return { id: i, color, name: NAMES[i], x: CX + Math.cos(a) * RING, y: CY + Math.sin(a) * RING,
+      hp: BASE_HP, alive: true, isBase: true, money: 0, spawnT: Math.random() * SPAWN_EVERY, count: 0,
+      want: null, target: "center", aiT: 8 + Math.random() * 10, atk: 0, def: 0 };
+  });
+  units = []; projs = []; fx = [];
+  paused = false; over = false;
+  document.getElementById("overlay").style.display = "none";
+}
+
+function spawn(team, type) {
+  const t = TYPES[type];
+  const a = Math.random() * Math.PI * 2;
+  units.push({ team: team.id, type, t, x: team.x + Math.cos(a) * (BASE_R + 6), y: team.y + Math.sin(a) * (BASE_R + 6),
+    hp: t.hp, cd: Math.random() * t.cd, ab: t.abCd || 0, alive: true, jx: (Math.random() - .5) * 80, jy: (Math.random() - .5) * 80 });
+  team.count++;
+}
+
+function buy(team, type) {
+  const t = TYPES[type];
+  if (!team.alive || team.money < t.cost) return false;
+  if (t.limit && units.filter(u => u.alive && u.team === team.id && u.type === type).length >= t.limit) return false;
+  team.money -= t.cost;
+  spawn(team, type);
+  return true;
+}
+
+function upgrade(team, kind) {
+  const lv = team[kind], c = upgCost(lv);
+  if (!team.alive || lv >= UPG_MAX || team.money < c) return false;
+  team.money -= c; team[kind]++;
+  return true;
+}
+
+function targetPoint(team, u) {
+  if (team.target === "center") return [CX + u.jx, CY + u.jy];
+  if (team.target === "home") return [team.x + u.jx * .6, team.y + u.jy * .6];
+  const b = teams[team.target];
+  return [b.x, b.y];
+}
+
+// ---------- spatial grid ----------
+const CELL = 80, GW = Math.ceil(W / CELL), GH = Math.ceil(H / CELL);
+let grid = [];
+function buildGrid() {
+  grid = Array.from({ length: GW * GH }, () => []);
+  for (const u of units) {
+    const gx = Math.min(GW - 1, Math.max(0, u.x / CELL | 0)), gy = Math.min(GH - 1, Math.max(0, u.y / CELL | 0));
+    grid[gy * GW + gx].push(u);
+  }
+}
+function near(x, y, r, fn) {
+  const x0 = Math.max(0, (x - r) / CELL | 0), x1 = Math.min(GW - 1, (x + r) / CELL | 0);
+  const y0 = Math.max(0, (y - r) / CELL | 0), y1 = Math.min(GH - 1, (y + r) / CELL | 0);
+  for (let gy = y0; gy <= y1; gy++) for (let gx = x0; gx <= x1; gx++) for (const u of grid[gy * GW + gx]) fn(u);
+}
+
+// ---------- combat ----------
+function hit(attacker, victim, dmg) {
+  if (!victim.alive) return;
+  dmg *= 1 + .15 * teams[attacker.team].atk;
+  if (victim.isBase) {
+    victim.hp -= dmg * attacker.t.baseMul * (1 - .08 * victim.def);
+    if (victim.hp <= 0) destroyBase(victim, teams[attacker.team]);
+    return;
+  }
+  if (victim.t.strat && attacker.t.vsStrat) dmg *= attacker.t.vsStrat;
+  victim.hp -= dmg * (1 - .1 * teams[victim.team].def);
+  if (victim.hp <= 0) {
+    victim.alive = false;
+    const killer = teams[attacker.team];
+    killer.money += victim.t.reward;
+    if (killer.id === PLAYER) fx.push({ kind: "coin", x: victim.x, y: victim.y, life: 1, text: "+" + victim.t.reward });
+    fx.push({ kind: "pop", x: victim.x, y: victim.y, life: .35, color: teams[victim.team].color, r: victim.t.r });
+  }
+}
+
+function destroyBase(b, killer) {
+  b.alive = false; b.hp = 0;
+  killer.money += 100;
+  if (killer.id === PLAYER) fx.push({ kind: "coin", x: b.x, y: b.y, life: 1.6, text: "+100" });
+  fx.push({ kind: "boom", x: b.x, y: b.y, life: .8, color: b.color });
+  for (const u of units) if (u.team === b.id && u.alive) {
+    u.alive = false; fx.push({ kind: "pop", x: u.x, y: u.y, life: .35, color: b.color, r: u.t.r });
+  }
+  for (const t of teams) if (t.target === b.id) t.target = "center";
+  if (b.id === PLAYER) end(false);
+  else if (teams.every(t => t.id === PLAYER || !t.alive)) end(true);
+}
+
+function end(win) {
+  over = true;
+  document.getElementById("result").textContent = win ? "승리! 🏆" : "패배…";
+  document.getElementById("result").style.color = win ? "#ffd54a" : "#ff6a6a";
+  document.getElementById("overlay").style.display = "flex";
+}
+
+// ---------- AI ----------
+function aiThink(team, dt) {
+  // spend money: keep a small reserve, random mix weighted toward cheaper units
+  // pick a purchase goal, save up for it, then buy
+  if (!team.want) {
+    const r = Math.random();
+    const enemyStrat = units.some(u => u.alive && u.team !== team.id && u.t.strat && Math.hypot(u.x - team.x, u.y - team.y) < 500);
+    team.want = enemyStrat && r < .5 ? "snipe" : r < .3 ? "tri" : r < .45 ? "sq" : r < .57 ? "dia" : r < .65 ? "snipe"
+      : r < .75 ? "star" : r < .85 ? "hex" : r < .93 ? "atk" : "def";
+  }
+  const w = team.want, isUpg = w === "atk" || w === "def";
+  const cost = isUpg ? upgCost(team[w]) : TYPES[w].cost;
+  if (team.money >= cost) {
+    if (!(isUpg ? upgrade(team, w) : buy(team, w))) team.want = null; // at limit/max: choose again
+    else team.want = null;
+  }
+
+  team.aiT -= dt;
+  const threatened = units.some(u => u.alive && u.team !== team.id && Math.hypot(u.x - team.x, u.y - team.y) < 220);
+  if (team.hp < BASE_HP * .35 && threatened) { team.target = "home"; return; }
+  if (team.aiT > 0) return;
+  team.aiT = 12 + Math.random() * 14;
+  const foes = teams.filter(t => t.alive && t.id !== team.id);
+  if (!foes.length) return;
+  if (Math.random() < .3) { team.target = "center"; return; }
+  // prefer near and weak bases
+  foes.sort((a, b) => score(team, a) - score(team, b));
+  team.target = foes[Math.random() < .7 ? 0 : Math.min(1, foes.length - 1)].id;
+}
+function score(me, t) { return Math.hypot(t.x - me.x, t.y - me.y) + t.hp * .15; }
+
+// ---------- strategic abilities ----------
+function ability(u, dt) {
+  const t = u.t;
+  u.ab -= dt;
+  if (u.ab > 0) return;
+  if (t.ability === "nova") {
+    let any = false;
+    near(u.x, u.y, t.abR + 20, o => { if (o.team !== u.team && o.alive && Math.hypot(o.x - u.x, o.y - u.y) < t.abR + o.t.r) any = true; });
+    if (!any) return;
+    u.ab = t.abCd;
+    near(u.x, u.y, t.abR + 20, o => {
+      if (o.team !== u.team && o.alive && Math.hypot(o.x - u.x, o.y - u.y) < t.abR + o.t.r) hit(u, o, t.abDmg);
+    });
+    fx.push({ kind: "nova", x: u.x, y: u.y, life: .45, color: teams[u.team].color, r: t.abR });
+  } else if (t.ability === "convert") {
+    // turn the nearest enemy basic or ranged unit into our own
+    let best = null, bd = t.abR;
+    near(u.x, u.y, t.abR, o => {
+      if (o.team === u.team || !o.alive || (o.type !== "basic" && o.type !== "tri")) return;
+      const d = Math.hypot(o.x - u.x, o.y - u.y);
+      if (d < bd) { bd = d; best = o; }
+    });
+    if (!best) return;
+    u.ab = t.abCd;
+    teams[best.team].count--; teams[u.team].count++;
+    best.team = u.team;
+    fx.push({ kind: "beam", x: u.x, y: u.y, x2: best.x, y2: best.y, life: .4, color: teams[u.team].color });
+  }
+}
+
+// ---------- update ----------
+function update(dt) {
+  for (const t of teams) {
+    if (!t.alive) continue;
+    t.spawnT -= dt;
+    if (t.spawnT <= 0) {
+      t.spawnT += SPAWN_EVERY;
+      if (t.count < UNIT_CAP) spawn(t, "basic");
+    }
+    if (t.id !== PLAYER) aiThink(t, dt);
+  }
+  buildGrid();
+
+  for (const u of units) {
+    if (!u.alive) continue;
+    const team = teams[u.team], t = u.t;
+    u.cd -= dt;
+    // find nearest enemy unit in aggro range
+    let best = null, bd = AGGRO + t.range, bp = bd;
+    near(u.x, u.y, bd, o => {
+      if (o.team === u.team || !o.alive) return;
+      const d = Math.hypot(o.x - u.x, o.y - u.y) - o.t.r;
+      const pd = d - (t.vsStrat && o.t.strat ? 250 : 0);
+      if (pd < bp) { bp = pd; bd = d; best = o; }
+    });
+    if (t.ability) ability(u, dt);
+    // nearby enemy base
+    for (const b of teams) {
+      if (!b.alive || b.id === u.team) continue;
+      const d = Math.hypot(b.x - u.x, b.y - u.y) - BASE_R;
+      // siege units prefer bases
+      if (d < AGGRO && (d < bd || (u.type === "dia" && d < t.range + 40))) { bd = d; best = b; }
+    }
+    let tx, ty;
+    const reach = (t.range || (t.r + 3));
+    if (best) {
+      tx = best.x; ty = best.y;
+      if (bd <= reach) {
+        if (u.cd <= 0) {
+          u.cd = t.cd;
+          const victim = best;
+          if (t.proj) projs.push({ x: u.x, y: u.y, tgt: victim, from: u, dmg: t.dmg, color: team.color, big: u.type === "dia" });
+          else hit(u, victim, t.dmg);
+        }
+        tx = ty = null;
+      }
+    } else {
+      [tx, ty] = targetPoint(team, u);
+      if (Math.hypot(tx - u.x, ty - u.y) < 8) tx = ty = null;
+    }
+    let vx = 0, vy = 0;
+    if (tx !== null) {
+      const d = Math.hypot(tx - u.x, ty - u.y) || 1;
+      vx = (tx - u.x) / d * t.speed; vy = (ty - u.y) / d * t.speed;
+    }
+    // separation
+    near(u.x, u.y, 30, o => {
+      if (o === u || !o.alive) return;
+      const dx = u.x - o.x, dy = u.y - o.y, d = Math.hypot(dx, dy), min = t.r + o.t.r;
+      if (d > 0 && d < min) {
+        const push = (min - d) / min * 90 * (o.t.r / (t.r + o.t.r)) * 2;
+        vx += dx / d * push; vy += dy / d * push;
+      }
+    });
+    u.x += vx * dt; u.y += vy * dt;
+    u.x = Math.max(10, Math.min(W - 10, u.x)); u.y = Math.max(10, Math.min(H - 10, u.y));
+  }
+
+  for (const p of projs) {
+    const tg = p.tgt;
+    if (!tg.alive) { p.done = true; continue; }
+    const dx = tg.x - p.x, dy = tg.y - p.y, d = Math.hypot(dx, dy), sp = 420 * dt;
+    const hitR = tg.isBase ? BASE_R : tg.t.r;
+    if (d < sp + hitR * .5) { hit(p.from, tg, p.dmg); p.done = true; }
+    else { p.x += dx / d * sp; p.y += dy / d * sp; }
+  }
+  projs = projs.filter(p => !p.done);
+
+  units = units.filter(u => {
+    if (!u.alive) teams[u.team].count--;
+    return u.alive;
+  });
+  for (const f of fx) { f.life -= dt; if (f.kind === "coin") f.y -= 30 * dt; }
+  fx = fx.filter(f => f.life > 0);
+}
+
+// ---------- render ----------
+const cv = document.getElementById("c"), ctx = cv.getContext("2d");
+let scale = 1, ox = 0, oy = 0, dpr = 1;
+function resize() {
+  dpr = window.devicePixelRatio || 1;
+  cv.width = innerWidth * dpr; cv.height = innerHeight * dpr;
+  cv.style.width = innerWidth + "px"; cv.style.height = innerHeight + "px";
+  const top = document.getElementById("hud").getBoundingClientRect().bottom + 8, bottom = 40;
+  scale = Math.min(innerWidth / 1560, (innerHeight - top - bottom) / 1560) * dpr;
+  ox = (cv.width - W * scale) / 2; oy = top * dpr + ((innerHeight - top - bottom) * dpr - H * scale) / 2;
+}
+addEventListener("resize", resize);
+
+function shapePath(shape, x, y, r) {
+  ctx.beginPath();
+  if (shape === "circle") ctx.arc(x, y, r, 0, Math.PI * 2);
+  else if (shape === "square") ctx.rect(x - r, y - r, r * 2, r * 2);
+  else if (shape === "triangle") { ctx.moveTo(x, y - r); ctx.lineTo(x + r * .9, y + r * .7); ctx.lineTo(x - r * .9, y + r * .7); ctx.closePath(); }
+  else if (shape === "cross") { const w = r * .38; ctx.rect(x - w, y - r, w * 2, r * 2); ctx.rect(x - r, y - w, r * 2, w * 2); }
+  else if (shape === "star") { for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * .45 : r * 1.15; ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); } ctx.closePath(); }
+  else if (shape === "hexagon") { for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; ctx.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); } ctx.closePath(); }
+  else if (shape === "diamond") { ctx.moveTo(x, y - r * 1.2); ctx.lineTo(x + r, y); ctx.lineTo(x, y + r * 1.2); ctx.lineTo(x - r, y); ctx.closePath(); }
+}
+
+function draw() {
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.fillStyle = "#1b1d21"; ctx.fillRect(0, 0, cv.width, cv.height);
+  ctx.setTransform(scale, 0, 0, scale, ox, oy);
+
+  // floor
+  ctx.fillStyle = "#2a2d33"; ctx.beginPath(); ctx.arc(CX, CY, RING + 120, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = "rgba(255,255,255,.04)"; ctx.lineWidth = 2;
+  for (let i = 0; i < 8; i++) {
+    const b = teams[i]; ctx.beginPath(); ctx.moveTo(CX, CY); ctx.lineTo(b.x, b.y); ctx.stroke();
+  }
+  // plaza
+  ctx.fillStyle = "#30343b"; ctx.beginPath(); ctx.arc(CX, CY, PLAZA_R, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = "rgba(255,255,255,.08)"; ctx.lineWidth = 3; ctx.stroke();
+
+  // player target marker
+  const me = teams[PLAYER];
+  if (me.alive) {
+    let mx, my;
+    if (me.target === "center") { mx = CX; my = CY; } else if (me.target === "home") { mx = me.x; my = me.y; }
+    else { mx = teams[me.target].x; my = teams[me.target].y; }
+    const pulse = 1 + Math.sin(performance.now() / 200) * .08;
+    ctx.strokeStyle = me.color; ctx.globalAlpha = .7; ctx.lineWidth = 3; ctx.setLineDash([10, 8]);
+    ctx.beginPath(); ctx.arc(mx, my, (me.target === "center" ? PLAZA_R : BASE_R + 16) * pulse, 0, Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([]); ctx.globalAlpha = 1;
+  }
+
+  // bases
+  for (const b of teams) {
+    if (!b.alive) {
+      ctx.fillStyle = "rgba(255,255,255,.05)"; shapePath("circle", b.x, b.y, BASE_R); ctx.fill();
+      continue;
+    }
+    ctx.fillStyle = b.color; ctx.globalAlpha = .18; shapePath("circle", b.x, b.y, BASE_R + 18); ctx.fill();
+    ctx.globalAlpha = 1; shapePath("circle", b.x, b.y, BASE_R); ctx.fill();
+    ctx.fillStyle = "rgba(0,0,0,.25)"; shapePath("circle", b.x, b.y, BASE_R * .55); ctx.fill();
+    // hp bar
+    const w = 110, f = b.hp / BASE_HP;
+    ctx.fillStyle = "rgba(0,0,0,.6)"; ctx.fillRect(b.x - w / 2, b.y - BASE_R - 26, w, 9);
+    ctx.fillStyle = f > .5 ? "#7be37b" : f > .25 ? "#ffd54a" : "#ff5a5a";
+    ctx.fillRect(b.x - w / 2 + 1, b.y - BASE_R - 25, (w - 2) * f, 7);
+    ctx.fillStyle = "#fff"; ctx.font = "bold 18px system-ui, sans-serif"; ctx.textAlign = "center";
+    ctx.fillText(b.id === PLAYER ? "나" : "", b.x, b.y + 6);
+  }
+
+  // units: basic first, then advanced with glow
+  for (const u of units) {
+    if (u.type !== "basic") continue;
+    ctx.fillStyle = teams[u.team].color; shapePath("circle", u.x, u.y, u.t.r); ctx.fill();
+  }
+  for (const u of units) {
+    if (u.type === "basic") continue;
+    const c = teams[u.team].color;
+    if (u.t.strat) {
+      ctx.strokeStyle = c; ctx.globalAlpha = .5; ctx.lineWidth = 2; ctx.setLineDash([6, 6]);
+      ctx.lineDashOffset = -performance.now() / 40;
+      ctx.beginPath(); ctx.arc(u.x, u.y, u.t.r + 9, 0, Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([]); ctx.globalAlpha = 1;
+    }
+    ctx.shadowColor = c; ctx.shadowBlur = u.t.strat ? 26 : 14;
+    ctx.fillStyle = c; shapePath(u.t.shape, u.x, u.y, u.t.r); ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = "rgba(255,255,255,.85)"; ctx.lineWidth = 2; ctx.stroke();
+    if (u.hp < u.t.hp) {
+      ctx.fillStyle = "rgba(0,0,0,.6)"; ctx.fillRect(u.x - u.t.r, u.y - u.t.r - 9, u.t.r * 2, 4);
+      ctx.fillStyle = "#7be37b"; ctx.fillRect(u.x - u.t.r, u.y - u.t.r - 9, u.t.r * 2 * u.hp / u.t.hp, 4);
+    }
+  }
+
+  // projectiles
+  for (const p of projs) {
+    ctx.fillStyle = p.big ? "#fff" : p.color;
+    ctx.beginPath(); ctx.arc(p.x, p.y, p.big ? 5 : 3, 0, Math.PI * 2); ctx.fill();
+  }
+
+  // fx
+  ctx.textAlign = "center";
+  for (const f of fx) {
+    if (f.kind === "pop") {
+      const k = 1 - f.life / .35;
+      ctx.strokeStyle = f.color; ctx.globalAlpha = 1 - k; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(f.x, f.y, f.r + k * 10, 0, Math.PI * 2); ctx.stroke();
+    } else if (f.kind === "nova") {
+      const k = 1 - f.life / .45;
+      ctx.strokeStyle = f.color; ctx.globalAlpha = 1 - k; ctx.lineWidth = 6 * (1 - k) + 1;
+      ctx.beginPath(); ctx.arc(f.x, f.y, f.r * (.3 + .7 * k), 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = f.color; ctx.globalAlpha = (1 - k) * .15; ctx.fill();
+    } else if (f.kind === "beam") {
+      ctx.strokeStyle = f.color; ctx.globalAlpha = f.life / .4; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(f.x, f.y); ctx.lineTo(f.x2, f.y2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(f.x2, f.y2, 12 * (1 - f.life / .4) + 4, 0, Math.PI * 2); ctx.stroke();
+    } else if (f.kind === "boom") {
+      const k = 1 - f.life / .8;
+      ctx.fillStyle = f.color; ctx.globalAlpha = (1 - k) * .5;
+      ctx.beginPath(); ctx.arc(f.x, f.y, BASE_R + k * 140, 0, Math.PI * 2); ctx.fill();
+    } else if (f.kind === "coin") {
+      ctx.globalAlpha = Math.min(1, f.life * 2);
+      ctx.fillStyle = "#ffd54a"; ctx.beginPath(); ctx.arc(f.x - 12, f.y - 5, 5, 0, Math.PI * 2); ctx.fill();
+      ctx.font = "bold 14px system-ui, sans-serif"; ctx.fillText(f.text, f.x + 6, f.y);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  if (paused && !over) {
+    ctx.fillStyle = "rgba(255,255,255,.85)"; ctx.font = "bold 48px system-ui, sans-serif";
+    ctx.fillText("일시정지", CX, CY + 16);
+  }
+}
+
+// ---------- HUD ----------
+const moneyEl = document.getElementById("money"), targetEl = document.getElementById("target");
+const btns = [...document.querySelectorAll(".buy")];
+const TIPS = { tri: "원거리 사수: 사거리 길고 빠름", sq: "탱커: 체력 매우 높고 느림", dia: "공성: 기지에 6배 피해, 사거리 김",
+  snipe: "저격수: 초장거리, 전략 유닛에게 6배 피해 (전략 유닛 우선 조준)",
+  star: "전략 · 폭발체: 주변 적 전체에 주기적 광역 피해 (팀당 최대 2)",
+  hex: "전략 · 세뇌체: 주변 적 기본/사수 유닛을 우리 편으로 전향 (팀당 최대 2)",
+  atk: "모든 유닛 공격력 +15% (최대 5단계)", def: "모든 유닛 받는 피해 -10%, 기지 -8% (최대 5단계)" };
+btns.forEach(b => {
+  const k = b.dataset.type || b.dataset.upg;
+  b.title = TIPS[k];
+  b.onclick = () => b.dataset.type ? buy(teams[PLAYER], k) : upgrade(teams[PLAYER], k);
+});
+function hud() {
+  const me = teams[PLAYER];
+  moneyEl.textContent = "💰 " + me.money;
+  btns.forEach(b => {
+    const span = b.querySelector("span");
+    if (b.dataset.upg) {
+      const lv = me[b.dataset.upg];
+      span.textContent = lv >= UPG_MAX ? `Lv${lv} MAX` : `Lv${lv} · 💰${upgCost(lv)}`;
+      b.disabled = !me.alive || lv >= UPG_MAX || me.money < upgCost(lv);
+    } else {
+      const t = TYPES[b.dataset.type];
+      const n = t.limit ? units.filter(u => u.alive && u.team === PLAYER && u.type === b.dataset.type).length : 0;
+      span.textContent = `💰${t.cost}` + (t.limit ? ` (${n}/${t.limit})` : "");
+      b.disabled = !me.alive || me.money < t.cost || (t.limit && n >= t.limit);
+    }
+  });
+  targetEl.textContent = "목표: " + (me.target === "center" ? "중앙 광장" : me.target === "home" ? "내 기지 방어" : teams[me.target].name + " 기지");
+}
+
+// ---------- input ----------
+cv.addEventListener("pointerdown", e => {
+  if (over) return;
+  const x = (e.clientX * dpr - ox) / scale, y = (e.clientY * dpr - oy) / scale;
+  const me = teams[PLAYER];
+  if (Math.hypot(x - CX, y - CY) < PLAZA_R) { me.target = "center"; return; }
+  for (const b of teams) {
+    if (Math.hypot(x - b.x, y - b.y) < BASE_R + 30) {
+      if (b.id === PLAYER) me.target = "home";
+      else if (b.alive) me.target = b.id;
+      return;
+    }
+  }
+});
+addEventListener("keydown", e => {
+  if (e.key === "1") buy(teams[PLAYER], "tri");
+  if (e.key === "2") buy(teams[PLAYER], "sq");
+  if (e.key === "3") buy(teams[PLAYER], "dia");
+  if (e.key === "4") buy(teams[PLAYER], "snipe");
+  if (e.key === "5") buy(teams[PLAYER], "star");
+  if (e.key === "6") buy(teams[PLAYER], "hex");
+  if (e.key === "q" || e.key === "Q") upgrade(teams[PLAYER], "atk");
+  if (e.key === "w" || e.key === "W") upgrade(teams[PLAYER], "def");
+  if (e.key === "p" || e.key === "P") paused = !paused;
+});
+document.getElementById("restart").onclick = init;
+
+// ---------- loop ----------
+function frame(now) {
+  const dt = Math.min(.05, (now - lastT) / 1000 || 0); lastT = now;
+  if (!paused && !over) update(dt);
+  draw(); hud();
+  requestAnimationFrame(frame);
+}
+init();
+resize();
+requestAnimationFrame(t => { lastT = t; frame(t); });
+</script>
+</body>
+</html>
