@@ -56,7 +56,7 @@
   <button class="buy" data-upg="eco"><b>💰 경제업 [T]</b><span></span></button>
   <span id="target" style="font-size:13px;color:#aab;min-width:120px"></span>
 </div>
-<div id="help">기지 사이엔 벽, 옆 기지는 중앙을 돌아서 · 클릭한 곳으로 이동 (가는 길엔 붙은 적만 상대) · 적 기지 클릭 = 공격 · 내 기지 클릭 = 방어 · P = 일시정지 · 휠/핀치 = 확대축소 · 드래그 = 화면 이동 · 0 = 전체 보기</div>
+<div id="help">기지 사이엔 벽, 옆 기지는 중앙을 돌아서 · 클릭한 곳으로 이동 (가는 길엔 붙은 적만 상대) · 적 유닛 클릭 = 집중 공격 · 적 기지 클릭 = 공격 · 내 기지 클릭 = 방어 · P = 일시정지 · 휠/핀치 = 확대축소 · 드래그 = 화면 이동 · 0 = 전체 보기</div>
 <div id="overlay"><div><h1 id="result"></h1><button id="restart">다시 하기</button></div></div>
 
 <script>
@@ -339,6 +339,13 @@ function update(dt) {
     if (tg) { b.tcd = TURRET_CD; projs.push({ x: b.x, y: b.y, tgt: tg, from: { team: b.id, t: TURRET }, dmg: TURRET.dmg, color: b.color, big: true }); }
   }
 
+  // focus targets follow their unit; when it dies the order becomes "hold that spot"
+  for (const tm of teams) {
+    const f = tm.target && tm.target.unit;
+    if (!f) continue;
+    tm.target.x = f.x; tm.target.y = f.y;
+    if (!f.alive || f.team === tm.id) tm.target = { x: f.x, y: f.y };
+  }
   for (const u of units) {
     if (!u.alive) continue;
     const team = teams[u.team], t = u.t;
@@ -370,6 +377,9 @@ function update(dt) {
       // siege units prefer bases
       if (d < AGGRO && (d < bd || (u.type === "dia" && d < t.range + 40))) { bd = d; best = b; }
     }
+    // focus order: everyone goes for the clicked enemy unit; ranged units stop at their own range
+    const foc = team.target && team.target.unit;
+    if (foc && foc.alive) { best = foc; bd = Math.hypot(foc.x - u.x, foc.y - u.y) - foc.t.r; }
     let tx, ty;
     if (u.moving && best && t.range) {
       // shoot while walking, but keep following the order
@@ -512,8 +522,8 @@ function draw() {
     else if (pt) { mx = me.target.x; my = me.target.y; }
     else { mx = teams[me.target].x; my = teams[me.target].y; }
     const pulse = 1 + Math.sin(performance.now() / 200) * .08;
-    ctx.strokeStyle = me.color; ctx.globalAlpha = .7; ctx.lineWidth = 3; ctx.setLineDash([10, 8]);
-    ctx.beginPath(); ctx.arc(mx, my, (me.target === "center" ? PLAZA_R : pt ? 30 : BASE_R + 16) * pulse, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = pt && me.target.unit ? "#ff5a5a" : me.color; ctx.globalAlpha = .7; ctx.lineWidth = 3; ctx.setLineDash([10, 8]);
+    ctx.beginPath(); ctx.arc(mx, my, (me.target === "center" ? PLAZA_R : pt ? (me.target.unit ? me.target.unit.t.r + 10 : 30) : BASE_R + 16) * pulse, 0, Math.PI * 2); ctx.stroke();
     ctx.setLineDash([]); ctx.globalAlpha = 1;
   }
 
@@ -652,7 +662,7 @@ function hud() {
       b.disabled = !me.alive || me.money < t.cost || (t.limit && n >= t.limit);
     }
   });
-  targetEl.textContent = "목표: " + (me.target === "center" ? "중앙 광장" : me.target === "home" ? "내 기지 방어" : typeof me.target === "object" ? "지정 위치" : teams[me.target].name + " 기지");
+  targetEl.textContent = "목표: " + (me.target === "center" ? "중앙 광장" : me.target === "home" ? "내 기지 방어" : typeof me.target === "object" ? (me.target.unit ? "집중 공격" : "지정 위치") : teams[me.target].name + " 기지");
 }
 
 // ---------- input ----------
@@ -704,8 +714,16 @@ function clickAt(e) {
       else if (b.alive) me.target = b.id;
     }
   }
-  for (const u of units) if (u.team === PLAYER) u.moving = true;
-  fx.push({ kind: "order", x, y, life: .5, color: me.color });
+  // clicking right on an enemy unit = focus attack on it
+  let foc = null, fd = 28 / zoom;
+  for (const o of units) {
+    if (o.team === PLAYER || !o.alive) continue;
+    const d = Math.hypot(o.x - x, o.y - y) - o.t.r;
+    if (d < fd) { fd = d; foc = o; }
+  }
+  if (foc) me.target = { x: foc.x, y: foc.y, unit: foc };
+  for (const u of units) if (u.team === PLAYER) u.moving = !foc;
+  fx.push({ kind: "order", x, y, life: .5, color: foc ? "#ff5a5a" : me.color });
 }
 addEventListener("keydown", e => {
   if (e.key === "1") buy(teams[PLAYER], "tri");
