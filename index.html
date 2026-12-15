@@ -56,7 +56,7 @@
   <button class="buy" data-upg="eco"><b>💰 경제업 [T]</b><span></span></button>
   <span id="target" style="font-size:13px;color:#aab;min-width:120px"></span>
 </div>
-<div id="help">기지 사이엔 벽, 옆 기지는 중앙을 돌아서 · 클릭한 곳으로 이동 (가는 길엔 붙은 적만 상대) · 적 유닛 클릭 = 집중 공격 · 적 기지 클릭 = 공격 · 내 기지 클릭 = 방어 · P = 일시정지 · 휠/핀치 = 확대축소 · 드래그 = 화면 이동 · 0 = 전체 보기</div>
+<div id="help">기지 사이엔 벽, 옆 기지는 중앙을 돌아서 · 클릭한 곳으로 이동 (가는 길엔 붙은 적만 상대) · 적 유닛 클릭 = 집중 공격 · 적 기지 클릭 = 공격 (입구의 수호탑 2개를 먼저 부숴야 기지가 맞음) · 내 기지 클릭 = 방어 · P = 일시정지 · 휠/핀치 = 확대축소 · 드래그 = 화면 이동 · 0 = 전체 보기</div>
 <div id="overlay"><div><h1 id="result"></h1><button id="restart">다시 하기</button></div></div>
 
 <script>
@@ -91,6 +91,10 @@ for (const k in TYPES) if (TYPES[k].cost) TYPES[k].reward = Math.round(TYPES[k].
 const FORT = { basic: .35, tri: .35, sq: .5, snipe: .25, star: .4, hex: .4, heal: 0, dia: 6 };
 for (const k in FORT) TYPES[k].baseMul = FORT[k];
 const BASE_REGEN = 8; // hp/s while no enemy is near
+// guard towers: two per base at its wedge entrance; the base is shielded until both fall
+const TOWER_HP = 1500, TOWER_R = 20, TOWER_DIST = 430, TOWER_SPREAD = .17, TOWER_REWARD = 60;
+let towers = [];
+const towersUp = id => towers.some(w => w.alive && w.team === id);
 const UPG_MAX = 5;
 const maxLv = kind => kind === "eco" ? 3 : UPG_MAX;
 const ECO_COST = [180, 360, 600]; // economy: +1 money/s per level
@@ -138,6 +142,14 @@ function init() {
       want: null, tcd: 0, target: "center", aiT: 8 + Math.random() * 10, atk: 0, def: 0, spd: 0, mov: 0, eco: 0 };
   });
   units = []; projs = []; fx = []; time = 0;
+  towers = [];
+  teams.forEach((tm, i) => {
+    for (const side of [-1, 1]) {
+      const a = Math.PI / 2 + Math.PI / 4 * i + side * TOWER_SPREAD;
+      towers.push({ id: i, team: i, x: CX + Math.cos(a) * TOWER_DIST, y: CY + Math.sin(a) * TOWER_DIST,
+        hp: TOWER_HP, alive: true, isBase: true, isTower: true, tcd: 0, color: tm.color });
+    }
+  });
   teams[PLAYER].money = 60;
   paused = false; over = false;
   document.getElementById("overlay").style.display = "none";
@@ -172,7 +184,10 @@ function targetPoint(team, u) {
   if (team.target === "home") return [team.x + u.jx * .6, team.y + u.jy * .6];
   if (typeof team.target === "object") return [team.target.x + u.jx * .6, team.target.y + u.jy * .6];
   const b = teams[team.target];
-  return [b.x, b.y];
+  // a shielded base: march on its nearest standing guard tower first
+  let best = null, bd = 1e9;
+  for (const w of towers) if (w.alive && w.team === b.id) { const d = Math.hypot(w.x - u.x, w.y - u.y); if (d < bd) { bd = d; best = w; } }
+  return best ? [best.x, best.y] : [b.x, b.y];
 }
 
 // ---------- spatial grid ----------
@@ -195,7 +210,19 @@ function near(x, y, r, fn) {
 function hit(attacker, victim, dmg) {
   if (!victim.alive) return;
   dmg *= 1 + .15 * teams[attacker.team].atk;
+  if (victim.isTower) {
+    victim.hp -= dmg * attacker.t.baseMul * (1 - .08 * teams[victim.team].def);
+    if (victim.hp <= 0) {
+      victim.alive = false;
+      const killer = teams[attacker.team];
+      killer.money += TOWER_REWARD;
+      if (killer.id === PLAYER) fx.push({ kind: "coin", x: victim.x, y: victim.y, life: 1.4, text: "+" + TOWER_REWARD });
+      fx.push({ kind: "boom", x: victim.x, y: victim.y, life: .6, color: victim.color });
+    }
+    return;
+  }
   if (victim.isBase) {
+    if (towersUp(victim.id)) return; // shielded
     victim.hp -= dmg * attacker.t.baseMul * (1 - .08 * victim.def);
     victim.hitT = time;
     if (victim.hp <= 0) destroyBase(victim, teams[attacker.team]);
@@ -331,9 +358,9 @@ function update(dt) {
   buildGrid();
   time += dt;
   // base turrets: each base shoots the nearest enemy close to it
-  for (const b of teams) {
+  for (const b of teams.concat(towers)) {
     if (!b.alive) continue;
-    if (time - (b.hitT || 0) > 5) b.hp = Math.min(BASE_HP, b.hp + BASE_REGEN * dt);
+    if (!b.isTower && time - (b.hitT || 0) > 5) b.hp = Math.min(BASE_HP, b.hp + BASE_REGEN * dt);
     b.tcd -= dt;
     if (b.tcd > 0) continue;
     let tg = null, td = TURRET_R;
@@ -362,7 +389,7 @@ function update(dt) {
     // pulled too far from the rally point (or the order changed): march back
     if (!u.moving && Math.hypot(rx - u.x, ry - u.y) > LEASH + 120) u.moving = true;
     if (u.moving) {
-      const arrive = typeof team.target === "number" ? BASE_R + Math.max(t.range, 20) + 30 : 60;
+      const arrive = typeof team.target === "number" ? (towersUp(team.target) ? TOWER_R : BASE_R) + Math.max(t.range, 20) + 30 : 60;
       if (Math.hypot(rx - u.x, ry - u.y) < arrive) u.moving = false;
     }
     // find nearest enemy unit in aggro range
@@ -379,9 +406,10 @@ function update(dt) {
     });
     if (t.ability) ability(u, dt);
     // nearby enemy base
-    for (const b of teams) {
+    for (const b of teams.concat(towers)) {
       if (!b.alive || b.id === u.team || u.moving || walled(u.x, u.y, b.x, b.y)) continue;
-      const d = Math.hypot(b.x - u.x, b.y - u.y) - BASE_R;
+      if (!b.isTower && towersUp(b.id)) continue; // no point hitting a shielded base
+      const d = Math.hypot(b.x - u.x, b.y - u.y) - (b.isTower ? TOWER_R : BASE_R);
       // siege units prefer bases
       if (d < AGGRO && (d < bd || (u.type === "dia" && d < t.range + 40))) { bd = d; best = b; }
     }
@@ -460,7 +488,7 @@ function update(dt) {
     const tg = p.tgt;
     if (!tg.alive) { p.done = true; continue; }
     const dx = tg.x - p.x, dy = tg.y - p.y, d = Math.hypot(dx, dy), sp = 420 * dt;
-    const hitR = tg.isBase ? BASE_R : tg.t.r;
+    const hitR = tg.isTower ? TOWER_R : tg.isBase ? BASE_R : tg.t.r;
     if (d < sp + hitR * .5) { hit(p.from, tg, p.dmg); p.done = true; }
     else { p.x += dx / d * sp; p.y += dy / d * sp; }
   }
@@ -556,6 +584,16 @@ function draw() {
     ctx.setLineDash([]); ctx.globalAlpha = 1;
   }
 
+  // guard towers
+  for (const w of towers) {
+    if (!w.alive) { ctx.fillStyle = "rgba(255,255,255,.06)"; shapePath("square", w.x, w.y, TOWER_R * .8); ctx.fill(); continue; }
+    ctx.fillStyle = "#15171b"; shapePath("square", w.x, w.y, TOWER_R + 3); ctx.fill();
+    ctx.fillStyle = w.color; shapePath("square", w.x, w.y, TOWER_R); ctx.fill();
+    ctx.fillStyle = "rgba(0,0,0,.35)"; shapePath("circle", w.x, w.y, TOWER_R * .5); ctx.fill();
+    const f = w.hp / TOWER_HP;
+    ctx.fillStyle = "rgba(0,0,0,.6)"; ctx.fillRect(w.x - 26, w.y - TOWER_R - 14, 52, 6);
+    ctx.fillStyle = f > .5 ? "#7be37b" : f > .25 ? "#ffd54a" : "#ff5a5a"; ctx.fillRect(w.x - 25, w.y - TOWER_R - 13, 50 * f, 4);
+  }
   // bases
   for (const b of teams) {
     if (!b.alive) {
@@ -566,6 +604,7 @@ function draw() {
     ctx.beginPath(); ctx.arc(b.x, b.y, TURRET_R, 0, Math.PI * 2); ctx.stroke();
     ctx.fillStyle = b.color; ctx.globalAlpha = .18; shapePath("circle", b.x, b.y, BASE_R + 18); ctx.fill();
     ctx.globalAlpha = 1; shapePath("circle", b.x, b.y, BASE_R); ctx.fill();
+    if (towersUp(b.id)) { ctx.strokeStyle = "rgba(220,240,255,.55)"; ctx.lineWidth = 3; ctx.setLineDash([6, 5]); shapePath("hexagon", b.x, b.y, BASE_R + 8); ctx.stroke(); ctx.setLineDash([]); }
     ctx.fillStyle = "rgba(0,0,0,.25)"; shapePath("circle", b.x, b.y, BASE_R * .55); ctx.fill();
     // hp bar
     const w = 110, f = b.hp / BASE_HP;
