@@ -116,7 +116,7 @@ const TYPES = {
            ability: "stasis", abCd: 6, abR: 120, castR: 220, dur: 5 },
   // support: no attack, keeps nearby wounded allies alive
   heal:  { shape: "cross",    r: 11, hp: 45,  dmg: 0,  cd: 1.0, range: 110, speed: 45, cost: 50, reward: 0, baseMul: 0, proj: false,
-           ability: "heal", abCd: 1, abR: 140, abHeal: 8, targets: 2 },
+           ability: "heal", abCd: 1, abR: 140, abHeal: 8, targets: 2, noBasic: true },
 };
 // risk: the pricier the unit, the bigger the bounty for whoever kills it (40% of its price)
 for (const k in TYPES) if (TYPES[k].cost) TYPES[k].reward = Math.round(TYPES[k].cost * .4);
@@ -374,7 +374,7 @@ function ability(u, dt) {
   } else if (t.ability === "heal") {
     const hurt = [];
     near(u.x, u.y, t.abR, o => { if (o.team === u.team && o.alive && o !== u && o.hp < o.t.hp && Math.hypot(o.x - u.x, o.y - u.y) < t.abR
-      && !(t.noStack && o.healT > time - .9)) hurt.push(o); });
+      && !(t.noStack && o.healT > time - .9) && !(t.noBasic && o.type === "basic")) hurt.push(o); });
     if (!hurt.length) return;
     u.ab = t.abCd;
     hurt.sort((a, b) => a.hp / a.t.hp - b.hp / b.t.hp);
@@ -520,7 +520,7 @@ function update(dt) {
         const d = Math.hypot(o.x - u.x, o.y - u.y);
         // never chase a straggler away from the order: only allies near our rally point count once we've arrived
         const offOrder = !u.moving && Math.hypot(o.x - rx, o.y - ry) > LEASH + 40;
-        if (o.hp < o.t.hp && d < wd && !offOrder) { wd = d; w = o; }
+        if (o.hp < o.t.hp && d < wd && !offOrder && !(t.noBasic && o.type === "basic")) { wd = d; w = o; }
         // escort the bulk of the army, not just the nearest unit: pick the ally (same order state) with the most friends around it
         if (o.type !== "basic" && !!o.moving === !!u.moving && !offOrder) {
           let c = 0; near(o.x, o.y, 90, q => { if (q.team === u.team && q.alive) c++; });
@@ -922,7 +922,7 @@ const TIPS = { tri: "원거리 사수: 사거리 길고 빠름", sq: "탱커: �
   snipe: "정예 저격수: 사거리 290으로 폭풍 시전 거리보다 길고, 전략 유닛에게 7배 피해 (전략 유닛 우선 조준, 팀당 최대 3)",
   star: "전략 · 폭풍: 사거리 270 안에서 적이 가장 몰린 곳에 4초간 타는 장판(반경 100, 초당 30 피해). 쿨타임 6초 (팀당 최대 2)",
   hex: "전략 · 약화장: 적이 몰린 곳에 5초간 약화장. 안의 적은 이동속도 -50%, 받는 피해 +50% (전략 유닛은 면역, 팀당 최대 2)",
-  heal: "치유사: 공격은 못 하지만 주변 아군 2기를 초당 8씩 회복 (치유끼리도 회복 가능)",
+  heal: "치유사: 공격은 못 하지만 주변 아군 2기를 초당 8씩 회복 (치유끼리도 회복 가능, 기본 유닛인 원은 치료하지 않음)",
   atk: "모든 유닛 공격력 +15% (최대 5단계)", def: "모든 유닛 받는 피해 -10%, 기지 -8% (최대 5단계)",
   spd: "기본 유닛 생산 속도 +20% (최대 5단계)",
   mov: "모든 유닛 이동 속도 +15% (최대 5단계, 다른 업그레이드보다 저렴)",
