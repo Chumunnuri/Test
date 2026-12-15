@@ -9,7 +9,7 @@
   html, body { margin: 0; height: 100%; background: #04050a; overflow: hidden;
     font-family: system-ui, -apple-system, "Segoe UI", "Noto Sans KR", sans-serif; color: #e8e8e8; }
   canvas { display: block; touch-action: none; }
-  #hud { position: fixed; top: 10px; left: 0; right: 0; margin: 0 auto; width: fit-content; box-sizing: border-box;
+  #hud { position: fixed; top: 10px; left: 196px; right: 8px; margin: 0 auto; width: fit-content; box-sizing: border-box;
     display: flex; gap: 8px; align-items: center; padding: 8px 12px;
     background: rgba(6,10,20,.78); border: 1px solid rgba(41,231,255,.35); border-radius: 10px;
     box-shadow: 0 0 18px rgba(41,231,255,.18), inset 0 0 12px rgba(41,231,255,.06);
@@ -29,6 +29,17 @@
   #help { position: fixed; bottom: 10px; left: 0; right: 0; margin: 0 auto; width: fit-content; max-width: 94vw; box-sizing: border-box;
     padding: 6px 12px; font-size: 12px; color: #aab; background: rgba(10,12,16,.6); border-radius: 8px;
     white-space: nowrap; user-select: none; }
+  #score { position: fixed; top: 10px; left: 10px; width: 176px; padding: 8px 10px; user-select: none; pointer-events: none;
+    background: rgba(6,10,20,.78); border: 1px solid rgba(41,231,255,.35); border-radius: 10px;
+    box-shadow: 0 0 18px rgba(41,231,255,.15); font-size: 13px; }
+  #score .t { color: #7fefff; font-size: 11px; letter-spacing: .02em; margin-bottom: 4px; display: flex; justify-content: space-between; }
+  #score .r { display: flex; align-items: center; gap: 7px; padding: 2px 0; }
+  #score .r i { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+  #score .r .n { flex: 1; }
+  #score .r b { font-variant-numeric: tabular-nums; }
+  #score .r.me { color: #fff; font-weight: 700; }
+  #score .r.dead { opacity: .35; text-decoration: line-through; }
+  @media (max-width: 700px) { #hud { left: 0; right: 0; } #score { top: auto; bottom: 58px; width: 150px; font-size: 12px; } }
   #tip { position: fixed; z-index: 5; width: 260px; padding: 12px 14px; pointer-events: none; display: none;
     background: rgba(6,10,20,.94); border: 1px solid rgba(41,231,255,.45); border-radius: 10px; color: #dff6ff;
     box-shadow: 0 0 22px rgba(41,231,255,.25); font-size: 13px; line-height: 1.45; }
@@ -76,6 +87,7 @@
   <button class="buy" data-upg="eco"><b>💰 경제업 [T]</b><span></span></button>
   <span id="target" style="font-size:13px;color:#aab;min-width:120px"></span>
 </div>
+<div id="score"></div>
 <div id="tip"></div>
 <div id="help">기지 사이엔 벽, 옆 기지는 중앙을 돌아서 · 클릭한 곳으로 이동 (가는 길엔 붙은 적만 상대) · 적 유닛 클릭 = 집중 공격 · 적 기지 클릭 = 공격 (입구의 수호탑 2개를 먼저 부숴야 기지가 맞음) · 내 기지 클릭 = 방어 · P = 일시정지 · 휠/핀치 = 확대축소 · 드래그 = 화면 이동 · 0 = 전체 보기</div>
 <div id="overlay"><div><h1 id="result"></h1><button id="restart">다시 하기</button></div></div>
@@ -259,6 +271,7 @@ function hit(attacker, victim, dmg) {
   if (victim.hp <= 0) {
     victim.alive = false;
     const killer = teams[attacker.team];
+    killer.kills = (killer.kills || 0) + 1;
     const bounty = atHome ? Math.max(1, Math.floor(victim.t.reward * CAMP_BOUNTY)) : victim.t.reward;
     killer.money += bounty;
     if (killer.id === PLAYER) fx.push({ kind: "coin", x: victim.x, y: victim.y, life: 1, text: "+" + bounty });
@@ -909,7 +922,18 @@ btns.forEach(b => {
   b.addEventListener("mouseenter", () => showTip(b));
   b.addEventListener("mouseleave", () => { tipEl.classList.remove("show"); tipBtn = null; });
 });
+const scoreEl = document.getElementById("score");
+let scoreKey = "";
+function renderScore() {
+  const rows = [...teams].sort((a, b) => (b.alive - a.alive) || ((b.kills || 0) - (a.kills || 0)));
+  const key = rows.map(t => t.id + ":" + (t.kills || 0) + t.alive).join();
+  if (key === scoreKey) return; // only touch the DOM when something changed
+  scoreKey = key;
+  scoreEl.innerHTML = '<div class="t"><span>팀</span><span>킬</span></div>' + rows.map(t =>
+    `<div class="r${t.id === PLAYER ? " me" : ""}${t.alive ? "" : " dead"}"><i style="background:${t.color};box-shadow:0 0 6px ${t.color}"></i><span class="n">${t.name}</span><b>${t.kills || 0}</b></div>`).join("");
+}
 function hud() {
+  renderScore();
   const me = teams[PLAYER];
   moneyEl.textContent = "💰 " + me.money;
   btns.forEach(b => {
