@@ -52,14 +52,14 @@
   <button class="buy" data-upg="def"><b>🛡 방어업 [W]</b><span></span></button>
   <span id="target" style="font-size:13px;color:#aab;min-width:120px"></span>
 </div>
-<div id="help">클릭한 곳으로 이동 (가는 길엔 붙은 적만 상대) · 적 기지 클릭 = 공격 · 내 기지 클릭 = 방어 · P = 일시정지 · 휠/핀치 = 확대축소 · 드래그 = 화면 이동 · 0 = 전체 보기</div>
+<div id="help">기지 사이엔 벽, 옆 기지는 중앙을 돌아서 · 클릭한 곳으로 이동 (가는 길엔 붙은 적만 상대) · 적 기지 클릭 = 공격 · 내 기지 클릭 = 방어 · P = 일시정지 · 휠/핀치 = 확대축소 · 드래그 = 화면 이동 · 0 = 전체 보기</div>
 <div id="overlay"><div><h1 id="result"></h1><button id="restart">다시 하기</button></div></div>
 
 <script>
 "use strict";
 // ---------- config ----------
 const W = 1600, H = 1600, CX = W / 2, CY = H / 2;
-const RING = 640, PLAZA_R = 140, BASE_R = 46, BASE_HP = 6000;
+const RING = 640, PLAZA_R = 140, BASE_R = 46, BASE_HP = 3500;
 const SPAWN_EVERY = 1.1, UNIT_CAP = 90;
 const COLORS = ["#4fa3ff", "#ff5a5a", "#ffc23d", "#5ad16b", "#b57bff", "#ff8a3d", "#3de0d0", "#ff6fb5"];
 const NAMES = ["파랑(나)", "빨강", "노랑", "초록", "보라", "주황", "청록", "분홍"];
@@ -81,7 +81,24 @@ const TYPES = {
 const UPG_MAX = 5;
 const upgCost = lv => 60 * (lv + 1);
 const AGGRO = 150;
-const TURRET_R = 190, TURRET_CD = 0.5, TURRET = { dmg: 11, baseMul: 1 };
+// ---------- terrain: walls between neighbouring bases, open in the middle ----------
+const WALL_IN = 330, WALL_OUT = RING + 130, INNER = WALL_IN - 70;
+const rOf = (x, y) => Math.hypot(x - CX, y - CY);
+// sector i is the 45° wedge centred on base i
+const sector = (x, y) => (((Math.round((Math.atan2(y - CY, x - CX) - Math.PI / 2) / (Math.PI / 4)) % 8) + 8) % 8);
+const secPt = (i, r) => { const a = Math.PI / 2 + Math.PI / 4 * i; return [CX + Math.cos(a) * r, CY + Math.sin(a) * r]; };
+// true when a wall separates the two points (both out in the walled ring, different wedges)
+const walled = (ax, ay, bx, by) => rOf(ax, ay) > WALL_IN && rOf(bx, by) > WALL_IN && sector(ax, ay) !== sector(bx, by);
+// next waypoint on the way from the unit to (tx, ty): out of a wedge only through the middle
+function route(x, y, tx, ty) {
+  const su = sector(x, y), sd = sector(tx, ty), ru = rOf(x, y), rd = rOf(tx, ty);
+  if (su === sd || rd <= WALL_IN && ru <= WALL_IN) return [tx, ty];
+  if (ru > WALL_IN - 20) return secPt(su, INNER);           // leave own wedge toward the centre
+  if (rd <= WALL_IN) return [tx, ty];
+  const [wx, wy] = secPt(sd, INNER);                         // cross the middle, then go up the target wedge
+  return Math.hypot(wx - x, wy - y) < 40 ? [tx, ty] : [wx, wy];
+}
+const TURRET_R = 190, TURRET_CD = 1.0, TURRET = { dmg: 9, baseMul: 1 };
 const GRACE = 60; // seconds before AI starts attacking bases
 
 // ---------- state ----------
@@ -210,10 +227,10 @@ function aiThink(team, dt) {
   const threatened = units.some(u => u.alive && u.team !== team.id && Math.hypot(u.x - team.x, u.y - team.y) < 220);
   if (team.hp < BASE_HP * .35 && threatened) { team.target = "home"; return; }
   if (team.aiT > 0 || time < GRACE) return;
-  team.aiT = 12 + Math.random() * 14;
+  team.aiT = 40 + Math.random() * 30;
   const foes = teams.filter(t => t.alive && t.id !== team.id);
   if (!foes.length) return;
-  if (Math.random() < .3) { team.target = "center"; return; }
+  if (Math.random() < .15) { team.target = "center"; return; }
   // prefer near and weak bases
   foes.sort((a, b) => score(team, a) - score(team, b));
   team.target = foes[Math.random() < .7 ? 0 : Math.min(1, foes.length - 1)].id;
@@ -274,7 +291,7 @@ function update(dt) {
     if (b.tcd > 0) continue;
     let tg = null, td = TURRET_R;
     near(b.x, b.y, TURRET_R, o => {
-      if (o.team === b.id || !o.alive) return;
+      if (o.team === b.id || !o.alive || walled(o.x, o.y, b.x, b.y)) return;
       const d = Math.hypot(o.x - b.x, o.y - b.y);
       if (d < td) { td = d; tg = o; }
     });
@@ -297,7 +314,7 @@ function update(dt) {
     const reach = (t.range || (t.r + 3));
     let best = null, bd = u.moving ? reach + 25 : AGGRO + t.range, bp = bd;
     near(u.x, u.y, bd, o => {
-      if (o.team === u.team || !o.alive) return;
+      if (o.team === u.team || !o.alive || walled(u.x, u.y, o.x, o.y)) return;
       const d = Math.hypot(o.x - u.x, o.y - u.y) - o.t.r;
       const pd = d - (t.vsStrat && o.t.strat ? 250 : 0);
       if (pd < bp) { bp = pd; bd = d; best = o; }
@@ -305,7 +322,7 @@ function update(dt) {
     if (t.ability) ability(u, dt);
     // nearby enemy base
     for (const b of teams) {
-      if (!b.alive || b.id === u.team || u.moving) continue;
+      if (!b.alive || b.id === u.team || u.moving || walled(u.x, u.y, b.x, b.y)) continue;
       const d = Math.hypot(b.x - u.x, b.y - u.y) - BASE_R;
       // siege units prefer bases
       if (d < AGGRO && (d < bd || (u.type === "dia" && d < t.range + 40))) { bd = d; best = b; }
@@ -317,7 +334,7 @@ function update(dt) {
       best = null;
     }
     if (best) {
-      tx = best.x; ty = best.y;
+      [tx, ty] = route(u.x, u.y, best.x, best.y);
       if (bd <= reach) {
         if (u.cd <= 0) {
           u.cd = t.cd;
@@ -330,6 +347,7 @@ function update(dt) {
     } else {
       [tx, ty] = targetPoint(team, u);
       if (Math.hypot(tx - u.x, ty - u.y) < 8) tx = ty = null;
+      else [tx, ty] = route(u.x, u.y, tx, ty);
     }
     let vx = 0, vy = 0;
     if (tx !== null) {
@@ -345,8 +363,14 @@ function update(dt) {
         vx += dx / d * push; vy += dy / d * push;
       }
     });
-    u.x += vx * dt; u.y += vy * dt;
-    u.x = Math.max(10, Math.min(W - 10, u.x)); u.y = Math.max(10, Math.min(H - 10, u.y));
+    let nx = Math.max(10, Math.min(W - 10, u.x + vx * dt)), ny = Math.max(10, Math.min(H - 10, u.y + vy * dt));
+    // walls block movement: slide along them, or stay put
+    if (walled(u.x, u.y, nx, ny)) {
+      if (!walled(u.x, u.y, nx, u.y)) ny = u.y;
+      else if (!walled(u.x, u.y, u.x, ny)) nx = u.x;
+      else { nx = u.x; ny = u.y; }
+    }
+    u.x = nx; u.y = ny;
   }
 
   for (const p of projs) {
@@ -421,6 +445,15 @@ function draw() {
   for (let i = 0; i < 8; i++) {
     const b = teams[i]; ctx.beginPath(); ctx.moveTo(CX, CY); ctx.lineTo(b.x, b.y); ctx.stroke();
   }
+  // walls
+  ctx.lineCap = "round";
+  for (let i = 0; i < 8; i++) {
+    const a = Math.PI / 2 + Math.PI / 4 * i + Math.PI / 8, c = Math.cos(a), sn = Math.sin(a);
+    ctx.strokeStyle = "#111317"; ctx.lineWidth = 26;
+    ctx.beginPath(); ctx.moveTo(CX + c * WALL_IN, CY + sn * WALL_IN); ctx.lineTo(CX + c * WALL_OUT, CY + sn * WALL_OUT); ctx.stroke();
+    ctx.strokeStyle = "#4a4f58"; ctx.lineWidth = 16; ctx.stroke();
+  }
+  ctx.lineCap = "butt";
   // plaza
   ctx.fillStyle = "#30343b"; ctx.beginPath(); ctx.arc(CX, CY, PLAZA_R, 0, Math.PI * 2); ctx.fill();
   ctx.strokeStyle = "rgba(255,255,255,.08)"; ctx.lineWidth = 3; ctx.stroke();
