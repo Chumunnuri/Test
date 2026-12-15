@@ -490,6 +490,11 @@ function draw() {
     ctx.fillRect(b.x - w / 2 + 1, b.y - BASE_R - 25, (w - 2) * f, 7);
     ctx.fillStyle = "#fff"; ctx.font = "bold 18px system-ui, sans-serif"; ctx.textAlign = "center";
     ctx.fillText(b.id === PLAYER ? "나" : "", b.x, b.y + 6);
+    // upgrade levels above the hp bar
+    ctx.font = "bold 15px system-ui, sans-serif";
+    ctx.fillStyle = "rgba(0,0,0,.55)"; ctx.fillRect(b.x - 44, b.y - BASE_R - 50, 88, 20);
+    ctx.fillStyle = b.atk ? "#ffb4a0" : "#aab"; ctx.fillText("⚔" + b.atk, b.x - 20, b.y - BASE_R - 34);
+    ctx.fillStyle = b.def ? "#a0d8ff" : "#aab"; ctx.fillText("🛡" + b.def, b.x + 20, b.y - BASE_R - 34);
   }
 
   // units: basic first, then advanced with glow
