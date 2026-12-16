@@ -289,8 +289,8 @@ const TYPES = {
   // necromancer: no attack of its own; raises a skeleton every 1.5 s (max 8 alive, each crumbles after 20 s)
   necro: { shape: "skull",    r: 11, hp: 130,  dmg: 0,  cd: 1.0, range: 0,   speed: 45, cost: 140, reward: 0, baseMul: 0, proj: false, support: true,
            ability: "raise", abCd: 1.5, maxSkel: 8, skelLife: 20 },
-  // skeleton: a footman's sword on half the body, 30% faster; belongs to nobody's supply and is nobody's kill (no gold, no kill count)
-  skel:  { shape: "circle",   r: 6,  hp: 15,  dmg: 6,  cd: 0.8, range: 0,   speed: 101, cost: 0,  reward: 0, baseMul: 1, proj: false, summon: true },
+  // skeleton: a footman's sword on two thirds of the body, a smaller frame, 40% faster; belongs to nobody's supply and is nobody's kill (no gold, no kill count)
+  skel:  { shape: "circle",   r: 5,  hp: 20,  dmg: 6,  cd: 0.8, range: 0,   speed: 109, cost: 0,  reward: 0, baseMul: 1, proj: false, summon: true },
   heal:  { shape: "cross",    r: 11, hp: 45,  dmg: 0,  cd: 1.0, range: 110, speed: 45, cost: 75, reward: 0, baseMul: 0, proj: false,
            ability: "heal", abCd: 1, abR: 140, abHeal: 6, targets: 2 },
 };
@@ -428,7 +428,8 @@ function researchUnit(team, type, id) {
 // and the free footman stream slows down, so a huge elite army is possible but increasingly expensive
 const POP = { tri: 1, sq: 2, heal: 2, dia: 3, zerk: 3, necro: 3, snipe: 3, hex: 4, star: 5 };
 const POP_MAX = 80;
-const SKEL_TEAM_MAX = 40; // skeletons per team, however many necromancers raise them
+const SKEL_TEAM_MAX = 40;
+let SKEL_AHEAD = 40;    // skeletons rise this far in front of their necromancer // skeletons per team, however many necromancers raise them
 const UPKEEP = [{ upTo: 20, price: 1, spawn: 1, name: "없음" }, { upTo: 40, price: 1.2, spawn: .8, name: "낮음" },
   { upTo: 60, price: 1.45, spawn: .6, name: "보통" }, { upTo: POP_MAX, price: 1.75, spawn: .4, name: "높음" }];
 const supply = team => units.reduce((a, u) => a + (u.alive && u.team === team.id ? POP[u.type] || 0 : 0), 0);
@@ -700,7 +701,9 @@ function ability(u, dt) {
     let n = 0, all = 0; for (const o of units) if (o.alive && o.type === "skel" && o.team === u.team) { all++; if (o.owner === u) n++; }
     if (n >= t.maxSkel || all >= SKEL_TEAM_MAX) return;
     u.ab = t.abCd;
-    const a = Math.random() * 6.283, sx = u.x + Math.cos(a) * 14, sy = u.y + Math.sin(a) * 14, st = TYPES.skel;
+    // raised a little ahead of the necromancer, toward its orders, so the skeletons step in front of the army
+    const [gx, gy] = targetPoint(teams[u.team], u), gd = Math.hypot(gx - u.x, gy - u.y) || 1, fw = Math.min(SKEL_AHEAD, gd);
+    const a = Math.random() * 6.283, sx = u.x + (gx - u.x) / gd * fw + Math.cos(a) * 10, sy = u.y + (gy - u.y) / gd * fw + Math.sin(a) * 10, st = TYPES.skel;
     units.push({ team: u.team, type: "skel", t: st, x: sx, y: sy, hp: st.hp, cd: st.cd, ab: 0, alive: true, moving: u.moving,
       jx: u.jx + (Math.random() - .5) * 40, jy: u.jy + (Math.random() - .5) * 40, rb: 0, owner: u, dieT: time + t.skelLife });
     fx.push({ kind: "raise", x: sx, y: sy, life: .5, color: teams[u.team].color });
@@ -2692,7 +2695,7 @@ const TIPS = { tri: "활을 쏘는 원거리 병사. 사거리 길고 빠름", s
   star: "전략 · 폭풍술사: 사거리 240 안에서 적이 가장 몰린 곳에 4초간 번개 폭풍(반경 80, 초당 30 피해). 쿨타임 6초. 폭풍끼리 겹쳐도 피해는 중첩되지 않음",
   hex: "전략 · 서리마녀: 적이 몰린 곳에 5초간 서리장. 안의 적은 이동속도 -50%, 받는 피해 +50%, 주는 피해 -40%. 사거리 200 (전략 유닛은 면역)",
   zerk: "광전사: 가장 빠른 근접 돌격병. 도끼질이 주변 반경 30의 적에게도 60% 피해를 줘서 뭉친 궁수·사제를 쓸어버림. 기사(광역 피해 30%만 받음)와 서리장(감속)에 약함",
-  necro: "강령술사: 직접 공격은 못 하지만 1.5초마다 해골 병사(공격력은 일반 병사와 같고 체력 절반, 이동속도 +30%)를 일으킴. 1기당 최대 8마리(진영 전체 40마리), 해골은 20초 뒤 부서짐. 해골은 인구에 안 들어가고, 적이 잡아도 킬·골드가 없음",
+  necro: "강령술사: 직접 공격은 못 하지만 1.5초마다 해골 병사(공격력은 일반 병사와 같고 체력 20, 몸집이 작고 이동속도 +40%)를 앞쪽에 일으킴. 빠른 해골이 부대 앞으로 먼저 나감. 1기당 최대 8마리(진영 전체 40마리), 해골은 20초 뒤 부서짐. 해골은 인구에 안 들어가고, 적이 잡아도 킬·골드가 없음",
   heal: "사제: 공격은 못 하지만 주변 아군 2기를 초당 6씩 회복 (사제끼리도 회복 가능)",
   atk: "모든 유닛 공격력 +15% (최대 5단계)", def: "모든 유닛 받는 피해 -10%, 기지 -8% (최대 5단계)",
   spd: "기본 유닛 생산 속도 +20% (최대 5단계)",
