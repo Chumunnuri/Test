@@ -49,3 +49,4 @@ World scale: one art pixel = `P` (2) world pixels. Always snap to `P` and keep `
 - The berserker's wider cleave (research) reuses the same `"cleave"` fx with a bigger `r`.
 
 - **Knight size (Dec 17):** `cav` body radius 18 → 21 and sprite drawn at 1.15× via `SPR_SC.cav`; the charge tramples anything within `CHARGE_REACH` (10) of the horse's body.
+- **Charge lane (Dec 17):** `drawLanes()` draws the knight's charge strip (team light colour, ink dashed edges) on the ground layer while enemies are kept out of it (`lanes`, `LANE_HOLD` 1 s after the charge ends).

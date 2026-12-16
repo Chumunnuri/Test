@@ -344,7 +344,7 @@ let CLUMP_STEP = .05, CLUMP_MAX = 1;      // nova: +5% damage per enemy caught, 
 let SPLASH_R = 55, SPLASH_MUL = .6;
 // catapult: 1 s windup, then a slow lobbed stone at a fixed ground point (marked until it lands); everything inside is hit
 const CATA_QUICK = .5, FIRE_DUR = 5, FIRE_DPS = 3, FIRE_R = 50, PLATE = 3;
-let CATA_AIM = 1, CATA_R = 65, SHELL_SPD = 140, CATA_FALL = .5; // damage falls to 50% at the rim
+let CATA_AIM = 1, CATA_R = 50, SHELL_SPD = 140, CATA_FALL = .5; // damage falls to 50% at the rim
 const SPR_SC = { dia: 1.35, cav: 1.15 };
 const CHARGE_REACH = 10; // the charge tramples anything within this of the horse's body (was 4)
 const CHARGE_BACKUP = 140, CHARGE_MIN = 80, CHARGE_SPD = 520, CHARGE_PATH = 15, CHARGE_HIT = 70, CHARGE_W = 14;
@@ -352,6 +352,9 @@ const POWER_DMG = 15, TRAMPLE_PUSH = 34, LANCE_RANGE = 80, RALLY_R = 130, RALLY_
 // what a knight charges first: the backline that wins fights
 const CHARGE_PRI = { star: 6, hex: 6, dia: 5, snipe: 5, heal: 4, necro: 4, smith: 3, cav: 3, tri: 2, zerk: 2, sq: 1 }; // sprites drawn bigger than their art      // siege shell splash vs units
 let frosts = [];
+// knight charge lanes: for a moment after a charge, enemies are kept out of the trampled strip so allies can pour through
+let lanes = [];
+const LANE_HOLD = 1, LANE_PAD = 6;
 const FROST_STUN = 1, FROST_GROW = 1.5, FROST_GROW_DUR = 1.5, ICE_DUR = 5, ICE_CD = 60, ICE_AT = .2;
 let FROST_ATK = .4, FROST_DPS = 0, WEAK_TAKE = 1.5;       // frost field: damage dealt by weakened units is cut by this share
 // storm telegraph: the strike zone is marked this long before it starts hurting, so armies can step out of it
@@ -428,7 +431,7 @@ function init() {
       hp: BASE_HP, alive: true, isBase: true, money: 0, spawnT: Math.random() * SPAWN_EVERY, count: 0,
       want: null, tcd: 0, target: "center", aiT: 8 + Math.random() * 10, atk: 0, def: 0, spd: 0, mov: 0, eco: 0, uu: {}, bought: {} };
   });
-  units = []; projs = []; shells = []; frosts = []; fx = []; fields = []; souls = []; time = 0;
+  units = []; projs = []; shells = []; frosts = []; lanes = []; fx = []; fields = []; souls = []; time = 0;
   towers = [];
   teams.forEach((tm, i) => {
     for (const side of [-1, 1]) {
@@ -895,6 +898,8 @@ function ability(u, dt) {
     u.ab = t.abCd;
     const d = Math.hypot(tg.x - u.x, tg.y - u.y);
     u.charge = { tgt: tg, dx: (tg.x - u.x) / d, dy: (tg.y - u.y) / d, left: d + 30, hit: new Set([tg]) };
+    lanes.push({ team: u.team, tgt: tg, x: u.x, y: u.y, dx: u.charge.dx, dy: u.charge.dy, len: Math.max(0, d - tg.t.r - t.r - 12), // stops short of the target, so the knight still fights it
+       w: t.r + CHARGE_REACH + LANE_PAD, born: time, until: time + (d + 30) / CHARGE_SPD + LANE_HOLD });
     // war horn (research): allies around the start point surge forward
     if (hasUU(tm, "cav", "rally")) {
       near(u.x, u.y, RALLY_R, o => { if (o.alive && o.team === u.team && o !== u && Math.hypot(o.x - u.x, o.y - u.y) < RALLY_R) o.rallyT = time + RALLY_DUR; });
@@ -1166,6 +1171,14 @@ function update(dt) {
       if (!walled(u.x, u.y, nx, u.y)) ny = u.y;
       else if (!walled(u.x, u.y, u.x, ny)) nx = u.x;
       else { nx = u.x; ny = u.y; }
+    }
+    // an enemy knight's charge lane: step back out to its nearer edge
+    for (const l of lanes) {
+      if (l.team === u.team || l.tgt === u || time > l.until) continue;
+      const rx = nx - l.x, ry = ny - l.y, along = rx * l.dx + ry * l.dy, side = rx * -l.dy + ry * l.dx;
+      if (along < 0 || along > l.len || Math.abs(side) >= l.w + t.r) continue;
+      const sgn = side >= 0 ? 1 : -1, ox = l.x + l.dx * along - l.dy * sgn * (l.w + t.r), oy = l.y + l.dy * along + l.dx * sgn * (l.w + t.r);
+      if (!walled(u.x, u.y, ox, oy)) { nx = ox; ny = oy; }
     }
     const mdx = nx - u.x; u.mv = Math.abs(mdx) + Math.abs(ny - u.y) > .05;
     if (mdx > .05) u.face = 1; else if (mdx < -.05) u.face = -1;
@@ -2481,6 +2494,19 @@ function CRYSTAL(h, col) {
     g.fillStyle = pal.ink; g.fillRect(0, h - 1, 5, 1);
   });
 }
+// knight charge lane: a trampled strip in the team colour, fading out as it closes
+function drawLanes() {
+  lanes = lanes.filter(l => time <= l.until);
+  for (const l of lanes) {
+    const k = Math.min(1, (l.until - time) / LANE_HOLD), pal = spellPal(teams[l.team].color);
+    ctx.save(); ctx.translate(l.x, l.y); ctx.rotate(Math.atan2(l.dy, l.dx));
+    ctx.globalAlpha = .22 * k; ctx.fillStyle = pal.light; ctx.fillRect(0, -l.w, l.len, l.w * 2);
+    ctx.globalAlpha = .55 * k; ctx.fillStyle = INK;
+    for (let x = 0; x < l.len; x += 6 * P) { ctx.fillRect(x, -l.w, 3 * P, P); ctx.fillRect(x + 3 * P, l.w - P, 3 * P, P); }
+    ctx.restore();
+  }
+  ctx.globalAlpha = 1;
+}
 function drawFrost(f, layer) {
   const col = f.color || COLORS[0], pal = spellPal(col);
   if (f.seed === undefined) {
@@ -2871,6 +2897,7 @@ function draw() {
   }
 
   // spells on the ground go under everyone
+  drawLanes();
   for (const f of fx) { if (f.kind === "storm") drawStorm(f, 0); else if (f.kind === "stasis") drawFrost(f, 0); else if (f.kind === "firepit") drawFirePit(f); }
   ctx.globalAlpha = 1;
   // units, back to front so feet overlap correctly; knight defence auras sit under everyone, then dark foot ovals
@@ -3116,7 +3143,7 @@ const popEl = document.getElementById("pop"), moneyEl = document.getElementById(
 const btns = [...document.querySelectorAll(".buy")];
 const TIPS = { tri: "기본 원거리 유닛.",
   sq: "탱커. 근처 적이 먼저 노림. 광역 피해 70% 감소.",
-  dia: "1초 장전 후 지점 포격. 착탄 지점(반경 65, 경고 표시)의 모든 적에게 피해, 가장자리는 50%. 건물에 4.5배.",
+  dia: "1초 장전 후 지점 포격. 착탄 지점(반경 50, 경고 표시)의 모든 적에게 피해, 가장자리는 50%. 건물에 4.5배.",
   snipe: "전략 유닛을 우선 조준. 쏘기 전 0.5초 멈춰 조준.",
   star: "적이 몰린 곳에 번개 폭풍 (4초, 반경 80, 초당 30). 쿨타임 6초. 중첩 안 됨.",
   hex: "적이 몰린 곳에 서리장 (4초, 반경 105). 안의 적은 이속 -50%, 받는 피해 +50%, 주는 피해 -40%. 전략 유닛은 면역.",
@@ -3125,7 +3152,7 @@ const TIPS = { tri: "기본 원거리 유닛.",
   heal: "공격 없음. 주변 아군 2기를 초당 6 회복.",
   skelA: "강령술사가 소환하는 해골 궁수.",
   skelS: "해골 궁수와 함께 소환되는 해골 방패병. 적의 공격을 끌어당김.",
-  cav: "말 탄 중장갑 돌격병. 10초마다 거리 80~260의 주요 유닛에게 일직선 돌격 (폭풍술사·서리마녀 > 투석기·저격수 > 사제·강령술사 순). 경로의 적은 피해 15를 받고 옆으로 밀려남, 대상 피해 70. 방패병이 막으면 방패병이 대신 맞음. 일반 공격은 관통 (경장 3배, 돌격 피해엔 미적용). 맞을 때마다 피해 -5 (중장갑).",
+  cav: "말 탄 중장갑 돌격병. 10초마다 거리 80~260의 주요 유닛에게 일직선 돌격 (폭풍술사·서리마녀 > 투석기·저격수 > 사제·강령술사 순). 경로의 적은 피해 15를 받고 옆으로 밀려남, 대상 피해 70. 돌격 경로에는 1초간 적이 못 들어옴. 방패병이 막으면 방패병이 대신 맞음. 일반 공격은 관통 (경장 3배, 돌격 피해엔 미적용). 맞을 때마다 피해 -5 (중장갑).",
   smith: "8초마다 주변 아군 2기에게 공격 1회를 막는 보호막. 지속 피해(폭풍 등)는 못 막음.",
   atk: "모든 유닛 일반 공격 피해 +15%. 스킬 피해는 제외. 최대 5단계.",
   def: "모든 유닛이 받는 일반 공격 피해 -10%, 성·수호탑 -8%. 스킬 피해는 제외. 최대 5단계.",
