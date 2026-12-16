@@ -337,7 +337,7 @@ const UPG_PRICE = { atk: 80, def: 80, spd: 80, mov: 55 };
 const UPG_CURVE = [.9, 2.25, 3.75, 5.5, 7.5]; // cheap first level so an early upgrade is a real option
 const upgCost = (lv, kind) => kind === "eco" ? ECO_COST[Math.min(lv, 2)] : Math.round(UPG_PRICE[kind] * UPG_CURVE[Math.min(lv, UPG_CURVE.length - 1)] / 5) * 5;
 // anti-siege: steady income, and fighting at home is easier
-const INCOME = 2;          // money per second for every living base
+const INCOME = 3;          // money per second for every living base
 const HOME_DEF = .25;      // units near their own base take 25% less damage
 const CAMP_BOUNTY = .5;    // kills made inside the victim's home zone pay half
 const AGGRO = 150, LEASH = 170;
