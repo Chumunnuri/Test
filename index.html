@@ -430,10 +430,14 @@ const UNIT_UPG = {
   snipe: [{ id: "light", name: "마법사 사냥", cost: 200, desc: "경장 대상 피해 +100%." },
         { id: "range", name: "긴 조준경", cost: 180, desc: "사거리 +25%." },
         { id: "move", name: "무빙샷", cost: 220, desc: "조준 정지 없이 이동 중 사격." }],
+  zerk: [{ id: "reach", name: "넓은 휘두르기", cost: 150, desc: "광역 공격 범위 +25%." },
+        { id: "drain", name: "피의 갈증", cost: 200, desc: "주 대상에게 준 피해의 30% 회복." },
+        { id: "rush", name: "돌진", cost: 180, desc: "이동속도 +30%." }],
   necro: [{ id: "blast", name: "시체 폭발", cost: 150, desc: "해골이 처치되면 폭발해 주변 적에게 피해 3." },
         { id: "archer", name: "해골 궁수", cost: 200, desc: "6번째 소환마다 해골 궁수 소환." },
         { id: "rate", name: "빠른 소환", cost: 180, desc: "소환 속도 +25%." }],
 };
+const ZERK_REACH = 1.25, ZERK_DRAIN = .3, ZERK_RUSH = .3;
 const BLAST_R = 28, BLAST_DMG = 3, SKEL_ARCHER_EVERY = 6, RAISE_RATE = 1.25;
 const SNIPE_AIM = .5, SNIPE_RANGE = Math.round(261 * .25), SNIPE_LIGHT = 2;
 const CHAIN_N = 5, CHAIN_FALL = .9, CHAIN_R = 90, FOLLOW_SPD = 28, QUICK_CD = .75;
@@ -893,11 +897,15 @@ function update(dt) {
           const victim = best;
           if (t.proj) projs.push({ x: u.x, y: u.y, tgt: victim, from: u, dmg: t.dmg, color: team.color, big: u.type === "dia" });
           else {
+            const hp0 = victim.hp;
             hit(u, victim, t.dmg);
             // berserker cleave: the swing also catches every other enemy unit around the target
             if (t.cleave) {
-              near(victim.x, victim.y, t.cleaveR, o => { if (o !== victim && o.alive && !o.isBase && o.team !== u.team && Math.hypot(o.x - victim.x, o.y - victim.y) < t.cleaveR + o.t.r) hit(u, o, t.dmg * t.cleave * (o.t.aoeRes || 1)); });
-              fx.push({ kind: "cleave", x: victim.x, y: victim.y, life: .25, r: t.cleaveR, face: victim.x >= u.x ? 1 : -1 });
+              // blood thirst (research): heal 30% of the damage dealt to the main target
+              if (hasUU(team, "zerk", "drain") && hp0 > victim.hp) u.hp = Math.min(t.hp, u.hp + (hp0 - Math.max(0, victim.hp)) * ZERK_DRAIN);
+              const cr = t.cleaveR * (hasUU(team, "zerk", "reach") ? ZERK_REACH : 1);
+              near(victim.x, victim.y, cr, o => { if (o !== victim && o.alive && !o.isBase && o.team !== u.team && Math.hypot(o.x - victim.x, o.y - victim.y) < cr + o.t.r) hit(u, o, t.dmg * t.cleave * (o.t.aoeRes || 1)); });
+              fx.push({ kind: "cleave", x: victim.x, y: victim.y, life: .25, r: cr, face: victim.x >= u.x ? 1 : -1 });
             }
           }
         }
@@ -939,7 +947,7 @@ function update(dt) {
     let vx = 0, vy = 0;
     if (tx !== null) {
       const d = Math.hypot(tx - u.x, ty - u.y) || 1;
-      const sp = t.speed * (1 + .15 * team.mov) * (u.weak > time ? .5 : 1);
+      const sp = t.speed * (1 + .15 * team.mov) * (u.weak > time ? .5 : 1) * (u.type === "zerk" && hasUU(team, "zerk", "rush") ? 1 + ZERK_RUSH : 1);
       vx = (tx - u.x) / d * sp; vy = (ty - u.y) / d * sp;
     }
     // separation
