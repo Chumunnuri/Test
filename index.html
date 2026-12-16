@@ -179,7 +179,7 @@
     <h2>새 게임</h2>
     <div class="lbl">게임 모드</div><div class="seg" data-set="mode"><button data-v="siege">정복전</button><button data-v="blood">블러드</button></div>
     <div class="desc" id="modeDesc"></div>
-    <div id="goalRow"><div class="lbl">목표 처치 수</div><div class="seg" data-set="goal"><button data-v="300">300</button><button data-v="600">600</button><button data-v="1000">1000</button></div></div>
+    <div id="goalRow"><div class="lbl">승리 조건</div><div class="seg" data-set="goal"><button data-v="1000">1000킬</button><button data-v="10000">10000킬</button><button data-v="time">10분 최다킬</button></div></div>
     <div class="lbl">난이도</div><div class="seg" data-set="diff"><button data-v="easy">쉬움</button><button data-v="normal">보통</button><button data-v="hard">어려움</button></div>
     <div class="desc" id="diffDesc"></div>
     <div class="row"><button class="big" data-go="back">뒤로</button><button class="big go" id="startBtn">출전</button></div>
@@ -300,16 +300,16 @@ function route(x, y, tx, ty) {
 const TURRET_R = 190, TURRET_CD = 1.0, TURRET = { dmg: 9, baseMul: 1 };
 // ---------- settings (saved) and game modes ----------
 const MODES = { siege: { desc: "수호탑을 부수고 적 성을 함락시키세요. 마지막까지 서 있는 성이 섬의 주인." },
-  blood: { desc: "부술 건물이 없어요. 아무도 탈락하지 않고, 목표 처치 수에 먼저 닿는 진영이 우승. 적 본진 안에 들어가면 성에서 강력한 포탄이 날아와요." } };
-const GOALS = ["300", "600", "1000"];
+  blood: { desc: "부술 건물이 없어요. 아무도 탈락하지 않고, 목표 처치 수에 먼저 닿거나, 10분 동안 가장 많이 처치한 진영이 우승. 적 본진 안에 들어가면 성에서 강력한 포탄이 날아와요." } };
+const GOALS = ["1000", "10000", "time"], TIME_LIMIT = 600; // "time": most kills after 10 minutes
 const DIFFS = { easy: { inc: .8, grace: 90, desc: "AI 수입 80%, 첫 공격까지 90초." },
   normal: { inc: 1, grace: 60, desc: "AI 수입 100%, 첫 공격까지 60초." },
   hard: { inc: 1.3, grace: 45, desc: "AI 수입 130%, 첫 공격까지 45초." } };
 const OPT = Object.assign({ mode: "siege", diff: "normal", goal: "600", speed: "1", shake: "1", help: "1" },
   (() => { try { return JSON.parse(localStorage.getItem("bloodisle.v1")) || {}; } catch (e) { return {}; } })());
-if (!MODES[OPT.mode]) OPT.mode = "siege"; if (!GOALS.includes(OPT.goal)) OPT.goal = "600";
+if (!MODES[OPT.mode]) OPT.mode = "siege"; if (!GOALS.includes(OPT.goal)) OPT.goal = "1000";
 const saveOpt = () => { try { localStorage.setItem("bloodisle.v1", JSON.stringify(OPT)); } catch (e) {} };
-let BLOOD = false, KILL_GOAL = 600; // blood mode: nobody can be knocked out, first to KILL_GOAL kills wins
+let BLOOD = false, TIMED = false, KILL_GOAL = 1000; // blood mode: nobody can be knocked out, first to KILL_GOAL kills wins
 // blood mode: each castle lobs a slow, near-lethal shell at intruders. it picks off campers one at a time,
 // so sitting in an enemy base costs you, but a big enough army can still push in for a while
 const BLOOD_R = 190, CANNON = { dmg: 450, baseMul: 0, cd: 2.4, splashR: 28, splash: .35, cannon: true };
@@ -336,7 +336,7 @@ function init() {
     }
   });
   const diff = DIFFS[OPT.diff] || DIFFS.normal;
-  BLOOD = OPT.mode === "blood"; KILL_GOAL = +OPT.goal;
+  BLOOD = OPT.mode === "blood"; TIMED = BLOOD && OPT.goal === "time"; KILL_GOAL = TIMED ? Infinity : +OPT.goal;
   if (BLOOD) towers = []; // nothing to knock down in blood mode
   GRACE = diff.grace; AI_INC = diff.inc;
   teams[PLAYER].money = 60;
@@ -466,10 +466,10 @@ function destroyBase(b, killer) {
 
 function end(win, by) {
   over = true;
-  document.getElementById("result").textContent = BLOOD ? (win ? `${KILL_GOAL}킬 달성! 우승` : `${by.name.replace("(나)", "")} 진영이 먼저 ${KILL_GOAL}킬`) : win ? "섬을 차지했어요" : "성이 무너졌어요";
+  document.getElementById("result").textContent = TIMED ? (win ? "10분 최다 처치! 우승" : `${by.name.replace("(나)", "")} 진영이 최다 처치 (${by.kills || 0})`) : BLOOD ? (win ? `${KILL_GOAL}킬 달성! 우승` : `${by.name.replace("(나)", "")} 진영이 먼저 ${KILL_GOAL}킬`) : win ? "섬을 차지했어요" : "성이 무너졌어요";
   document.getElementById("result").style.color = win ? "#f7cd4a" : "#ff7a6a";
   const m = Math.floor(time / 60), sec = String(Math.floor(time % 60)).padStart(2, "0");
-  document.getElementById("resultStat").textContent = `${document.querySelector(`[data-set=mode] [data-v=${OPT.mode}]`).textContent} · ${document.querySelector(`[data-set=diff] [data-v=${OPT.diff}]`).textContent}${BLOOD ? " · 목표 " + KILL_GOAL + "킬" : ""} · ${m}:${sec} · 처치 ${teams[PLAYER].kills || 0}`;
+  document.getElementById("resultStat").textContent = `${document.querySelector(`[data-set=mode] [data-v=${OPT.mode}]`).textContent} · ${document.querySelector(`[data-set=diff] [data-v=${OPT.diff}]`).textContent}${TIMED ? " · 10분 최다킬" : BLOOD ? " · 목표 " + KILL_GOAL + "킬" : ""} · ${m}:${sec} · 처치 ${teams[PLAYER].kills || 0}`;
   openMenu("over");
 }
 
@@ -614,6 +614,8 @@ function ability(u, dt) {
 
 // ---------- update ----------
 function update(dt) {
+  // timed blood: when the clock runs out, the castle with the most kills takes it (checked before anyone else scores)
+  if (TIMED && time >= TIME_LIMIT) { if (!over) { const best = teams.reduce((a, b) => (b.kills || 0) > (a.kills || 0) ? b : a); end(best.id === PLAYER, best); } return; }
   for (const t of teams) {
     if (!t.alive) continue;
     t.spawnT -= dt;
@@ -2271,10 +2273,11 @@ const scoreEl = document.getElementById("score");
 let scoreKey = "";
 function renderScore() {
   const rows = teams.filter(t => !t.out).sort((a, b) => (b.alive - a.alive) || ((b.kills || 0) - (a.kills || 0)));
-  const key = BLOOD + ":" + rows.map(t => t.id + ":" + (t.kills || 0) + t.alive).join();
+  const left = TIMED ? Math.max(0, Math.ceil(TIME_LIMIT - time)) : 0, clock = Math.floor(left / 60) + ":" + String(left % 60).padStart(2, "0");
+  const key = BLOOD + ":" + clock + ":" + rows.map(t => t.id + ":" + (t.kills || 0) + t.alive).join();
   if (key === scoreKey) return; // only touch the DOM when something changed
   scoreKey = key;
-  scoreEl.innerHTML = '<h2>전황 <small>' + (BLOOD ? "처치 / " + KILL_GOAL : "처치") + '</small></h2>' + rows.map(t =>
+  scoreEl.innerHTML = '<h2>전황 <small>' + (TIMED ? "남은 " + clock : BLOOD ? "처치 / " + KILL_GOAL : "처치") + '</small></h2>' + rows.map(t =>
     `<div class="r${t.id === PLAYER ? " me" : ""}${t.alive ? "" : " dead"}"><i style="background:${t.color}"></i><span class="n">${t.name}</span><b>${t.kills || 0}</b></div>`).join("");
 }
 function hud() {
