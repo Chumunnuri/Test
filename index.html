@@ -95,7 +95,7 @@
 </div>
 <div id="score" class="card"></div>
 <div id="tip" class="card"></div>
-<div id="help">우클릭(모바일은 탭) = 그곳으로 이동, 가는 길엔 붙은 적만 상대 · 적 유닛 우클릭 = 집중 공격 · 적 성 우클릭 = 공격 (수호탑 2개를 먼저 부숴야 성이 맞음) · 내 성 우클릭 = 방어 · 옆 성은 바위 능선에 막혀 중앙을 돌아감 · 좌클릭 드래그 = 화면 이동 · 휠/핀치 = 확대 · 0 = 전체 보기 · P = 일시정지</div>
+<div id="help">우클릭(모바일은 탭) = 그곳으로 이동, 가는 길엔 붙은 적만 상대 · 적 유닛 우클릭 = 집중 공격 · 적 성 우클릭 = 공격 (수호탑 2개를 먼저 부숴야 성이 맞음) · 내 성 우클릭 = 방어 · 옆 성은 숲에 막혀 중앙을 돌아감 · 좌클릭 드래그 = 화면 이동 · 휠/핀치 = 확대 · 0 = 전체 보기 · P = 일시정지</div>
 <div id="overlay"><div class="card"><h1 id="result"></h1><button id="restart">다시 하기</button></div></div>
 
 <script>
@@ -825,60 +825,106 @@ function buildAtlas() {
 }
 
 // ---------- terrain: painted once at 1 px per art pixel, drawn scaled with smoothing off ----------
+const TREE = [
+  "....kkkkk....", "..kkGLLGGkk..", ".kGLLLLGGGGk.", "kGLLLGGGGGGgk", "kGLLGGGGGGggk", "kGGGGGGGGgggk", ".kGGGGGGgggk.",
+  "kGGLGGGGggggk", "kgGGGGGgggggk", ".kggGGgggggk.", "..kkkgggkkk..", ".....kWWk....", ".....kWWk....", "......kk.....",
+];
+const PINE = [
+  ".....k.....", "....kLk....", "...kLGGk...", "...kGGgk...", "..kLGGGgk..", "..kGGGggk..", ".kLGGGGggk.", ".kGGGGgggk.",
+  "kLGGGGGgggk", "kkkkGGgkkkk", "..kLGGGgk..", ".kGGGGgggk.", "kLGGGGGgggk", "kkkkkWkkkkk", "....kWk....", ".....k.....",
+];
+const BUSH = ["..kkkk..", ".kGLLGk.", "kGLGGGgk", "kGGGggGk", ".kkkkkk."];
+const TPAL = { k: "#173018", G: "#3f8a3a", L: "#74c456", g: "#2b672e", W: "#6d4522" };
+function tpaint(rows) { const h = rows.length, w = rows[0].length, c = document.createElement("canvas"); c.width = w; c.height = h;
+  const g = c.getContext("2d"); rows.forEach((r, y) => [...r].forEach((ch, x) => { if (ch !== ".") { g.fillStyle = TPAL[ch]; g.fillRect(x, y, 1, 1); } })); return c; }
 let terrain = null;
 function buildTerrain() {
   const TW = Math.round(W / P);
   terrain = document.createElement("canvas"); terrain.width = terrain.height = TW;
   const g = terrain.getContext("2d"), img = g.createImageData(TW, TW), d = img.data;
-  seed = 7;
+  seed = 11;
+  // smooth value noise, quantised through a 4x4 Bayer matrix: soft patches with a proper pixel-art dither
+  const NG = 26, nv = [...Array((NG + 2) * (NG + 2))].map(rnd);
+  const vn = (x, y, s) => { const fx = x / s, fy = y / s, ix = fx | 0, iy = fy | 0, tx = fx - ix, ty = fy - iy, a = q => nv[(q % ((NG + 2) * (NG + 2)))];
+    const k = (iy % (NG + 1)) * (NG + 2) + (ix % (NG + 1)); const sm = t => t * t * (3 - 2 * t);
+    return a(k) + (a(k + 1) - a(k)) * sm(tx) + (a(k + NG + 2) - a(k)) * sm(ty) + (a(k) - a(k + 1) - a(k + NG + 2) + a(k + NG + 3)) * sm(tx) * sm(ty); };
+  const BAY = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+  const dith = (v, x, y, pal) => pal[Math.max(0, Math.min(pal.length - 1, Math.floor(v * pal.length + (BAY[(y & 3) * 4 + (x & 3)] / 16 - .5))))];
   const put = (x, y, c) => { if (x < 0 || y < 0 || x >= TW || y >= TW) return; const i = (y * TW + x) * 4, v = hex2(c); d[i] = v[0]; d[i + 1] = v[1]; d[i + 2] = v[2]; d[i + 3] = 255; };
-  const cx = CX / P, cy = CY / P, fr = FR / P;
+  const cx = CX / P, cy = CY / P, fr = FR / P, pr = PLAZA_R / P;
   const roads = [...Array(N)].map((_, i) => secPt(i, RING).map(v => v / P));
   const distSeg = (px, py, [ax, ay]) => { const bx = cx - ax, by = cy - ay, t = Math.max(0, Math.min(1, ((px - ax) * bx + (py - ay) * by) / (bx * bx + by * by)));
     return Math.hypot(px - ax - bx * t, py - ay - by * t); };
+  const GRASS = ["#4c8a3c", "#579846", "#62a64f", "#6fb257"], DIRT = ["#a77a46", "#b88a53", "#c69a60"], SAND = ["#dcbd78", "#e6cb8a", "#efd89c"];
+  const SHAL = ["#3f84c2", "#4a92cc"], STONE = ["#9e978a", "#aea698", "#bdb5a6"];
+  const wallD = (x, y) => { let m = 1e9; for (let i = 0; i < N; i++) { const a = Math.PI / 2 + STEP * i + STEP / 2, c = Math.cos(a), s = Math.sin(a), px = x - cx, py = y - cy, t = px * c + py * s;
+    if (t < WALL_IN / P - 6 || t > WALL_OUT / P + 14) continue; m = Math.min(m, Math.abs(-px * s + py * c)); } return m; };
   for (let y = 0; y < TW; y++) for (let x = 0; x < TW; x++) {
-    const r = Math.hypot(x - cx, y - cy), n = rnd();
+    const r = Math.hypot(x - cx, y - cy), v = vn(x, y, 30) * .7 + vn(x + 400, y + 400, 9) * .3;
+    const edge = fr + (vn(x, y, 14) - .5) * 6; // a wobbly coastline
     let c;
-    if (r > fr + 10) { // sea with sparse wave glints
-      c = r > fr + 40 ? "#2c5f9e" : "#3a78b8"; // deep water stays flat so it meets the page background without a seam
-      if (r <= fr + 40) { if (n < .02) c = "#7fb6e8"; else if (n < .05) c = "#4486c4"; }
-      else if (r < fr + 90 && n < .006) c = "#4f8cc9";
-    } else if (r > fr + 6) c = (x + y) % 2 ? "#f2e6b8" : "#9ad0e8";          // foam line
-    else if (r > fr - 6) c = n < .2 ? "#d9bb72" : "#ead08c";                 // beach
+    if (r > edge + 22) c = "#2c5f9e";
+    else if (r > edge + 6) c = dith((edge + 22 - r) / 16 * .9 + v * .2 - .1, x, y, ["#2c5f9e", ...SHAL]);
+    else if (r > edge + 4) c = "#e9f4f2";                                         // surf line
+    else if (r > edge - 8) c = dith(v, x, y, SAND);
     else {
-      c = n < .25 ? "#5f9b43" : n < .5 ? "#6aa84b" : n < .92 ? "#71b151" : "#82c25e"; // grass
-      if (n > .996) c = "#f3e9a0"; else if (n > .993) c = "#f4f1ea";            // flowers
-      const rd = Math.min(...roads.map(a => distSeg(x, y, a))), cl = Math.min(...roads.map(([ax, ay]) => Math.hypot(x - ax, y - ay)));
-      if (rd < 12 || cl < 45) c = n < .18 ? "#a5763f" : n < .26 ? "#c99d62" : "#b98a52";           // dirt
-      else if (rd < 13.5 || cl < 46.5) c = "#8e6434";                                          // dirt edge
-      if (r < (PLAZA_R + 8) / P) {                                                           // plaza stones
-        const tx = Math.floor(x / 6), ty = Math.floor(y / 6), ex = x % 6 === 0 || y % 6 === 0;
-        c = ex ? "#857d70" : (tx + ty) % 3 === 0 ? "#c4bcae" : "#b5ad9f";
-        if (!ex && x % 6 === 1 && y % 6 === 1) c = "#d6cfc2";
-        if (r > PLAZA_R / P) c = "#6e675c";
+      c = dith(v, x, y, GRASS);
+      const wd = wallD(x, y);
+      if (wd < 17) c = dith(v * .6, x, y, ["#2a5a2c", "#336a31", "#3c7836"]);      // forest floor
+      const rw = Math.min(...roads.map(a => distSeg(x, y, a))) + (vn(x, y, 7) - .5) * 4,
+        cl = Math.min(...roads.map(([ax, ay]) => Math.hypot(x - ax, y - ay))) + (vn(x + 99, y, 8) - .5) * 6;
+      if (rw < 11 || cl < 46) c = dith(vn(x, y, 5), x, y, DIRT);
+      else if (rw < 12.5 || cl < 47.5) c = "#8a6236";                              // trodden edge
+      else if (rw < 14 || cl < 49) c = "#467f37";
+      if (r < pr + 6) {                                                             // plaza: rings of flagstones
+        const ring = Math.floor(r / 7), ang = Math.atan2(y - cy, x - cx), seg = Math.floor((ang + Math.PI) / (Math.PI * 2) * (ring * 6 + 6));
+        const mort = r % 7 < 1 || Math.abs(((ang + Math.PI) / (Math.PI * 2) * (ring * 6 + 6)) % 1) < .08;
+        c = mort ? "#7f786c" : STONE[(seg * 7 + ring * 3) % 3];
+        if (r > pr) c = r > pr + 4 ? "#5f584e" : (x + y) % 2 ? "#cfc7b7" : "#bdb5a6"; // raised rim
       }
     }
     put(x, y, c);
   }
-  // compass rose on the plaza
-  for (let k = 0; k < 4; k++) for (let t = 0; t < 16; t++) { const a = k * Math.PI / 2, w = Math.max(0, 3 - t / 5);
-    for (let s = -w; s <= w; s++) put(Math.round(cx + Math.cos(a) * t - Math.sin(a) * s), Math.round(cy + Math.sin(a) * t + Math.cos(a) * s), "#8d6f3c"); }
-  // boulder ridges between neighbouring castles
-  const boulder = (bx, by, br) => {
-    for (let y = -br - 1; y <= br + 1; y++) for (let x = -br - 1; x <= br + 1; x++) {
-      const q = Math.hypot(x, y);
-      if (q > br + .5) { if (q < br + 2.2 && x + y > 0) put(Math.round(bx + x + 1), Math.round(by + y + 2), "#3f5a2f"); continue; }
-      const l = (-x - y) / br; // light from the top-left
-      put(Math.round(bx + x), Math.round(by + y), q > br - .6 ? "#3a3530" : l > .7 ? "#d9d3c8" : l > .1 ? "#aaa397" : l > -.6 ? "#8b857a" : "#6b665e");
-    }
-  };
-  const rocks = [];
+  g.putImageData(img, 0, 0);
+  // fountain in the middle of the plaza
+  const fpx = (x, y, w, h, col) => { g.fillStyle = col; g.fillRect(Math.round(cx + x), Math.round(cy + y), w, h); };
+  for (let yy = -11; yy <= 11; yy++) for (let xx = -11; xx <= 11; xx++) { const q = Math.hypot(xx, yy);
+    if (q <= 11) fpx(xx, yy, 1, 1, q > 9.5 ? "#4f493f" : q > 7.5 ? ((xx + yy) % 2 ? "#d6cebf" : "#c2baab") : q > 6.5 ? "#3a78b8" : (xx * 3 + yy * 5) % 7 === 0 ? "#a8dcf5" : "#4a92cc"); }
+  fpx(-2, -4, 4, 6, "#4f493f"); fpx(-1, -5, 2, 6, "#d6cebf"); fpx(-1, -7, 2, 2, "#a8dcf5");
+  // props, sorted top to bottom so lower ones overlap: forest walls, then bushes, tufts and flowers on open grass
+  const props = [];
+  const tree = tpaint(TREE), pine = tpaint(PINE), bush = tpaint(BUSH);
   for (let i = 0; i < N; i++) {
     const a = Math.PI / 2 + STEP * i + STEP / 2, c = Math.cos(a), s = Math.sin(a);
-    for (let r = WALL_IN; r <= WALL_OUT + 20; r += 12) { const j = (rnd() - .5) * 10; rocks.push([(CX + c * r - s * j) / P, (CY + s * r + c * j) / P, 5 + Math.floor(rnd() * 4)]); }
+    for (let r = WALL_IN / P - 4; r <= WALL_OUT / P + 4; r += 4.5) for (const off of [-11, -5.5, 0, 5.5, 11]) {
+      // a ragged forest edge: the outer rows only grow where the noise says so, and the wood thickens toward the coast
+      const thick = .35 + vn(r * 3 + i * 50, 7, 6) * .5 + (r - WALL_IN / P) / ((WALL_OUT - WALL_IN) / P) * .35;
+      if (Math.abs(off) > 6 && rnd() > thick) continue;
+      const j = off + (rnd() - .5) * 5, rr = r + (rnd() - .5) * 3, x = cx + c * rr - s * j, y = cy + s * rr + c * j;
+      if (Math.hypot(x - cx, y - cy) > fr - 4 || (Math.abs(off) < 6 && rnd() < .06)) continue;
+      props.push([x, y, rnd() < .35 ? pine : tree]);
+    }
   }
-  rocks.sort((a, b) => a[1] - b[1]).forEach(([x, y, r]) => boulder(x, y, r));
-  g.putImageData(img, 0, 0);
+  const open = (x, y) => { const r = Math.hypot(x - cx, y - cy); if (r > fr - 14 || r < pr + 12 || wallD(x, y) < 18) return false;
+    return Math.min(...roads.map(a => distSeg(x, y, a))) > 18 && Math.min(...roads.map(([ax, ay]) => Math.hypot(x - ax, y - ay))) > 55; };
+  for (let k = 0; k < 70; k++) { const x = rnd() * TW, y = rnd() * TW; if (open(x, y)) props.push([x, y, bush]); }
+  for (const [x, y, im] of props.sort((p, q) => p[1] - q[1])) {
+    g.fillStyle = "rgba(15,35,15,.35)"; g.fillRect(Math.round(x - im.width / 2 + 2), Math.round(y - 1), im.width, 3);
+    g.drawImage(im, Math.round(x - im.width / 2), Math.round(y - im.height + 1));
+  }
+  // grass tufts and flower patches
+  for (let k = 0; k < 900; k++) {
+    const x = Math.round(rnd() * TW), y = Math.round(rnd() * TW);
+    if (!open(x, y)) continue;
+    g.fillStyle = "#3d7a33"; g.fillRect(x, y, 1, 2); g.fillRect(x + 2, y - 1, 1, 3); g.fillRect(x + 4, y, 1, 2);
+    g.fillStyle = "#8fd06a"; g.fillRect(x + 2, y - 1, 1, 1);
+  }
+  for (let k = 0; k < 40; k++) {
+    const x0 = rnd() * TW, y0 = rnd() * TW, col = ["#f4ecd8", "#f7cd4a", "#e88aa8", "#b9a6f0"][k % 4];
+    if (!open(x0, y0)) continue;
+    for (let j = 0; j < 7; j++) { const x = Math.round(x0 + (rnd() - .5) * 14), y = Math.round(y0 + (rnd() - .5) * 9);
+      g.fillStyle = col; g.fillRect(x - 1, y, 3, 1); g.fillRect(x, y - 1, 1, 3); g.fillStyle = "#f7cd4a"; g.fillRect(x, y, 1, 1); }
+  }
 }
 
 // castle and guard tower art, per team, built from rectangles on the art-pixel grid
