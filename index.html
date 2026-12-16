@@ -503,6 +503,41 @@ function aiThink(team, dt) {
 }
 function score(me, t) { return Math.hypot(t.x - me.x, t.y - me.y) + t.hp * .15 + (t.id === PLAYER ? 500 : 0); }
 
+// ---------- AI storm dodging ----------
+// each unit reacts on its own clock (and a few never notice), picks ONE escape point once - straight out of the
+// circle with a little scatter, leaning toward home - runs there, then waits at the edge until the storm is over.
+// no per-frame pushing at the rim, so the crowd scatters instead of sliding along an invisible wall.
+function stormDodge(u, t, tx, ty, set) {
+  if (u.dodgeK === undefined) u.dodgeK = Math.random();
+  if (u.dodgeK > .88) return;                                    // ~1 in 8 just doesn't notice
+  if (u.flee && !fields.includes(u.flee.f)) u.flee = null;       // storm over: back to normal orders
+  if (u.flee) {
+    if (!u.flee.done && Math.hypot(u.flee.x - u.x, u.flee.y - u.y) > 6) { set([u.flee.x, u.flee.y]); return; }
+    u.flee.done = true;
+  }
+  for (const f of fields) {
+    if (f.team === u.team || f.src.type !== "star") continue;
+    const age = STORM_WARN - Math.max(0, f.warn) + (f.warn > 0 ? 0 : f.src.t.dur - f.life);
+    if (age < .12 + .3 * u.dodgeK) continue;                     // reaction time 0.12 - 0.38 s
+    const dx = u.x - f.x, dy = u.y - f.y, d = Math.hypot(dx, dy) || 1, edge = f.r + t.r * .5 + 3;
+    if (d < edge && !(u.flee && u.flee.f === f)) {
+      const home = teams[u.team], hx = home.x - u.x, hy = home.y - u.y, hd = Math.hypot(hx, hy) || 1;
+      let ax = dx / d + hx / hd * .35, ay = dy / d + hy / hd * .35;  // out of the circle, a bit toward home
+      const j = (u.dodgeK - .44) * 1.4, c = Math.cos(j), s = Math.sin(j); [ax, ay] = [ax * c - ay * s, ax * s + ay * c];
+      const al = Math.hypot(ax, ay) || 1, go = f.r + t.r + 12 + u.dodgeK * 14;
+      // walk far enough along that direction to clear the circle
+      let k = 0; while (k < go * 2 && Math.hypot(u.x + ax / al * k - f.x, u.y + ay / al * k - f.y) < go) k += 4;
+      u.flee = { f, x: u.x + ax / al * k, y: u.y + ay / al * k, done: false };
+      set([u.flee.x, u.flee.y]); return;
+    }
+    // outside (or already escaped): don't walk back in while it burns - stand and wait / shoot from here
+    if (tx !== null && tx !== undefined && d >= edge) {
+      const sx = tx - u.x, sy = ty - u.y, sl = Math.hypot(sx, sy) || 1;
+      if (Math.hypot(u.x + sx / sl * 14 - f.x, u.y + sy / sl * 14 - f.y) < edge) { set([null, null]); return; }
+    }
+  }
+}
+
 // ---------- strategic abilities ----------
 function ability(u, dt) {
   const t = u.t;
@@ -700,11 +735,7 @@ function update(dt) {
         if (wd > t.abR * .7) [tx, ty] = route(u.x, u.y, w.x, w.y); else tx = ty = null;
       }
     }
-    if (u.team !== PLAYER) for (const f of fields) {
-      if (f.team === u.team || f.src.type !== "star" || f.warn > STORM_WARN - .12) continue; // ~0.1 s to react
-      const dx = u.x - f.x, dy = u.y - f.y, d = Math.hypot(dx, dy) || 1;
-      if (d < f.r + t.r + 6) { tx = f.x + dx / d * (f.r + t.r + 26); ty = f.y + dy / d * (f.r + t.r + 26); break; }
-    }
+    if (u.team !== PLAYER) stormDodge(u, t, tx, ty, v => { tx = v[0]; ty = v[1]; });
     let vx = 0, vy = 0;
     if (tx !== null) {
       const d = Math.hypot(tx - u.x, ty - u.y) || 1;
