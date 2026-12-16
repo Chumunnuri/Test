@@ -171,6 +171,18 @@
   body.m #upgBox .buy > i img { width: 22px; height: 22px; }
   body.m #upgBox .buy b { font-size: 11px; } body.m #upgBox .buy span { font-size: 9px; white-space: nowrap; }
   body.m #cam { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+  /* phone rails: rows/items must not shrink below their content (they used to clip the price lines) */
+  body.m:not(.d) #railL { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: max-content; width: 156px; gap: 6px 4px; }
+  body.m:not(.d) #railL #money, body.m:not(.d) #railL #pop { grid-column: 1 / -1; }
+  body.m:not(.d) #railL .buy > i img { width: 28px; height: 28px; }
+  body.m:not(.d) #railL .buy span { font-size: 10px; line-height: 1.1; color: #3a2a1c; white-space: nowrap; }
+  body.m:not(.d) #railL .buy span small { display: block; font-size: 9px; color: #5a4430; }
+  body.m:not(.d) #railL .buy .ub { top: -6px; bottom: auto; left: -5px; padding: 1px 2px; font-size: 9px; }
+  body.m:not(.d) #railL .buy .ub, body.m:not(.d) #railL .buy { overflow: visible; }
+  body.m:not(.d) #upgBox .buy { flex-shrink: 0; }
+  body.m:not(.d) #upgBox .buy b { font-size: 11px; line-height: 1.05; } body.m:not(.d) #upgBox .buy span { font-size: 10px; line-height: 1.05; color: #3a2a1c; }
+  body.m:not(.d) #upgBox .buy > i img { width: 20px; height: 20px; }
+  body.m:not(.d) #score .r { line-height: 1.15; }
   #cam button { font: 700 11px/1 var(--px); padding: 7px 0; background: var(--wood2); color: var(--parch); border: 3px solid var(--ink); box-shadow: inset 2px 2px 0 var(--wood3); }
   /* a phone held upright: ask for landscape instead of squeezing the battlefield */
   @media (pointer: coarse) and (orientation: portrait) and (max-width: 600px) {
@@ -302,7 +314,7 @@ const TYPES = {
            ability: "shield", abCd: 8, abR: 120, targets: 2 },
   // knight (cavalry): strategic shock unit; every 10 s charges in a straight line at a key enemy 80-260 away,
   // 10 to everything it rides through, 60 to the target. a shield bearer in the way stops the charge and takes the blow
-  cav:   { shape: "square",   r: 18, hp: 360, dmg: 14, cd: 1.0, range: 0,   speed: 120, cost: 240, reward: 0, baseMul: 1, proj: false, strat: true,
+  cav:   { shape: "square",   r: 18, hp: 400, dmg: 17, cd: 1.0, range: 0,   speed: 120, cost: 240, reward: 0, baseMul: 1, proj: false, strat: true,
            ability: "charge", abCd: 10, castR: 260, flat: 5 },
 };
 // risk: the pricier the unit, the bigger the bounty for whoever kills it (40% of its price)
@@ -314,7 +326,7 @@ for (const k in TYPES) if (TYPES[k].cost) TYPES[k].reward = Math.round(TYPES[k].
 // heavy (knights, catapults), struct (castles, towers)
 // attack: normal by default, pierce (crossbow sniper), siege (catapult, blood-mode castle cannon)
 const ARMOR = { basic: "normal", skel: "normal", skelA: "normal", tri: "normal", zerk: "normal", snipe: "normal", heal: "light", necro: "light", star: "light", hex: "light", sq: "heavy", dia: "heavy", smith: "heavy", cav: "heavy" };
-const ATK = { snipe: "pierce", dia: "siege" };
+const ATK = { snipe: "pierce", cav: "pierce", dia: "siege" };
 const DMG_TABLE = {
   normal: { normal: 1, light: 1, heavy: 1,  struct: .35 },
   pierce: { normal: 1, light: 3, heavy: .5, struct: .25 },
@@ -332,7 +344,7 @@ let SPLASH_R = 55, SPLASH_MUL = .6;
 const CATA_QUICK = .5, FIRE_DUR = 5, FIRE_DPS = 3, FIRE_R = 50, PLATE = 3;
 let CATA_AIM = 1, CATA_R = 65, SHELL_SPD = 140, CATA_FALL = .5; // damage falls to 50% at the rim
 const SPR_SC = { dia: 1.35 };
-const CHARGE_BACKUP = 140, CHARGE_MIN = 80, CHARGE_SPD = 520, CHARGE_PATH = 15, CHARGE_HIT = 60, CHARGE_W = 14;
+const CHARGE_BACKUP = 140, CHARGE_MIN = 80, CHARGE_SPD = 520, CHARGE_PATH = 15, CHARGE_HIT = 70, CHARGE_W = 14;
 const POWER_DMG = 15, TRAMPLE_PUSH = 34, LANCE_RANGE = 80, RALLY_R = 130, RALLY_DUR = 3, RALLY_SPD = .6;
 // what a knight charges first: the backline that wins fights
 const CHARGE_PRI = { star: 6, hex: 6, dia: 5, snipe: 5, heal: 4, necro: 4, smith: 3, cav: 3, tri: 2, zerk: 2, sq: 1 }; // sprites drawn bigger than their art      // siege shell splash vs units
@@ -550,7 +562,7 @@ function near(x, y, r, fn) {
 }
 
 // ---------- combat ----------
-function hit(attacker, victim, dmg, dot) {
+function hit(attacker, victim, dmg, dot, skill) { // skill: ability damage ignores the attack-type table
   if (!victim.alive || BLOOD && victim.isBase) return;
   if (!bought(attacker)) dmg *= 1 + .15 * teams[attacker.team].atk; // shared upgrades only lift the free units
   if (attacker.weak > time) dmg *= 1 - FROST_ATK; // frozen attackers hit softer
@@ -580,7 +592,7 @@ function hit(attacker, victim, dmg, dot) {
     // spiked shield (research): whoever broke it takes 10 back
     if (hasUU(teams[victim.team], "smith", "spike") && attacker.hp !== undefined && attacker.alive && !attacker.isBase && !attacker.isTower) hit(victim, attacker, SPIKE_DMG, true);
     return; }
-  dmg *= atkMul(attacker, victim); // attack type vs armour type
+  if (!skill) dmg *= atkMul(attacker, victim); // attack type vs armour type (normal attacks only)
   if (attacker.type === "snipe" && victim.t.armor === "light" && hasUU(teams[attacker.team], "snipe", "light")) dmg *= SNIPE_LIGHT;
   if (victim.weak > time) dmg *= WEAK_TAKE; // weakened units take extra damage
   // weakening arrows: every archer hit stacks +3% damage taken (max +60%) for 10 s
@@ -667,12 +679,12 @@ function chargeStep(u, dt) {
   near(u.x, u.y, u.t.r + CHARGE_W + 20, o => {
     if (!o.alive || o.team === u.team || c.hit.has(o) || Math.hypot(o.x - u.x, o.y - u.y) > u.t.r + o.t.r + 4) return;
     if (o.t.taunt && !block) { block = o; return; }
-    c.hit.add(o); hit(u, o, CHARGE_PATH + bonus);
+    c.hit.add(o); hit(u, o, CHARGE_PATH + bonus, false, true);
     // trampled: thrown aside, away from the line
     if (o.alive) { const side = (o.x - u.x) * -c.dy + (o.y - u.y) * c.dx >= 0 ? 1 : -1;
       const px = o.x - c.dy * side * TRAMPLE_PUSH, py = o.y + c.dx * side * TRAMPLE_PUSH; if (!walled(o.x, o.y, px, py)) { o.x = px; o.y = py; } }
   });
-  const end = target => { hit(u, target, CHARGE_HIT + bonus); shake = Math.max(shake, 3);
+  const end = target => { hit(u, target, CHARGE_HIT + bonus, false, true); shake = Math.max(shake, 3);
     fx.push({ kind: "pop", x: target.x, y: target.y, life: .35, color: tm.color, r: 22 }); u.charge = null; u.cd = .5; };
   if (block) return end(block);
   if (tg.alive && Math.hypot(tg.x - u.x, tg.y - u.y) < u.t.r + tg.t.r + 6) return end(tg);
@@ -3131,7 +3143,7 @@ const TIPS = { tri: "기본 원거리 유닛.",
   necro: "공격 없음. 1.5초마다 해골 소환 (체력 20, 20초 유지, 1기당 8 · 진영당 40). 해골은 인구 0, 처치 보상 없음.",
   heal: "공격 없음. 주변 아군 2기를 초당 6 회복.",
   skelA: "강령술사가 소환하는 해골 궁수.",
-  cav: "말 탄 중장갑 돌격병. 10초마다 거리 80~260의 주요 유닛에게 일직선 돌격 (폭풍술사·서리마녀 > 투석기·저격수 > 사제·강령술사 순). 경로의 적은 피해 15를 받고 옆으로 밀려남, 대상 피해 60. 방패병이 막으면 방패병이 대신 맞음. 맞을 때마다 피해 -5 (중장갑).",
+  cav: "말 탄 중장갑 돌격병. 10초마다 거리 80~260의 주요 유닛에게 일직선 돌격 (폭풍술사·서리마녀 > 투석기·저격수 > 사제·강령술사 순). 경로의 적은 피해 15를 받고 옆으로 밀려남, 대상 피해 70. 방패병이 막으면 방패병이 대신 맞음. 일반 공격은 관통 (경장 3배, 돌격 피해엔 미적용). 맞을 때마다 피해 -5 (중장갑).",
   smith: "8초마다 주변 아군 2기에게 공격 1회를 막는 보호막. 지속 피해(폭풍 등)는 못 막음.",
   atk: "병사·해골 공격력 +15%. 구매 유닛은 제외. 최대 5단계.",
   def: "병사·해골 받는 피해 -10%, 성·수호탑 -8%. 구매 유닛은 제외. 최대 5단계.",
