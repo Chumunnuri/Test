@@ -170,8 +170,9 @@
   </div>
   <div class="pg" id="pgNew">
     <h2>새 게임</h2>
-    <div class="lbl">게임 모드</div><div class="seg" data-set="mode"><button data-v="ffa">6인 난투</button><button data-v="tri">3파전</button><button data-v="duel">1:1 결투</button></div>
+    <div class="lbl">게임 모드</div><div class="seg" data-set="mode"><button data-v="siege">정복전</button><button data-v="blood">블러드</button></div>
     <div class="desc" id="modeDesc"></div>
+    <div id="goalRow"><div class="lbl">목표 처치 수</div><div class="seg" data-set="goal"><button data-v="300">300</button><button data-v="600">600</button><button data-v="1000">1000</button></div></div>
     <div class="lbl">난이도</div><div class="seg" data-set="diff"><button data-v="easy">쉬움</button><button data-v="normal">보통</button><button data-v="hard">어려움</button></div>
     <div class="desc" id="diffDesc"></div>
     <div class="row"><button class="big" data-go="back">뒤로</button><button class="big go" id="startBtn">출전</button></div>
@@ -241,7 +242,8 @@ const TYPES = {
            ability: "heal", abCd: 1, abR: 140, abHeal: 6, targets: 2 },
 };
 // risk: the pricier the unit, the bigger the bounty for whoever kills it (40% of its price)
-for (const k in TYPES) if (TYPES[k].cost) TYPES[k].reward = Math.round(TYPES[k].cost * .4);
+// elite and strategic units (crossbowman, storm mage, frost witch) pay 30%: a single lucky kill shouldn't fund a comeback army
+for (const k in TYPES) if (TYPES[k].cost) TYPES[k].reward = Math.round(TYPES[k].cost * (TYPES[k].strat || TYPES[k].vsStrat ? .3 : .4));
 // fortified bases: ordinary units barely scratch them, siege units are the real base-breakers
 const FORT = { basic: .35, tri: .35, sq: .5, zerk: .35, snipe: .25, star: .4, hex: .4, heal: 0, dia: 6 };
 for (const k in FORT) TYPES[k].baseMul = FORT[k];
@@ -250,6 +252,7 @@ let SPLASH_R = 45, SPLASH_MUL = .5;      // siege shell splash vs units
 let FROST_ATK = .4, FROST_DPS = 0;       // frost field: damage dealt by weakened units is cut by this share
 // storm telegraph: the strike zone is marked this long before it starts hurting, so armies can step out of it
 const STORM_WARN = .5;
+const BASE_REWARD = 100; // paid to every surviving castle when a castle falls
 const BASE_REGEN = 8; // hp/s while no enemy is near
 // guard towers: two per base at its wedge entrance; the base is shielded until both fall
 const TOWER_HP = 1500, TOWER_R = 20, TOWER_DIST = 555, TOWER_SPREAD = .12, TOWER_REWARD = 60;
@@ -289,15 +292,19 @@ function route(x, y, tx, ty) {
 }
 const TURRET_R = 190, TURRET_CD = 1.0, TURRET = { dmg: 9, baseMul: 1 };
 // ---------- settings (saved) and game modes ----------
-const MODES = { ffa: { teams: [0, 1, 2, 3, 4, 5], desc: "섬의 성 6개가 모두 싸워요. 기본 모드." },
-  tri: { teams: [0, 2, 4], desc: "한 칸씩 건너 성 3개. 사이 땅은 폐허라 숨 돌릴 틈이 있어요." },
-  duel: { teams: [0, 3], desc: "맞은편 성 하나와 정면 승부. 빠르고 치열해요." } };
+const MODES = { siege: { desc: "수호탑을 부수고 적 성을 함락시키세요. 마지막까지 서 있는 성이 섬의 주인." },
+  blood: { desc: "부술 건물이 없어요. 아무도 탈락하지 않고, 목표 처치 수에 먼저 닿는 진영이 우승. 적 본진 안에 들어가면 계속 피해를 받아요." } };
+const GOALS = ["300", "600", "1000"];
 const DIFFS = { easy: { inc: .8, grace: 90, desc: "AI 수입 80%, 첫 공격까지 90초." },
   normal: { inc: 1, grace: 60, desc: "AI 수입 100%, 첫 공격까지 60초." },
   hard: { inc: 1.3, grace: 45, desc: "AI 수입 130%, 첫 공격까지 45초." } };
-const OPT = Object.assign({ mode: "ffa", diff: "normal", speed: "1", shake: "1", help: "1" },
+const OPT = Object.assign({ mode: "siege", diff: "normal", goal: "600", speed: "1", shake: "1", help: "1" },
   (() => { try { return JSON.parse(localStorage.getItem("bloodisle.v1")) || {}; } catch (e) { return {}; } })());
+if (!MODES[OPT.mode]) OPT.mode = "siege"; if (!GOALS.includes(OPT.goal)) OPT.goal = "600";
 const saveOpt = () => { try { localStorage.setItem("bloodisle.v1", JSON.stringify(OPT)); } catch (e) {} };
+let BLOOD = false, KILL_GOAL = 600; // blood mode: nobody can be knocked out, first to KILL_GOAL kills wins
+// blood mode: an enemy home zone burns intruders (flat + share of max hp per second)
+const BLOOD_R = 190, BLOOD_DPS = 40, BLOOD_PCT = .06;
 let GRACE = 60, AI_INC = 1; // seconds before AI starts attacking bases; AI income multiplier (set per game)
 
 // ---------- state ----------
@@ -320,10 +327,9 @@ function init() {
         hp: TOWER_HP, alive: true, isBase: true, isTower: true, tcd: 0, color: tm.color });
     }
   });
-  // modes leave some castles empty: those wedges start as ruins
-  const mode = MODES[OPT.mode] || MODES.ffa, diff = DIFFS[OPT.diff] || DIFFS.normal;
-  for (const t of teams) if (!mode.teams.includes(t.id)) { t.alive = false; t.out = true; t.hp = 0; }
-  for (const w of towers) if (teams[w.team].out) { w.alive = false; w.hp = 0; }
+  const diff = DIFFS[OPT.diff] || DIFFS.normal;
+  BLOOD = OPT.mode === "blood"; KILL_GOAL = +OPT.goal;
+  if (BLOOD) towers = []; // nothing to knock down in blood mode
   GRACE = diff.grace; AI_INC = diff.inc;
   teams[PLAYER].money = 60;
   paused = false; over = false;
@@ -358,6 +364,7 @@ function targetPoint(team, u) {
   if (team.target === "home") return [team.x + u.jx * .6, team.y + u.jy * .6];
   if (typeof team.target === "object") return [team.target.x + u.jx * .6, team.target.y + u.jy * .6];
   const b = teams[team.target];
+  if (BLOOD) { const [px, py] = secPt(b.id, RING - BLOOD_R - 50); return [px + u.jx * .6, py + u.jy * .6]; }
   // a shielded base: march on its nearest standing guard tower first
   let best = null, bd = 1e9;
   for (const w of towers) if (w.alive && w.team === b.id) { const d = Math.hypot(w.x - u.x, w.y - u.y); if (d < bd) { bd = d; best = w; } }
@@ -382,7 +389,7 @@ function near(x, y, r, fn) {
 
 // ---------- combat ----------
 function hit(attacker, victim, dmg, dot) {
-  if (!victim.alive) return;
+  if (!victim.alive || BLOOD && victim.isBase) return;
   dmg *= 1 + .15 * teams[attacker.team].atk;
   if (attacker.weak > time) dmg *= 1 - FROST_ATK; // frozen attackers hit softer
   if (!dot) victim.flashT = time;
@@ -414,6 +421,7 @@ function hit(attacker, victim, dmg, dot) {
     victim.alive = false;
     const killer = teams[attacker.team];
     killer.kills = (killer.kills || 0) + 1;
+    if (BLOOD && killer.kills >= KILL_GOAL && !over) end(killer.id === PLAYER, killer);
     const bounty = atHome ? Math.max(1, Math.floor(victim.t.reward * CAMP_BOUNTY)) : victim.t.reward;
     killer.money += bounty;
     if (killer.id === PLAYER) fx.push({ kind: "coin", x: victim.x, y: victim.y, life: 1, text: "+" + bounty });
@@ -425,8 +433,9 @@ function hit(attacker, victim, dmg, dot) {
 
 function destroyBase(b, killer) {
   b.alive = false; b.hp = 0;
-  killer.money += 100;
-  if (killer.id === PLAYER) fx.push({ kind: "coin", x: b.x, y: b.y, life: 1.6, text: "+100" });
+  // the fallen castle's spoils go to every castle still standing, not just the one that broke it: no runaway snowball
+  for (const t of teams) if (t.alive) t.money += BASE_REWARD;
+  if (teams[PLAYER].alive) fx.push({ kind: "coin", x: b.x, y: b.y, life: 1.6, text: "+" + BASE_REWARD });
   fx.push({ kind: "boom", x: b.x, y: b.y, life: .8, color: b.color });
   shake = 16;
   for (const u of units) if (u.team === b.id && u.alive) {
@@ -437,12 +446,12 @@ function destroyBase(b, killer) {
   else if (teams.every(t => t.id === PLAYER || !t.alive)) end(true);
 }
 
-function end(win) {
+function end(win, by) {
   over = true;
-  document.getElementById("result").textContent = win ? "섬을 차지했어요" : "성이 무너졌어요";
+  document.getElementById("result").textContent = BLOOD ? (win ? `${KILL_GOAL}킬 달성! 우승` : `${by.name.replace("(나)", "")} 진영이 먼저 ${KILL_GOAL}킬`) : win ? "섬을 차지했어요" : "성이 무너졌어요";
   document.getElementById("result").style.color = win ? "#f7cd4a" : "#ff7a6a";
   const m = Math.floor(time / 60), sec = String(Math.floor(time % 60)).padStart(2, "0");
-  document.getElementById("resultStat").textContent = `${MODES[OPT.mode] ? document.querySelector(`[data-set=mode] [data-v=${OPT.mode}]`).textContent : ""} · ${document.querySelector(`[data-set=diff] [data-v=${OPT.diff}]`).textContent} · ${m}:${sec} · 처치 ${teams[PLAYER].kills || 0}`;
+  document.getElementById("resultStat").textContent = `${document.querySelector(`[data-set=mode] [data-v=${OPT.mode}]`).textContent} · ${document.querySelector(`[data-set=diff] [data-v=${OPT.diff}]`).textContent}${BLOOD ? " · 목표 " + KILL_GOAL + "킬" : ""} · ${m}:${sec} · 처치 ${teams[PLAYER].kills || 0}`;
   openMenu("over");
 }
 
@@ -562,7 +571,10 @@ function update(dt) {
   buildGrid();
   time += dt;
   // base turrets: each base shoots the nearest enemy close to it
-  for (const b of teams.concat(towers)) {
+  if (BLOOD) for (const b of teams) {
+    near(b.x, b.y, BLOOD_R, o => { if (o.alive && o.team !== b.id && Math.hypot(o.x - b.x, o.y - b.y) < BLOOD_R) hit({ team: b.id, t: TURRET }, o, (BLOOD_DPS + BLOOD_PCT * o.t.hp) * dt, true); });
+  }
+  else for (const b of teams.concat(towers)) {
     if (!b.alive) continue;
     if (!b.isTower && time - (b.hitT || 0) > 5) b.hp = Math.min(BASE_HP, b.hp + BASE_REGEN * dt);
     b.tcd -= dt;
@@ -610,7 +622,7 @@ function update(dt) {
     if (t.ability) ability(u, dt);
     // nearby enemy base
     for (const b of teams.concat(towers)) {
-      if (!b.alive || b.id === u.team || u.moving || walled(u.x, u.y, b.x, b.y)) continue;
+      if (BLOOD || !b.alive || b.id === u.team || u.moving || walled(u.x, u.y, b.x, b.y)) continue;
       if (!b.isTower && towersUp(b.id)) continue; // no point hitting a shielded base
       const d = Math.hypot(b.x - u.x, b.y - u.y) - (b.isTower ? TOWER_R : BASE_R);
       // siege units prefer bases
@@ -620,7 +632,7 @@ function update(dt) {
     if (u.type === "dia") {
       let sb = null, sd = t.range + 30;
       for (const b of teams.concat(towers)) {
-        if (!b.alive || b.id === u.team || walled(u.x, u.y, b.x, b.y) || (!b.isTower && towersUp(b.id))) continue;
+        if (BLOOD || !b.alive || b.id === u.team || walled(u.x, u.y, b.x, b.y) || (!b.isTower && towersUp(b.id))) continue;
         const d = Math.hypot(b.x - u.x, b.y - u.y) - (b.isTower ? TOWER_R : BASE_R);
         if (d < sd) { sd = d; sb = b; }
       }
@@ -1501,19 +1513,45 @@ function sprite(u, x, y) {
 const hash = n => { const v = Math.sin(n * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v); };
 const snap = v => Math.round(v / P) * P;
 function blob(w, h, fn) { const c = document.createElement("canvas"); c.width = w; c.height = h; fn(c.getContext("2d")); return c; }
-// storm ground shadow at art-pixel resolution: clean pixel-snapped indigo disc, light enough that overlapping casts stay clear
-function stormZone(r) {
-  const R = Math.round(r / P), w = R * 2 + 4;
-  return blob(w, w, g => {
-    g.fillStyle = "#160e28";
+// per-team 5-step VFX ramp + material tints, cached by team hex colour
+const spellPalCache = Object.create(null);
+function spellPal(c) {
+  const col = c || COLORS[0];
+  let p = spellPalCache[col];
+  if (!p) {
+    p = spellPalCache[col] = {
+      ink:    mix(col, "#1d1626", .70),
+      dark:   mix(col, "#1d1626", .42),
+      main:   col,
+      rune:   mix(col, "#ffffff", .18),
+      light:  mix(col, "#ffffff", .46),
+      core:   mix(col, "#ffffff", .82),
+      ice:    mix(col, "#f5f9fc", .74),
+      iceMid: mix(col, "#f5f9fc", .44),
+      rain:   mix(col, "#dde4f0", .72),
+      shadow: mix(col, "#14121c", .84),
+    };
+  }
+  return p;
+}
+const stormZoneCache = Object.create(null);
+const stormWarnCache = Object.create(null);
+const crystalCache = Object.create(null);
+// storm ground shadow at art-pixel resolution: clean pixel-snapped dark storm disc, light enough that overlapping casts stay clear
+function stormZone(r, col) {
+  const c = col || COLORS[0], key = c + "|" + r;
+  if (stormZoneCache[key]) return stormZoneCache[key];
+  const pal = spellPal(c), R = Math.round(r / P), w = R * 2 + 4;
+  return stormZoneCache[key] = blob(w, w, g => {
+    g.fillStyle = pal.shadow;
     for (let y = 0; y < w; y++) for (let x = 0; x < w; x++) {
       if (Math.hypot(x - w / 2, y - w / 2) <= R - .5) g.fillRect(x, y, 1, 1);
     }
   });
 }
-// storm cloudlet at art-pixel resolution: compact lobed thunderhead with upper-left lighting; `lit` glows from inside during a strike
-function stormCloud(r, seed, lit) {
-  const R = Math.round(r / P), w = Math.round(R * 1.05) + 6, h = 18;
+// storm cloudlet at art-pixel resolution: neutral dark-grey thunderhead with upper-left lighting; `lit` glows in team colour from inside during a strike
+function stormCloud(r, seed, lit, col) {
+  const pal = spellPal(col), R = Math.round(r / P), w = Math.round(R * 1.05) + 6, h = 18;
   return blob(w, h, g => {
     const cx = w / 2;
     const puffs = [
@@ -1524,86 +1562,109 @@ function stormCloud(r, seed, lit) {
       [cx + 13.8 + (hash(seed + 17.1) - .5) * 2, 11.2 + (hash(seed + 18.1) - .5) * 1.0, 4.2 + hash(seed + 19.1) * 1.2, 3.0 + hash(seed + 20.1) * .8],
     ];
     const ins = (x, y) => y <= 13 && puffs.some(([px, py, rx, ry]) => ((x - px) / rx) ** 2 + ((y - py) / ry) ** 2 < 1);
-    const pal = lit ? ["#362956", "#58448a", "#8972c4", "#d6c4ff"] : ["#1d1626", "#312648", "#4f4070", "#7c6ba6"];
+    const body = ["#181a24", "#2d3140", "#4b5163", "#767d94"];
+    const litPal = ["#202330", "#3a3f50", "#5b6276", pal.main, pal.light, pal.core];
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       if (!ins(x, y)) continue;
-      let t = 1;
       if (lit) {
-        const glow = ((x - cx) / 7.5) ** 2 + ((y - 10.5) / 2.3) ** 2;
-        if (glow < 1 && ins(x, y - 1)) t = 3;
-        else if (glow < 2.2 || !ins(x, y - 2) || !ins(x - 1, y - 1)) t = 2;
+        const glow = ((x - cx) / 8.2) ** 2 + ((y - 10.5) / 2.5) ** 2;
+        let t = 1;
+        if (glow < .65 && ins(x, y - 1)) t = 5;
+        else if (glow < 1.45 && ins(x, y - 1)) t = 4;
+        else if (glow < 2.8 && ins(x, y - 1)) t = 3;
+        else if (!ins(x, y - 2) || !ins(x - 1, y - 1)) t = 2;
         else if (!ins(x, y + 1)) t = 0;
+        g.fillStyle = litPal[t];
       } else {
-        if (!ins(x, y - 1) || !ins(x - 1, y - 1)) t = 3;
-        else if (!ins(x, y - 3) || !ins(x - 2, y - 2)) t = 2;
-        else if (!ins(x, y + 2)) t = 0;
-        if (t === 1 && ((x + y) & 1) && !ins(x - 3, y - 3)) t = 2;
+        const spark = ((x - cx) / 4.2) ** 2 + ((y - 11.2) / 1.5) ** 2;
+        if (spark < .65 && ins(x, y + 1)) g.fillStyle = pal.light;
+        else if (spark < 1.25 && ins(x, y + 1)) g.fillStyle = pal.main;
+        else {
+          let t = 1;
+          if (!ins(x, y - 1) || !ins(x - 1, y - 1)) t = 3;
+          else if (!ins(x, y - 3) || !ins(x - 2, y - 2)) t = 2;
+          else if (!ins(x, y + 2)) t = 0;
+          if (t === 1 && ((x + y) & 1) && !ins(x - 3, y - 3)) t = 2;
+          g.fillStyle = body[t];
+        }
       }
-      g.fillStyle = pal[t]; g.fillRect(x, y, 1, 1);
+      g.fillRect(x, y, 1, 1);
     }
   });
 }
-// a lightning bolt: jagged trunk with one fork, violet glow under a white core, all on the pixel grid
-function bolt(x0, y0, x1, y1, seed) {
+// cached telegraph ring: crisp dark ink perimeter, team-coloured energy band, warm/white danger compass spikes, center bolt rune
+function stormWarnRing(r, col) {
+  const c = col || COLORS[0], key = c + "|" + r;
+  if (stormWarnCache[key]) return stormWarnCache[key];
+  const pal = spellPal(c), R = Math.round(r / P), w = R * 2 + 6, m = w / 2;
+  const BAY = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+  const BOLT = [
+    ".....kkk...", "....kwwk...", "...kwyyk...", "..kwyyk....", ".kwyykkkkk.",
+    ".kwyyyyyyk.", ".kkkkwyyyk.", "....kwyyk..", "...kwyyk...", "..kwyyk....",
+    "..kwyk.....", "..kwk......", "..kk......."
+  ];
+  return stormWarnCache[key] = blob(w, w, g => {
+    for (let y = 0; y < w; y++) for (let x = 0; x < w; x++) {
+      const dx = x - m, dy = y - m, d = Math.hypot(dx, dy);
+      if (d > R + .8) continue;
+      const ang = Math.atan2(dy, dx);
+      const oct = Math.abs(((ang + Math.PI) / (Math.PI / 4) + .5) % 1 - .5);
+      if (d > R - .5) { g.fillStyle = "#1d1626"; g.fillRect(x, y, 1, 1); continue; }
+      if (d > R - 2.6) {
+        const seg = ((ang + Math.PI) / 6.283185 * 16) % 1;
+        if (oct < .11) g.fillStyle = d > R - 1.5 ? "#ffd85a" : "#ffffff";
+        else if (seg < .08 && d < R - 1.4) g.fillStyle = pal.dark;
+        else g.fillStyle = d > R - 1.5 ? pal.main : pal.light;
+        g.fillRect(x, y, 1, 1); continue;
+      }
+      if (d > R - 6.2 && oct < .055) { g.fillStyle = d > R - 4.2 ? "#ffffff" : "#ffd85a"; g.fillRect(x, y, 1, 1); continue; }
+      if (d > R - 6.2 && oct < .095) { g.fillStyle = "#1d1626"; g.fillRect(x, y, 1, 1); continue; }
+      if (d > R - 7.5 && BAY[(y & 3) * 4 + (x & 3)] / 16 < .28) { g.fillStyle = pal.main; g.fillRect(x, y, 1, 1); }
+    }
+    const bx0 = Math.round(m - BOLT[0].length / 2), by0 = Math.round(m - BOLT.length / 2);
+    BOLT.forEach((row, ry) => {
+      for (let rx = 0; rx < row.length; rx++) {
+        const ch = row[rx]; if (ch === ".") continue;
+        g.fillStyle = ch === "k" ? "#1d1626" : ch === "w" ? "#ffffff" : pal.rune;
+        g.fillRect(bx0 + rx, by0 + ry, 1, 1);
+      }
+    });
+  });
+}
+// a lightning bolt: jagged trunk with one fork, team-coloured aura with dark-edge contrast and near-white core, all on the pixel grid
+function bolt(x0, y0, x1, y1, seed, pal) {
   const dist = Math.hypot(x1 - x0, y1 - y0), steps = Math.max(4, Math.round(dist / (5 * P))), pts = [];
   for (let i = 0; i <= steps; i++) { const t = i / steps, j = i && i < steps ? (hash(seed * 13 + i) - .5) * 16 : 0; pts.push([x0 + (x1 - x0) * t + j, y0 + (y1 - y0) * t]); }
   const b = Math.min(steps - 1, Math.max(1, 1 + Math.floor(hash(seed * 3) * (steps - 2)))), fork = [pts[b]];
   const fdir = hash(seed + 9) < .5 ? -1 : 1, fdy = y1 >= y0 ? 1 : -1;
   for (let i = 1; i <= 3; i++) fork.push([pts[b][0] + fdir * i * 6, pts[b][1] + fdy * i * 7]);
-  const line = (pp, w, col) => { ctx.fillStyle = col;
-    for (let i = 0; i < pp.length - 1; i++) { const [ax, ay] = pp[i], [bx, by] = pp[i + 1], m = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / P));
-      for (let s = 0; s <= m; s++) ctx.fillRect(snap(ax + (bx - ax) * s / m) - (w - 1) * P / 2, snap(ay + (by - ay) * s / m), w * P, P); } };
-  line(pts, 3, "#b07ef0"); line(fork, 2, "#b07ef0"); line(pts, 1, "#ffffff"); line(fork, 1, "#ecd8ff");
+  const line = (pp, w, col, ox = 0, oy = 0) => {
+    ctx.fillStyle = col;
+    const off = Math.floor((w - 1) / 2) * P;
+    for (let i = 0; i < pp.length - 1; i++) {
+      const [ax, ay] = pp[i], [bx, by] = pp[i + 1], m = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / P));
+      for (let s = 0; s <= m; s++) ctx.fillRect(snap(ax + (bx - ax) * s / m) - off + ox, snap(ay + (by - ay) * s / m) + oy, w * P, P);
+    }
+  };
+  line(pts, 3, pal.dark, P, P); line(pts, 3, pal.main);
+  line(fork, 2, pal.dark, P, P); line(fork, 2, pal.main);
+  line(pts, 1, "#ffffff"); line(fork, 1, pal.core);
 }
 function drawStorm(f, layer) {
-  if (f.warn > 0) { // telegraph: pixel-crisp arcane lightning zone building up over STORM_WARN
-    if (f.seed === undefined) { f.seed = Math.random() * 999; f.zone = stormZone(f.r); f.cloud = stormCloud(f.r, f.seed, 0); f.cloudLit = stormCloud(f.r, f.seed, 1); }
+  const col = f.color || COLORS[0], pal = spellPal(col);
+  if (f.seed === undefined) { f.seed = Math.random() * 999; f.zone = stormZone(f.r, col); f.cloud = stormCloud(f.r, f.seed, 0, col); f.cloudLit = stormCloud(f.r, f.seed, 1, col); }
+  if (f.warn > 0) { // telegraph: pixel-crisp team-tinted lightning zone building up over STORM_WARN
     const k = Math.max(0, Math.min(1, 1 - f.warn / STORM_WARN)), r = f.r, cy = f.y - r * .62;
     const step = Math.floor(k * 12), hot = k > .66;
     if (layer === 0) {
-      if (!f.warnRing) {
-        const R = Math.round(r / P), w = R * 2 + 6, m = w / 2;
-        const BAY = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
-        const BOLT = [
-          ".....kkk...", "....kwwk...", "...kwyyk...", "..kwyyk....", ".kwyykkkkk.",
-          ".kwyyyyyyk.", ".kkkkwyyyk.", "....kwyyk..", "...kwyyk...", "..kwyyk....",
-          "..kwyk.....", "..kwk......", "..kk......."
-        ];
-        f.warnRing = blob(w, w, g => {
-          for (let y = 0; y < w; y++) for (let x = 0; x < w; x++) {
-            const dx = x - m, dy = y - m, d = Math.hypot(dx, dy);
-            if (d > R + .8) continue;
-            const ang = Math.atan2(dy, dx);
-            const oct = Math.abs(((ang + Math.PI) / (Math.PI / 4) + .5) % 1 - .5);
-            if (d > R - .5) { g.fillStyle = "#1d1626"; g.fillRect(x, y, 1, 1); continue; }
-            if (d > R - 2.6) {
-              const seg = ((ang + Math.PI) / 6.283185 * 16) % 1;
-              if (oct < .11) g.fillStyle = d > R - 1.5 ? "#ffd85a" : "#fff6c8";
-              else if (seg < .07 && d < R - 1.4) g.fillStyle = "#4a2a7a";
-              else g.fillStyle = d > R - 1.5 ? "#b07ef0" : "#ecd8ff";
-              g.fillRect(x, y, 1, 1); continue;
-            }
-            if (d > R - 6.2 && oct < .055) { g.fillStyle = d > R - 4.2 ? "#fff6c8" : "#ffd85a"; g.fillRect(x, y, 1, 1); continue; }
-            if (d > R - 6.2 && oct < .095) { g.fillStyle = "#1d1626"; g.fillRect(x, y, 1, 1); continue; }
-            if (d > R - 7.5 && BAY[(y & 3) * 4 + (x & 3)] / 16 < .26) { g.fillStyle = "#7a4ac0"; g.fillRect(x, y, 1, 1); }
-          }
-          const bx0 = Math.round(m - BOLT[0].length / 2), by0 = Math.round(m - BOLT.length / 2);
-          BOLT.forEach((row, ry) => {
-            for (let rx = 0; rx < row.length; rx++) {
-              const ch = row[rx]; if (ch === ".") continue;
-              g.fillStyle = ch === "k" ? "#1d1626" : ch === "w" ? "#ffffff" : "#ffd85a";
-              g.fillRect(bx0 + rx, by0 + ry, 1, 1);
-            }
-          });
-        });
-      }
-      // 1) darkening indigo storm shadow (ramps smoothly into active storm's 0.19)
+      if (!f.warnRing) f.warnRing = stormWarnRing(f.r, col);
+      // 1) darkening storm shadow (ramps smoothly into active storm's 0.19)
       const zw = f.zone.width * P;
       ctx.globalAlpha = .07 + .13 * k;
       ctx.drawImage(f.zone, snap(f.x - zw / 2), snap(f.y - zw / 2), zw, zw);
       // 2) cached exact-radius pixel ring + compass notches + center bolt rune
       const rw = f.warnRing.width * P;
-      ctx.globalAlpha = .68 + .32 * k;
+      ctx.globalAlpha = .74 + .26 * k;
       ctx.drawImage(f.warnRing, snap(f.x - rw / 2), snap(f.y - rw / 2), rw, rw);
       // 3) crisp pixel-snapped Bresenham expanding charge wave (0.20*r -> r) showing exact countdown
       const ir = r * (.2 + .8 * k), cx0 = snap(f.x), cy0 = snap(f.y);
@@ -1620,11 +1681,11 @@ function drawStorm(f, layer) {
         ctx.fillStyle = outer; for (const [px, py] of pts) ctx.fillRect(px - P, py - P, 2 * P, 2 * P);
         ctx.fillStyle = core; for (const [px, py] of pts) ctx.fillRect(px, py, P, P);
       };
-      ctx.globalAlpha = .72 + .28 * k;
-      drawRing(ir, hot ? "#ffd85a" : "#b07ef0", hot ? "#ffffff" : "#ecd8ff");
+      ctx.globalAlpha = .76 + .24 * k;
+      drawRing(ir, hot ? "#ffd85a" : pal.main, hot ? "#ffffff" : pal.core);
       // 4) crackling jagged electric arcs snapping between charge wave and exact boundary
       const nArc = 2 + Math.floor(k * 5);
-      ctx.globalAlpha = .75 + .25 * k;
+      ctx.globalAlpha = .78 + .22 * k;
       for (let i = 0; i < nArc; i++) {
         const a0 = hash(f.seed + step * 5.7 + i * 11.3) * 6.283;
         const span = (.2 + hash(f.seed + i * 3.7 + step) * .26) * (i % 2 ? 1 : -1);
@@ -1636,16 +1697,16 @@ function drawStorm(f, layer) {
           const m = Math.max(2, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / (2 * P)));
           for (let s = 0; s <= m; s++) {
             const tx = snap(x0 + (x1 - x0) * s / m), ty = snap(y0 + (y1 - y0) * s / m);
-            ctx.fillStyle = hot ? "#ffd85a" : "#b07ef0"; ctx.fillRect(tx - P, ty - P, 2 * P, 2 * P);
+            ctx.fillStyle = hot ? "#ffd85a" : pal.main; ctx.fillRect(tx - P, ty - P, 2 * P, 2 * P);
             ctx.fillStyle = "#ffffff"; ctx.fillRect(tx, ty, P, P);
           }
         }
       }
-      // 5) final imminent surge: blazing white-gold rim lock right before impact
+      // 5) final imminent surge: blazing white-gold / team lock just inside the team perimeter so team colour stays clear
       if (k > .72) {
         const p = (k - .72) / .28, blink = Math.floor(f.warn / .045) % 2;
-        ctx.globalAlpha = (.6 + .4 * p) * (blink ? 1 : .75);
-        drawRing(r - P, "#ffd85a", "#ffffff");
+        ctx.globalAlpha = (.7 + .3 * p) * (blink ? 1 : .82);
+        drawRing(r - 3 * P, blink ? "#ffd85a" : pal.light, "#ffffff");
       }
       ctx.globalAlpha = 1; return;
     }
@@ -1656,13 +1717,13 @@ function drawStorm(f, layer) {
     ctx.drawImage(img, snap(f.x - ww / 2), snap(cy - hh / 2 - drop), ww, hh);
     // rising static ionization sparks inside the zone
     const nSp = 3 + Math.floor(k * 6);
-    ctx.globalAlpha = .7 + .3 * k;
+    ctx.globalAlpha = .72 + .28 * k;
     for (let i = 0; i < nSp; i++) {
       const a = hash(f.seed + i * 7.1) * 6.283, d = (.2 + .72 * Math.sqrt(hash(f.seed + i * 4.3))) * r;
       const lift = ((k * 1.5 + hash(f.seed + i * 2.9)) % 1) * 26;
       const sx = snap(f.x + Math.cos(a) * d), sy = snap(f.y + Math.sin(a) * d - lift);
-      ctx.fillStyle = "#b07ef0"; ctx.fillRect(sx, sy + P, P, P);
-      ctx.fillStyle = i % 2 ? "#fff6c8" : "#ecd8ff"; ctx.fillRect(sx, sy, P, P);
+      ctx.fillStyle = pal.main; ctx.fillRect(sx, sy + P, P, P);
+      ctx.fillStyle = i % 2 ? "#ffffff" : pal.core; ctx.fillRect(sx, sy, P, P);
     }
     // cast motes streaming from Storm Mage's staff up to the gathering cloud
     if (f.sx !== undefined && k < .85) {
@@ -1670,16 +1731,16 @@ function drawStorm(f, layer) {
       for (let i = 0; i < 7; i++) {
         const t = (k * 1.6 + i / 7) % 1;
         const mx = snap(f.sx + 10 + (f.x - f.sx - 10) * t), my = snap(f.sy - 34 + (cy + 8 - (f.sy - 34)) * t - Math.sin(t * Math.PI) * 16);
-        ctx.fillStyle = "#b07ef0"; ctx.fillRect(mx - P, my - P, 2 * P, 2 * P);
-        ctx.fillStyle = "#fff6c8"; ctx.fillRect(mx, my, P, P);
+        ctx.fillStyle = pal.main; ctx.fillRect(mx - P, my - P, 2 * P, 2 * P);
+        ctx.fillStyle = "#ffffff"; ctx.fillRect(mx, my, P, P);
       }
     }
     // cloud-belly electric charge spark + downward pre-strike leader crackle
     if (k > .2) {
       const p = (k - .2) / .8, bx = snap(f.x), by = snap(cy + 8 - drop);
-      ctx.globalAlpha = .65 + .35 * p;
-      ctx.fillStyle = "#b07ef0"; ctx.fillRect(bx - 2 * P, by - P, 5 * P, 3 * P);
-      ctx.fillStyle = "#ffd85a"; ctx.fillRect(bx - P, by - P, 3 * P, 2 * P);
+      ctx.globalAlpha = .68 + .32 * p;
+      ctx.fillStyle = pal.main; ctx.fillRect(bx - 2 * P, by - P, 5 * P, 3 * P);
+      ctx.fillStyle = hot ? "#ffd85a" : pal.light; ctx.fillRect(bx - P, by - P, 3 * P, 2 * P);
       ctx.fillStyle = "#ffffff"; ctx.fillRect(bx, by, P, P);
       if (k > .58) {
         const lp = (k - .58) / .42, len = 14 + lp * 36;
@@ -1689,8 +1750,8 @@ function drawStorm(f, layer) {
           const m = Math.max(2, Math.ceil(Math.hypot(nx - lx, ny - ly) / P));
           for (let j = 0; j <= m; j++) {
             const px = snap(lx + (nx - lx) * j / m), py = snap(ly + (ny - ly) * j / m);
-            ctx.fillStyle = hot ? "#b07ef0" : "#7a4ac0"; ctx.fillRect(px - P, py, 3 * P, P);
-            ctx.fillStyle = hot ? "#fff6c8" : "#ecd8ff"; ctx.fillRect(px, py, P, P);
+            ctx.fillStyle = hot ? pal.main : pal.dark; ctx.fillRect(px - P, py, 3 * P, P);
+            ctx.fillStyle = hot ? "#ffffff" : pal.core; ctx.fillRect(px, py, P, P);
           }
           lx = nx; ly = ny;
         }
@@ -1698,46 +1759,54 @@ function drawStorm(f, layer) {
     }
     ctx.globalAlpha = 1; return;
   }
-  if (f.seed === undefined) { f.seed = Math.random() * 999; f.zone = stormZone(f.r); f.cloud = stormCloud(f.r, f.seed, 0); f.cloudLit = stormCloud(f.r, f.seed, 1); }
   const age = f.dur - f.life, fade = Math.min(1, f.life / .4, age / .25), r = f.r, cy = f.y - r * .62;
-  if (layer === 0) { // on the ground, under the units: pixel-snapped storm shadow and a dashed electric ring
+  if (layer === 0) { // on the ground, under the units: pixel-snapped storm shadow and 12 crisp rotating electric arc-dashes
     const zw = f.zone.width * P;
-    ctx.globalAlpha = .19 * fade; ctx.drawImage(f.zone, snap(f.x - zw / 2), snap(f.y - zw / 2), zw, zw);
-    ctx.globalAlpha = .85 * fade;
-    for (let k = 0; k < 36; k++) {
-      if (k % 3 === 2) continue;
-      const q = k / 36 * 6.283 + age * .35;
-      ctx.fillStyle = k % 3 ? "#8f7cc0" : "#ecd8ff";
-      ctx.fillRect(snap(f.x + Math.cos(q) * r) - P, snap(f.y + Math.sin(q) * r) - P, 2 * P, 2 * P);
+    ctx.globalAlpha = .21 * fade; ctx.drawImage(f.zone, snap(f.x - zw / 2), snap(f.y - zw / 2), zw, zw);
+    const segs = 120;
+    for (let k = 0; k < segs; k++) {
+      const m = k % 10;
+      if (m >= 6) continue;
+      const q = k / segs * 6.283185 + age * .35;
+      const rx = snap(f.x + Math.cos(q) * r), ry = snap(f.y + Math.sin(q) * r);
+      ctx.globalAlpha = .82 * fade;
+      ctx.fillStyle = "#1d1626";
+      ctx.fillRect(rx - P, ry - P, 3 * P, 3 * P);
+      ctx.globalAlpha = .98 * fade;
+      ctx.fillStyle = (m >= 2 && m <= 3) ? pal.light : pal.main;
+      ctx.fillRect(rx - P, ry - P, 2 * P, 2 * P);
+      if (m === 2 && ((k / 10 | 0) % 2 === 0)) { ctx.fillStyle = "#ffffff"; ctx.fillRect(rx, ry, P, P); }
     }
     return;
   }
   const n = Math.floor(age / .2), ph = age - n * .2, striking = ph < .12 && f.life > .15;
   const drift = Math.sin(age * .8) * 4;
-  // slanted rain falling through the zone
-  ctx.globalAlpha = .52 * fade; ctx.fillStyle = "#c9d6ff";
+  // slanted rain falling through the zone (silvery storm rain with subtle lightning reflection)
+  ctx.globalAlpha = .52 * fade; ctx.fillStyle = pal.rain;
   for (let k = 0; k < 26; k++) {
     const sx = (hash(f.seed + k) - .5) * 2 * r, sy = -r + ((age * 1.8 + hash(f.seed + k * 7)) % 1) * 2 * r;
     if (sx * sx + sy * sy > r * r) continue;
     for (let j = 0; j < 3; j++) ctx.fillRect(snap(f.x + sx - j * P), snap(f.y + sy - j * 2 * P), P, P);
   }
-  // compact translucent thundercloud inside the upper zone; brightens from inside while a bolt is out
+  // compact translucent thundercloud inside the upper zone; neutral dark grey body glowing in team colour from inside while a bolt is out
   const img = striking ? f.cloudLit : f.cloud, ww = img.width * P, hh = img.height * P;
-  ctx.globalAlpha = (striking ? .58 : .38) * fade;
+  ctx.globalAlpha = (striking ? .74 : .52) * fade;
   ctx.drawImage(img, snap(f.x - ww / 2 + drift), snap(cy - hh / 2), ww, hh);
   // tiny ambient static crackles inside the zone so the storm reads as charged even between bolts
-  ctx.globalAlpha = .8 * fade;
+  ctx.globalAlpha = .85 * fade;
   for (let k = 0; k < 4; k++) {
     const step = Math.floor(age * 6 + hash(f.seed + k * 17) * 10);
     if ((age * 6 + hash(f.seed + k * 17) * 10) % 1 > .42) continue;
     const qa = hash(f.seed + step * 3.7 + k) * 6.283, qd = Math.sqrt(hash(f.seed + step * 5.3 + k * 2)) * r * .78;
     const sx = snap(f.x + Math.cos(qa) * qd), sy = snap(f.y + Math.sin(qa) * qd);
     const dir = hash(step + k) < .5 ? 1 : -1;
-    ctx.fillStyle = "#b07ef0"; ctx.fillRect(sx - P, sy, 3 * P, P);
-    ctx.fillStyle = "#ecd8ff"; ctx.fillRect(sx, sy, P, P); ctx.fillRect(sx + dir * P, sy - P, P, P);
+    ctx.fillStyle = pal.dark; ctx.fillRect(sx - P, sy + P, 3 * P, P);
+    ctx.fillStyle = pal.main; ctx.fillRect(sx - P, sy, 3 * P, P);
+    ctx.fillStyle = "#ffffff"; ctx.fillRect(sx, sy, P, P);
+    ctx.fillStyle = pal.core; ctx.fillRect(sx + dir * P, sy - P, P, P);
   }
   // casting: a bolt from the staff up into the gathering cloudlet
-  if (age < .3 && f.sx !== undefined) { ctx.globalAlpha = 1 - age / .3; bolt(f.sx + 10, f.sy - 34, f.x + drift + (f.sx - f.x) * .15, cy + 8, f.seed - 1); }
+  if (age < .3 && f.sx !== undefined) { ctx.globalAlpha = 1 - age / .3; bolt(f.sx + 10, f.sy - 34, f.x + drift + (f.sx - f.x) * .15, cy + 8, f.seed - 1, pal); }
   // strikes: one every .2 s, each held for .12 s at a seeded spot, with origin flash, ground flash and sparks
   if (striking) {
     const a = hash(f.seed + n * 3.1) * 6.283, d = Math.sqrt(hash(f.seed + n * 5.7)) * r * .82;
@@ -1745,44 +1814,73 @@ function drawStorm(f, layer) {
     const halfW = ww * .28, bx0 = f.x + drift + Math.max(-halfW, Math.min(halfW, (gx - f.x) * .55 + (hash(n + f.seed) - .5) * 14)), by0 = cy + 8;
     const k = ph / .12, ba = k < .68 ? 1 : 1 - (k - .68) / .32 * .45;
     ctx.globalAlpha = fade * ba;
-    bolt(bx0, by0, gx, gy, f.seed + n);
+    bolt(bx0, by0, gx, gy, f.seed + n, pal);
     // origin spark under the cloudlet belly
-    ctx.fillStyle = "#fff6c8"; ctx.fillRect(snap(bx0) - P, snap(by0) - P, 3 * P, 2 * P);
-    ctx.fillStyle = "#ecd8ff"; ctx.fillRect(snap(bx0) - 2 * P, snap(by0), 5 * P, P);
+    ctx.fillStyle = pal.main; ctx.fillRect(snap(bx0) - 2 * P, snap(by0), 5 * P, P);
+    ctx.fillStyle = pal.core; ctx.fillRect(snap(bx0) - P, snap(by0) - P, 3 * P, 2 * P);
+    ctx.fillStyle = "#ffffff"; ctx.fillRect(snap(bx0), snap(by0) - P, P, P);
     // ground scorch flash and sparks
-    ctx.fillStyle = "#fff6c8"; ctx.fillRect(snap(gx) - 2 * P, snap(gy) - P, 4 * P, 2 * P);
-    ctx.fillStyle = "#ecd8ff";
-    for (let j = 0; j < 8; j++) { const q = j / 8 * 6.283, dd = 6 + k * 16; ctx.fillRect(snap(gx + Math.cos(q) * dd), snap(gy + Math.sin(q) * dd * .6), P, P); }
+    ctx.fillStyle = pal.dark; ctx.fillRect(snap(gx) - 2 * P, snap(gy), 5 * P, 2 * P);
+    ctx.fillStyle = pal.main; ctx.fillRect(snap(gx) - 2 * P, snap(gy) - P, 4 * P, 2 * P);
+    ctx.fillStyle = "#ffffff"; ctx.fillRect(snap(gx) - P, snap(gy) - P, 2 * P, P);
+    for (let j = 0; j < 8; j++) {
+      const q = j / 8 * 6.283, dd = 6 + k * 16;
+      ctx.fillStyle = j % 2 ? "#ffffff" : pal.light;
+      ctx.fillRect(snap(gx + Math.cos(q) * dd), snap(gy + Math.sin(q) * dd * .6), P, P);
+    }
   }
 }
-// frost: an ice sheet creeps out over the ground, crystals push up through it, snow drifts down; it all shatters at the end
-function frostSheet(r, seed) {
-  const R = Math.round(r / P), w = R * 2 + 4;
+// frost: a pale ice sheet creeps out over the ground with team-tinted frosty rim & cracks, faceted crystals push up through it, snow drifts down; it all shatters at the end
+function frostSheet(r, seed, col) {
+  const pal = spellPal(col), R = Math.round(r / P), w = R * 2 + 4;
+  const BAY = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
   return blob(w, w, g => {
     for (let y = 0; y < w; y++) for (let x = 0; x < w; x++) {
       const dx = x - w / 2, dy = y - w / 2, d = Math.hypot(dx, dy), ang = Math.atan2(dy, dx);
-      const edge = R - 1 - hash(seed + Math.round(ang * 9)) * 3;
+      const edge = R - 1 - hash(seed + Math.round(ang * 9)) * 3.5;
       if (d > edge) continue;
-      const rim = d > edge - 2, cr = Math.abs(Math.sin(ang * 5 + seed)) < .05 && d > 3 && d < edge - 3; // radial cracks
-      const bay = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5][(y & 3) * 4 + (x & 3)] / 16;
-      const v = .35 + (1 - d / R) * .45;
-      if (!rim && !cr && bay > v) continue;                       // dithered sheet, denser toward the middle
-      g.fillStyle = rim ? "#e6fbff" : cr ? "#3aa2d8" : (x + y) % 5 ? "#8fe0ff" : "#c8f2ff"; g.fillRect(x, y, 1, 1);
+      const outerRim = d > edge - 1.3, rim = d > edge - 3.0;
+      const cr = Math.abs(Math.sin(ang * 5 + seed)) < .055 && d > 3 && d < edge - 3.0; // radial cracks
+      const bay = BAY[(y & 3) * 4 + (x & 3)] / 16;
+      const v = .28 + (1 - d / R) * .42;
+      if (!rim && !cr && bay > v) continue; // airy dithered ice sheet, denser toward the middle
+      if (outerRim) g.fillStyle = pal.dark;
+      else if (rim) g.fillStyle = ((x * 3 + y * 5) % 3 === 0) ? "#ffffff" : pal.main;
+      else if (cr) g.fillStyle = ((x + y) % 3 === 0) ? pal.dark : pal.main;
+      else g.fillStyle = (x + y) % 5 === 0 ? "#ffffff" : (x + y) % 3 === 0 ? pal.iceMid : pal.ice;
+      g.fillRect(x, y, 1, 1);
     }
   });
 }
-const CRYSTAL = (h) => blob(5, h, g => { for (let y = 0; y < h; y++) { const hw = Math.min(2, Math.floor(y / 2)); for (let x = 2 - hw; x <= 2 + hw; x++) {
-  g.fillStyle = y === 0 ? "#ffffff" : x < 2 ? "#e6fbff" : x === 2 ? "#8fe0ff" : "#3aa2d8"; g.fillRect(x, y, 1, 1); } } g.fillStyle = "#1d5e8f"; g.fillRect(0, h - 1, 5, 1); });
+function CRYSTAL(h, col) {
+  const c = col || COLORS[0], key = c + "|" + h;
+  if (crystalCache[key]) return crystalCache[key];
+  const pal = spellPal(c);
+  return crystalCache[key] = blob(5, h, g => {
+    for (let y = 0; y < h; y++) {
+      const hw = Math.min(2, Math.floor(y / 2));
+      for (let x = 2 - hw; x <= 2 + hw; x++) {
+        g.fillStyle = y === 0 ? "#ffffff"
+          : x < 2 ? (y <= 2 ? "#ffffff" : pal.ice)
+          : x === 2 ? pal.light
+          : (x === 2 + hw && y >= h - 3) ? pal.dark : pal.main;
+        g.fillRect(x, y, 1, 1);
+      }
+    }
+    g.fillStyle = pal.ink; g.fillRect(0, h - 1, 5, 1);
+  });
+}
 function drawFrost(f, layer) {
+  const col = f.color || COLORS[0], pal = spellPal(col);
   if (f.seed === undefined) {
-    f.seed = Math.random() * 999; f.sheet = frostSheet(f.r, f.seed);
+    f.seed = Math.random() * 999; f.sheet = frostSheet(f.r, f.seed, col);
     f.cry = [...Array(11)].map((_, k) => { const a = hash(f.seed + k * 4.4) * 6.283, d = (.3 + .65 * Math.sqrt(hash(f.seed + k * 2.2))) * f.r;
-      return { x: f.x + Math.cos(a) * d, y: f.y + Math.sin(a) * d, img: CRYSTAL(5 + (hash(f.seed + k) * 6 | 0)), at: .05 + hash(f.seed + k * 9) * .25 }; });
+      return { x: f.x + Math.cos(a) * d, y: f.y + Math.sin(a) * d, img: CRYSTAL(5 + (hash(f.seed + k) * 6 | 0), col), at: .05 + hash(f.seed + k * 9) * .25 }; });
   }
   const age = f.dur - f.life, grow = Math.min(1, age / .3), fade = Math.min(1, f.life / .35);
   if (layer === 0) { // the sheet spreads from the centre under the units: draw it clipped to a growing circle
     ctx.save(); ctx.beginPath(); ctx.arc(f.x, f.y, f.r * grow, 0, 6.283); ctx.clip();
-    ctx.globalAlpha = .6 * fade; const s = f.sheet, ww = s.width * P; ctx.drawImage(s, snap(f.x - ww / 2), snap(f.y - ww / 2), ww, ww);
+    ctx.globalAlpha = .72 * fade; const s = f.sheet, ww = s.width * P; ctx.drawImage(s, snap(f.x - ww / 2), snap(f.y - ww / 2), ww, ww);
     ctx.restore(); return;
   }
   // crystals rise out of the ice, then burst into shards as the spell ends
@@ -1790,20 +1888,26 @@ function drawFrost(f, layer) {
     const t = age - c.at; if (t < 0) continue;
     const h = c.img.height, shown = Math.min(h, Math.ceil(t / .12 * h));
     if (f.life > .3) { ctx.globalAlpha = 1; ctx.drawImage(c.img, 0, 0, 5, shown, snap(c.x) - 2 * P, snap(c.y) - shown * P, 5 * P, shown * P); }
-    else { const k = 1 - f.life / .3; ctx.globalAlpha = 1 - k; ctx.fillStyle = "#e6fbff";
-      for (let j = 0; j < 5; j++) { const q = hash(c.x + j) * 6.283, d = k * 18; ctx.fillRect(snap(c.x + Math.cos(q) * d), snap(c.y - h + Math.sin(q) * d - k * 6), P, P); } }
+    else { const k = 1 - f.life / .3; ctx.globalAlpha = 1 - k;
+      for (let j = 0; j < 5; j++) { const q = hash(c.x + j) * 6.283, d = k * 18;
+        ctx.fillStyle = j % 3 === 0 ? "#ffffff" : j % 3 === 1 ? pal.light : pal.main;
+        ctx.fillRect(snap(c.x + Math.cos(q) * d), snap(c.y - h + Math.sin(q) * d - k * 6), P, P); } }
   }
   // snow drifting down inside the zone
-  ctx.globalAlpha = .9 * fade; ctx.fillStyle = "#ffffff";
+  ctx.globalAlpha = .9 * fade;
   for (let k = 0; k < 16; k++) {
     const sx = (hash(f.seed + k * 3) - .5) * 1.8 * f.r + Math.sin(age * 2 + k) * 6, sy = -f.r + ((age * .45 + hash(f.seed + k * 8)) % 1) * 2 * f.r;
     if (sx * sx + sy * sy > f.r * f.r) continue;
     const x = snap(f.x + sx), y = snap(f.y + sy);
-    if (k % 3) ctx.fillRect(x, y, P, P); else { ctx.fillRect(x - P, y, 3 * P, P); ctx.fillRect(x, y - P, P, 3 * P); }
+    if (k % 3) { ctx.fillStyle = k % 2 ? "#ffffff" : pal.core; ctx.fillRect(x, y, P, P); }
+    else { ctx.fillStyle = pal.light; ctx.fillRect(x - P, y, 3 * P, P); ctx.fillRect(x, y - P, P, 3 * P); ctx.fillStyle = "#ffffff"; ctx.fillRect(x, y, P, P); }
   }
-  // casting: a stream of ice motes from the witch's staff to the centre
-  if (age < .35 && f.sx !== undefined) { ctx.globalAlpha = 1; ctx.fillStyle = "#c8f2ff";
-    for (let k = 0; k < 10; k++) { const t = ((age / .35) + k / 10) % 1; ctx.fillRect(snap(f.sx + 12 + (f.x - f.sx - 12) * t), snap(f.sy - 30 + (f.y - f.sy + 30) * t - Math.sin(t * Math.PI) * 30), 2 * P, 2 * P); } }
+  // casting: a stream of frosty team-tinted motes from the witch's staff to the centre
+  if (age < .35 && f.sx !== undefined) { ctx.globalAlpha = 1;
+    for (let k = 0; k < 10; k++) { const t = ((age / .35) + k / 10) % 1;
+      const mx = snap(f.sx + 12 + (f.x - f.sx - 12) * t), my = snap(f.sy - 30 + (f.y - f.sy + 30) * t - Math.sin(t * Math.PI) * 30);
+      ctx.fillStyle = pal.main; ctx.fillRect(mx, my, 2 * P, 2 * P);
+      ctx.fillStyle = "#ffffff"; ctx.fillRect(mx, my, P, P); } }
 }
 // heal: a thread of gold motes to the patient, then little green crosses float up off them
 function drawHeal(f) {
@@ -1860,8 +1964,14 @@ function draw() {
   // castles
   for (const b of teams) {
     if (!b.alive) { ctx.fillStyle = "#8b857a"; for (let k = 0; k < 14; k++) ctx.fillRect(b.x - 40 + (k * 13) % 80, b.y - 10 + (k * 7) % 30, 4 * P, 3 * P); continue; }
-    ctx.fillStyle = "rgba(255,255,255,.35)";
-    for (let k = 0; k < 48; k++) { const a = k / 48 * Math.PI * 2; ctx.fillRect(b.x + Math.cos(a) * TURRET_R - P / 2, b.y + Math.sin(a) * TURRET_R - P / 2, P, P); }
+    if (BLOOD) { // home zone: burns intruders (placeholder ring, art pass pending)
+      ctx.fillStyle = b.color; ctx.globalAlpha = .1; ctx.beginPath(); ctx.arc(b.x, b.y, BLOOD_R, 0, 6.283); ctx.fill(); ctx.globalAlpha = .8;
+      for (let k = 0; k < 64; k++) { if (k % 4 === 3) continue; const a = k / 64 * Math.PI * 2; ctx.fillRect(snap(b.x + Math.cos(a) * BLOOD_R) - P, snap(b.y + Math.sin(a) * BLOOD_R) - P, 2 * P, 2 * P); }
+      ctx.globalAlpha = 1;
+    } else {
+      ctx.fillStyle = "rgba(255,255,255,.35)";
+      for (let k = 0; k < 48; k++) { const a = k / 48 * Math.PI * 2; ctx.fillRect(b.x + Math.cos(a) * TURRET_R - P / 2, b.y + Math.sin(a) * TURRET_R - P / 2, P, P); }
+    }
     const img = castles[b.id], ww = img.width * P, hh = img.height * P, top = b.y + 52 - hh;
     ctx.drawImage(img, b.x - ww / 2, top, ww, hh);
     if (b.flashT && time - b.flashT < .08) { ctx.globalAlpha = .5; ctx.drawImage(castlesW[b.id], b.x - ww / 2, top, ww, hh); ctx.globalAlpha = 1; }
@@ -1873,7 +1983,7 @@ function draw() {
     const ux = (b.x - CX) / RING, uy = (b.y - CY) / RING;
     let lx = b.x + ux * (BASE_R + 60), ly = b.y + uy * (BASE_R + 60);
     if (Math.abs(uy) < .6) { lx = b.x + ux * 20; ly = b.y + BASE_R + 44; }
-    pbar(lx, ly - 18, 110, b.hp / BASE_HP, 3);
+    if (!BLOOD) pbar(lx, ly - 18, 110, b.hp / BASE_HP, 3);
     ctx.fillStyle = INK; ctx.fillRect(lx - 92, ly - 4, 184, 24); ctx.fillStyle = "#f3e2b8"; ctx.fillRect(lx - 92 + P, ly - 4 + P, 184 - 2 * P, 24 - 2 * P);
     ctx.font = `bold 14px ${FONT}`; ctx.textAlign = "center";
     [["공", b.atk], ["방", b.def], ["생", b.spd], ["이", b.mov], ["경", b.eco]].forEach(([k, v], i) => { ctx.fillStyle = v ? INK : "rgba(29,22,38,.35)"; ctx.fillText(k + v, lx - 72 + i * 36, ly + 13); });
@@ -2074,10 +2184,10 @@ const scoreEl = document.getElementById("score");
 let scoreKey = "";
 function renderScore() {
   const rows = teams.filter(t => !t.out).sort((a, b) => (b.alive - a.alive) || ((b.kills || 0) - (a.kills || 0)));
-  const key = rows.map(t => t.id + ":" + (t.kills || 0) + t.alive).join();
+  const key = BLOOD + ":" + rows.map(t => t.id + ":" + (t.kills || 0) + t.alive).join();
   if (key === scoreKey) return; // only touch the DOM when something changed
   scoreKey = key;
-  scoreEl.innerHTML = '<h2>전황 <small>처치</small></h2>' + rows.map(t =>
+  scoreEl.innerHTML = '<h2>전황 <small>' + (BLOOD ? "처치 / " + KILL_GOAL : "처치") + '</small></h2>' + rows.map(t =>
     `<div class="r${t.id === PLAYER ? " me" : ""}${t.alive ? "" : " dead"}"><i style="background:${t.color}"></i><span class="n">${t.name}</span><b>${t.kills || 0}</b></div>`).join("");
 }
 function hud() {
@@ -2202,7 +2312,8 @@ function menuBack() { openMenu(menuFrom === "new" ? "main" : menuFrom); }
 function startGame() { init(); closeMenu(); if (document.body.classList.contains("m")) focusHome(); else clampCam(zoom = 1); }
 function syncSegs() {
   for (const seg of document.querySelectorAll("#menu .seg")) for (const b of seg.children) b.classList.toggle("on", b.dataset.v === OPT[seg.dataset.set]);
-  document.getElementById("modeDesc").textContent = (MODES[OPT.mode] || MODES.ffa).desc;
+  document.getElementById("modeDesc").textContent = MODES[OPT.mode].desc;
+  document.getElementById("goalRow").style.display = OPT.mode === "blood" ? "" : "none";
   document.getElementById("diffDesc").textContent = (DIFFS[OPT.diff] || DIFFS.normal).desc;
   const nh = OPT.help === "0"; if (document.body.classList.contains("nohelp") !== nh) { document.body.classList.toggle("nohelp", nh); resize(); }
 }
