@@ -191,10 +191,11 @@
   <button class="buy" data-type="heal"><i></i><b>사제</b><span></span><kbd>3</kbd></button>
   <button class="buy" data-type="dia"><i></i><b>투석기</b><span></span><kbd>4</kbd></button>
   <button class="buy" data-type="zerk"><i></i><b>광전사</b><span></span><kbd>5</kbd></button>
-  <button class="buy" data-type="necro"><i></i><b>강령술사</b><span></span><kbd>6</kbd></button>
-  <button class="buy" data-type="snipe"><i></i><b>저격수</b><span></span><kbd>7</kbd></button>
-  <button class="buy strat" data-type="hex"><i></i><b>서리마녀</b><span></span><kbd>8</kbd></button>
-  <button class="buy strat" data-type="star"><i></i><b>폭풍술사</b><span></span><kbd>9</kbd></button>
+  <button class="buy" data-type="smith"><i></i><b>대장장이</b><span></span><kbd>6</kbd></button>
+  <button class="buy" data-type="necro"><i></i><b>강령술사</b><span></span><kbd>7</kbd></button>
+  <button class="buy" data-type="snipe"><i></i><b>저격수</b><span></span><kbd>8</kbd></button>
+  <button class="buy strat" data-type="hex"><i></i><b>서리마녀</b><span></span><kbd>9</kbd></button>
+  <button class="buy strat" data-type="star"><i></i><b>폭풍술사</b><span></span><kbd>0</kbd></button>
   <button class="buy up" data-upg="atk"><i></i><b>공격</b><span></span><kbd>Q</kbd></button>
   <button class="buy up" data-upg="def"><i></i><b>방어</b><span></span><kbd>W</kbd></button>
   <button class="buy up" data-upg="spd"><i></i><b>생산</b><span></span><kbd>E</kbd></button>
@@ -208,7 +209,7 @@
 <div id="rotate"><i>⟳</i>휴대폰을 가로로 돌려 주세요</div>
 <div id="tip" class="card"></div>
 <div id="uupg" class="card"></div>
-<div id="help">좌클릭(모바일은 탭) = 그곳으로 이동, 가는 길엔 붙은 적만 상대 · 적 유닛 좌클릭 = 집중 공격 · 적 성 좌클릭 = 공격 (수호탑 2개를 먼저 부숴야 성이 맞음) · 내 성 좌클릭 = 방어 · 옆 성은 숲에 막혀 중앙을 돌아감 · 우클릭 드래그 = 화면 이동 · 휠/핀치 = 확대 · 0 = 전체 보기 · P = 일시정지</div>
+<div id="help">좌클릭(모바일은 탭) = 그곳으로 이동, 가는 길엔 붙은 적만 상대 · 적 유닛 좌클릭 = 집중 공격 · 적 성 좌클릭 = 공격 (수호탑 2개를 먼저 부숴야 성이 맞음) · 내 성 좌클릭 = 방어 · 옆 성은 숲에 막혀 중앙을 돌아감 · 우클릭 드래그 = 화면 이동 · 휠/핀치 = 확대 · 스페이스 = 전체 보기 · P = 일시정지</div>
 <div id="menu" class="show"><div class="card">
   <div class="pg on" id="pgMain">
     <h1>블러드 아일</h1><p class="sub">피로 물든 섬, 마지막까지 서 있는 성이 주인이 된다</p>
@@ -237,8 +238,8 @@
     <ul class="keys">
       <li><b>좌클릭 / 탭</b> 그곳으로 진군 · 적 유닛은 집중 공격 · 적 성은 공격 · 내 성은 방어</li>
       <li><b>우클릭 드래그 / 손가락 드래그</b> 화면 이동</li>
-      <li><b>휠 / 핀치</b> 확대 · <b>0</b> 전체 보기</li>
-      <li><b>1~8</b> 유닛 구매 (가격순) · <b>Q~T</b> 업그레이드</li>
+      <li><b>휠 / 핀치</b> 확대 · <b>스페이스</b> 전체 보기</li>
+      <li><b>1~9, 0</b> 유닛 구매 (가격순) · <b>Q~T</b> 업그레이드</li>
       <li><b>P</b> 일시정지 · <b>Esc</b> 메뉴 · <b>Tab</b> 패널 접기</li>
       <li>적 성은 수호탑 2개를 먼저 부숴야 맞아요. 옆 성과는 숲이 막고 있어 중앙 광장을 지나가요.</li>
     </ul>
@@ -295,6 +296,9 @@ const TYPES = {
   skelA: { shape: "circle",   r: 6,  hp: 50,  dmg: 13, cd: 1.0, range: 130, speed: 70, cost: 0,  reward: 0, baseMul: 1, proj: true, summon: true },
   heal:  { shape: "cross",    r: 11, hp: 45,  dmg: 0,  cd: 1.0, range: 110, speed: 45, cost: 75, reward: 0, baseMul: 0, proj: false,
            ability: "heal", abCd: 1, abR: 140, abHeal: 6, targets: 2 },
+  // blacksmith: heavy-armoured support brawler; every 8 s hands 2 nearby allies a shield that blocks one hit
+  smith: { shape: "square",   r: 13, hp: 180, dmg: 8,  cd: 1.2, range: 0,   speed: 66, cost: 120, reward: 0, baseMul: 1, proj: false,
+           ability: "shield", abCd: 8, abR: 120, targets: 2 },
 };
 // risk: the pricier the unit, the bigger the bounty for whoever kills it (40% of its price)
 // elite and strategic units (crossbowman, storm mage, frost witch) pay 30%: a single lucky kill shouldn't fund a comeback army
@@ -304,7 +308,7 @@ for (const k in TYPES) if (TYPES[k].cost) TYPES[k].reward = Math.round(TYPES[k].
 // armour: normal (footmen, skeletons, archers, berserkers, sniper), light (the caster family only: cleric, necromancer, storm mage, frost witch),
 // heavy (knights, catapults), struct (castles, towers)
 // attack: normal by default, pierce (crossbow sniper), siege (catapult, blood-mode castle cannon)
-const ARMOR = { basic: "normal", skel: "normal", skelA: "normal", tri: "normal", zerk: "normal", snipe: "normal", heal: "light", necro: "light", star: "light", hex: "light", sq: "heavy", dia: "heavy" };
+const ARMOR = { basic: "normal", skel: "normal", skelA: "normal", tri: "normal", zerk: "normal", snipe: "normal", heal: "light", necro: "light", star: "light", hex: "light", sq: "heavy", dia: "heavy", smith: "heavy" };
 const ATK = { snipe: "pierce", dia: "siege" };
 const DMG_TABLE = {
   normal: { normal: 1, light: 1, heavy: 1,  struct: .35 },
@@ -313,6 +317,9 @@ const DMG_TABLE = {
 };
 const ARMOR_K = { normal: "일반", light: "경장", heavy: "중장", struct: "구조물" }, ATK_K = { normal: "일반", pierce: "관통", siege: "공성" };
 for (const k in TYPES) { TYPES[k].armor = ARMOR[k]; TYPES[k].atk = ATK[k] || "normal"; TYPES[k].baseMul = TYPES[k].dmg ? DMG_TABLE[TYPES[k].atk].struct : 0; }
+const TOUGH_SMITH = { ...TYPES.smith, hp: Math.round(TYPES.smith.hp * 1.33) }; // blacksmith research "tough"
+// gold-bought units (anything with a price) don't get the shared attack/defence/speed upgrades
+const bought = o => !!(o.t && o.t.cost);
 const atkMul = (a, v) => DMG_TABLE[(a.t && a.t.atk) || "normal"][v.t.armor || "normal"];
 let CLUMP_STEP = .05, CLUMP_MAX = 1;      // nova: +5% damage per enemy caught, up to double
 let SPLASH_R = 45, SPLASH_MUL = .5;      // siege shell splash vs units
@@ -328,14 +335,15 @@ let towers = [], fields = [], souls = [];
 const towersUp = id => towers.some(w => w.alive && w.team === id);
 const UPG_MAX = 5;
 const maxLv = kind => kind === "eco" ? 3 : UPG_MAX;
-const ECO_COST = [180, 360, 600]; // economy: +1 money/s per level
+const ECO_COST = [160, 320, 540]; // economy: +1 money/s per level
 const AI_WEIGHTS = [["tri", 20], ["sq", 13], ["zerk", 7], ["dia", 10], ["snipe", 5], ["heal", 6], ["necro", 6], ["star", 8], ["hex", 7],
   ["atk", 9], ["def", 9], ["spd", 9], ["mov", 7], ["eco", 6]];
 const AI_TOTAL = AI_WEIGHTS.reduce((s, [, w]) => s + w, 0);
 // steep curve: level 1 is cheap, stacking levels gets expensive fast (80, 180, 300, 440, 600)
-const UPG_PRICE = { atk: 80, def: 80, spd: 80, mov: 55 };
+const UPG_PRICE = { atk: 55, def: 55, spd: 80, mov: 40 }; // atk/def/mov only lift the free units, so they cost less
 const UPG_CURVE = [.9, 2.25, 3.75, 5.5, 7.5]; // cheap first level so an early upgrade is a real option
-const upgCost = (lv, kind) => kind === "eco" ? ECO_COST[Math.min(lv, 2)] : Math.round(UPG_PRICE[kind] * UPG_CURVE[Math.min(lv, UPG_CURVE.length - 1)] / 5) * 5;
+// -10% on the old prices, rounded to 10
+const upgCost = (lv, kind) => kind === "eco" ? ECO_COST[Math.min(lv, 2)] : Math.round(Math.round(UPG_PRICE[kind] * UPG_CURVE[Math.min(lv, UPG_CURVE.length - 1)] / 5) * 5 * .9 / 10) * 10;
 // anti-siege: steady income, and fighting at home is easier
 const INCOME = 3;          // money per second for every living base
 const HOME_DEF = .25;      // units near their own base take 25% less damage
@@ -405,7 +413,7 @@ function init() {
 }
 
 function spawn(team, type) {
-  const t = TYPES[type];
+  const t = type === "smith" && hasUU(team, "smith", "tough") ? TOUGH_SMITH : TYPES[type];
   const a = Math.random() * Math.PI * 2;
   units.push({ team: team.id, type, t, x: team.x + Math.cos(a) * (BASE_R + 6), y: team.y + Math.sin(a) * (BASE_R + 6),
     hp: t.hp, cd: Math.random() * t.cd, ab: t.abCd || 0, alive: true, moving: true, jx: (Math.random() - .5) * 80, jy: (Math.random() - .5) * 80,
@@ -415,28 +423,32 @@ function spawn(team, type) {
 
 // ---------- unit upgrades: one-time research per unit type ----------
 const UNIT_UPG = {
-  tri: [{ id: "cheap", name: "보급 개선", cost: 120, desc: "궁수 가격 -10원." },
-        { id: "range", name: "장궁", cost: 150, desc: "사거리 +30" },
-        { id: "weak", name: "약화 화살", cost: 220, desc: "맞은 적의 받는 피해 +3%, 최대 +60%. 10초 지속." }],
-  sq:  [{ id: "thorns", name: "가시 갑옷", cost: 150, desc: "근접 공격한 적에게 피해 3 반사." },
-        { id: "regen", name: "재생", cost: 150, desc: "매초 최대 체력의 1% 회복." },
-        { id: "aura", name: "방어 오라", cost: 220, desc: "주변 아군 받는 피해 -1. 중첩됨." }],
-  heal: [{ id: "triage", name: "다중 치유", cost: 150, desc: "치유 대상 2 → 3기." },
-        { id: "self", name: "자기 치유", cost: 120, desc: "치유한 만큼 자신도 회복." },
-        { id: "soul", name: "영혼 잔류", cost: 200, desc: "죽으면 10초간 영혼으로 남아 치유. 공격받지 않음." }],
-  star: [{ id: "chain", name: "연쇄 번개", cost: 220, desc: "기본 공격이 5번 튕김. 튕길 때마다 피해 -10%." },
-        { id: "follow", name: "추적 폭풍", cost: 200, desc: "폭풍이 적을 천천히 따라감." },
-        { id: "quick", name: "폭풍 가속", cost: 250, desc: "폭풍 쿨타임 -25%." }],
-  snipe: [{ id: "light", name: "마법사 사냥", cost: 200, desc: "경장 대상 피해 +100%." },
-        { id: "range", name: "긴 조준경", cost: 180, desc: "사거리 +25%." },
-        { id: "move", name: "무빙샷", cost: 220, desc: "조준 정지 없이 이동 중 사격." }],
-  zerk: [{ id: "reach", name: "넓은 휘두르기", cost: 150, desc: "광역 공격 범위 +25%." },
-        { id: "drain", name: "피의 갈증", cost: 200, desc: "주 대상에게 준 피해의 30% 회복." },
-        { id: "rush", name: "돌진", cost: 180, desc: "이동속도 +30%." }],
-  necro: [{ id: "blast", name: "시체 폭발", cost: 150, desc: "해골이 처치되면 폭발해 주변 적에게 피해 3." },
-        { id: "archer", name: "해골 궁수", cost: 200, desc: "6번째 소환마다 해골 궁수 소환." },
-        { id: "rate", name: "빠른 소환", cost: 180, desc: "소환 속도 +25%." }],
+  tri: [{ id: "cheap", name: "보급 개선", cost: 110, desc: "궁수 가격 -10원." },
+        { id: "range", name: "장궁", cost: 140, desc: "사거리 +30" },
+        { id: "weak", name: "약화 화살", cost: 200, desc: "맞은 적의 받는 피해 +3%, 최대 +60%. 10초 지속." }],
+  sq:  [{ id: "thorns", name: "가시 갑옷", cost: 140, desc: "근접 공격한 적에게 피해 3 반사." },
+        { id: "regen", name: "재생", cost: 140, desc: "매초 최대 체력의 1% 회복." },
+        { id: "aura", name: "방어 오라", cost: 200, desc: "주변 아군 받는 피해 -1. 중첩됨." }],
+  heal: [{ id: "triage", name: "다중 치유", cost: 140, desc: "치유 대상 2 → 3기." },
+        { id: "power", name: "치유 강화", cost: 110, desc: "회복량 +33%." },
+        { id: "soul", name: "영혼 잔류", cost: 180, desc: "죽으면 10초간 영혼으로 남아 치유. 공격받지 않음." }],
+  star: [{ id: "chain", name: "연쇄 번개", cost: 200, desc: "기본 공격이 5번 튕김. 튕길 때마다 피해 -10%." },
+        { id: "follow", name: "추적 폭풍", cost: 180, desc: "폭풍이 적을 천천히 따라감." },
+        { id: "quick", name: "폭풍 가속", cost: 230, desc: "폭풍 쿨타임 -25%." }],
+  snipe: [{ id: "light", name: "마법사 사냥", cost: 180, desc: "경장 대상 피해 +100%." },
+        { id: "range", name: "긴 조준경", cost: 160, desc: "사거리 +25%." },
+        { id: "move", name: "무빙샷", cost: 200, desc: "조준 정지 없이 이동 중 사격." }],
+  zerk: [{ id: "reach", name: "넓은 휘두르기", cost: 140, desc: "광역 공격 범위 +25%." },
+        { id: "drain", name: "피의 갈증", cost: 180, desc: "주 대상에게 준 피해의 30% 회복." },
+        { id: "rush", name: "돌진", cost: 160, desc: "이동속도 +30%." }],
+  smith: [{ id: "more", name: "다중 단조", cost: 140, desc: "보호막 대상 2 → 3기." },
+        { id: "tough", name: "강철 체력", cost: 140, desc: "대장장이 체력 +33%." },
+        { id: "spike", name: "가시 방패", cost: 160, desc: "보호막을 때린 적에게 피해 10 반사." }],
+  necro: [{ id: "blast", name: "시체 폭발", cost: 140, desc: "해골이 처치되면 폭발해 주변 적에게 피해 3." },
+        { id: "archer", name: "해골 궁수", cost: 180, desc: "6번째 소환마다 해골 궁수 소환." },
+        { id: "rate", name: "빠른 소환", cost: 160, desc: "소환 속도 +25%." }],
 };
+const SMITH_HP = 1.33, SPIKE_DMG = 10;
 const ZERK_REACH = 1.25, ZERK_DRAIN = .3, ZERK_RUSH = .3;
 const BLAST_R = 28, BLAST_DMG = 3, SKEL_ARCHER_EVERY = 6, RAISE_RATE = 1.25;
 const SNIPE_AIM = .5, SNIPE_RANGE = Math.round(261 * .25), SNIPE_LIGHT = 2;
@@ -444,19 +456,21 @@ const CHAIN_N = 5, CHAIN_FALL = .9, CHAIN_R = 90, FOLLOW_SPD = 28, QUICK_CD = .7
 const SOUL_LIFE = 10;
 const hasUU = (team, type, id) => !!team.uu[type + "." + id];
 const ARCHER_RANGE = 30, THORNS = 3, AURA_R = 60, WEAK_STEP = .03, WEAK_MAX = .6, WEAK_DUR = 10;
+const HEAL_POWER = 1.33; // cleric research: +33% heal amount
 const REGEN = .01; // knight research: heals 1% of max hp every second
 function researchUnit(team, type, id) {
   const u = UNIT_UPG[type].find(x => x.id === id);
   if (!team.alive || hasUU(team, type, id) || team.money < u.cost) return false;
   team.money -= u.cost; team.uu[type + "." + id] = true;
   if (type === "tri" && id === "range") for (const o of units) if (o.team === team.id && o.type === "tri") o.rb = ARCHER_RANGE;
+  if (type === "smith" && id === "tough") for (const o of units) if (o.team === team.id && o.type === "smith") { o.t = TOUGH_SMITH; o.hp *= SMITH_HP; }
   return true;
 }
 
 // ---------- supply and upkeep (warcraft-style) ----------
 // every bought unit takes supply; the auto-spawned footmen don't. past each step, new units cost more
 // and the free footman stream slows down, so a huge elite army is possible but increasingly expensive
-const POP = { tri: 1, sq: 2, heal: 2, dia: 3, zerk: 3, necro: 3, snipe: 3, hex: 4, star: 5 };
+const POP = { tri: 1, sq: 2, heal: 2, dia: 3, zerk: 3, smith: 3, necro: 3, snipe: 3, hex: 4, star: 5 };
 const POP_MAX = 80;
 const SKEL_TEAM_MAX = 40;
 let SKEL_AHEAD = 40;    // skeletons rise this far in front of their necromancer // skeletons per team, however many necromancers raise them
@@ -513,7 +527,7 @@ function near(x, y, r, fn) {
 // ---------- combat ----------
 function hit(attacker, victim, dmg, dot) {
   if (!victim.alive || BLOOD && victim.isBase) return;
-  dmg *= 1 + .15 * teams[attacker.team].atk;
+  if (!bought(attacker)) dmg *= 1 + .15 * teams[attacker.team].atk; // shared upgrades only lift the free units
   if (attacker.weak > time) dmg *= 1 - FROST_ATK; // frozen attackers hit softer
   if (!dot) victim.flashT = time;
   if (victim.isTower) {
@@ -535,6 +549,11 @@ function hit(attacker, victim, dmg, dot) {
     if (victim.hp <= 0) destroyBase(victim, teams[attacker.team]);
     return;
   }
+  // blacksmith shield: swallows the next direct hit whole (damage over time, like storms, goes through)
+  if (victim.shield && !dot) { victim.shield = false; if (fx.length < 400) fx.push({ kind: "shieldpop", x: victim.x, y: victim.y, life: .3, r: victim.t.r });
+    // spiked shield (research): whoever broke it takes 10 back
+    if (hasUU(teams[victim.team], "smith", "spike") && attacker.hp !== undefined && attacker.alive && !attacker.isBase && !attacker.isTower) hit(victim, attacker, SPIKE_DMG, true);
+    return; }
   dmg *= atkMul(attacker, victim); // attack type vs armour type
   if (attacker.type === "snipe" && victim.t.armor === "light" && hasUU(teams[attacker.team], "snipe", "light")) dmg *= SNIPE_LIGHT;
   if (victim.weak > time) dmg *= WEAK_TAKE; // weakened units take extra damage
@@ -550,7 +569,7 @@ function hit(attacker, victim, dmg, dot) {
   if (!dot && victim.type === "sq" && attacker.hp !== undefined && attacker.alive && !attacker.t.range && hasUU(teams[victim.team], "sq", "thorns")) { hit(victim, attacker, THORNS, true); if (fx.length < 400) fx.push({ kind: "thorn", x: attacker.x, y: attacker.y, life: .25, color: teams[victim.team].color }); }
   const home = teams[victim.team], atHome = home.alive && Math.hypot(victim.x - home.x, victim.y - home.y) < TURRET_R;
   if (atHome) dmg *= 1 - HOME_DEF;
-  victim.hp -= dmg * (1 - .1 * home.def);
+  victim.hp -= dmg * (bought(victim) ? 1 : 1 - .1 * home.def);
   if (victim.hp <= 0) {
     victim.alive = false;
     if (victim.t.summon) { // skeletons: nobody's kill, no gold
@@ -602,65 +621,122 @@ function end(win, by) {
 }
 
 // ---------- AI ----------
-function aiThink(team, dt) {
-  // spend money: keep a small reserve, random mix weighted toward cheaper units
-  // pick a purchase goal, save up for it, then buy
-  if (!team.want) {
-    const r = Math.random();
-    const enemyStrat = units.some(u => u.alive && u.team !== team.id && u.t.strat && Math.hypot(u.x - team.x, u.y - team.y) < 500);
-    if (enemyStrat && r < .25) team.want = "snipe";
-    else {
-      // weighted shopping list: ~2/3 units, ~1/3 upgrades
-      let x = Math.random() * AI_TOTAL;
-      for (const [k, w] of AI_WEIGHTS) { if ((x -= w) <= 0) { team.want = k; break; } }
-    }
-    // unit research: once a team fields a few of a type, it sometimes buys that type's upgrades
-    if (Math.random() < .25) {
-      const opts = [];
-      for (const ty in UNIT_UPG) { if ((team.bought[ty] || 0) >= 3) for (const g of UNIT_UPG[ty]) if (!hasUU(team, ty, g.id)) opts.push(ty + "." + g.id); }
-      if (opts.length) team.want = "uu:" + opts[Math.floor(Math.random() * opts.length)];
-    }
-    // upkeep-aware: near the supply cap or in a pricey step, put more of the money into upgrades
-    if (team.want && POP[team.want]) {
-      const pop = supply(team), st = upkeepOf(pop + POP[team.want]);
-      if (pop + POP[team.want] > POP_MAX || (st >= 2 && Math.random() < .25 * st)) team.want = ["atk", "def", "spd", "mov", "eco"][Math.floor(Math.random() * 5)];
-    }
+// ---------- AI ----------
+// what an army is worth: bought units by price (scaled by remaining hp), footmen and skeletons a little each
+const uval = u => (u.t.cost || (u.type === "basic" ? 10 : 6)) * Math.max(.2, u.hp / u.t.hp);
+// a quick read of the battlefield, shared by every AI and refreshed every 2 s
+let aiScan = null;
+function scanField() {
+  if (aiScan && time >= aiScan.t && time - aiScan.t < 2) return aiScan; // (a new game restarts the clock)
+  const S = { t: time, val: new Array(N).fill(0), home: new Array(N).fill(0), mid: new Array(N).fill(0), cx: new Array(N).fill(0), cy: new Array(N).fill(0),
+    n: new Array(N).fill(0), kinds: teams.map(() => ({})) };
+  for (const u of units) {
+    if (!u.alive) continue;
+    const v = uval(u), i = u.team, tm = teams[i];
+    S.val[i] += v; S.kinds[i][u.type] = (S.kinds[i][u.type] || 0) + 1;
+    if (Math.hypot(u.x - tm.x, u.y - tm.y) < 420) S.home[i] += v;
+    if (Math.hypot(u.x - CX, u.y - CY) < PLAZA_R + 100) S.mid[i] += v;
+    if (u.type !== "basic" || Math.random() < .3) { S.cx[i] += u.x; S.cy[i] += u.y; S.n[i]++; }
   }
-  const w = team.want, isUpg = w === "atk" || w === "def" || w === "spd" || w === "mov" || w === "eco";
+  for (let i = 0; i < N; i++) if (S.n[i]) { S.cx[i] /= S.n[i]; S.cy[i] /= S.n[i]; }
+  return aiScan = S;
+}
+// enemy value close to a point (for fights in progress)
+function valNear(x, y, r, pred) { let v = 0; near(x, y, r, o => { if (o.alive && pred(o) && Math.hypot(o.x - x, o.y - y) < r) v += uval(o); }); return v; }
+
+// shopping: weights shift toward whatever counters the armies we are actually facing
+function aiPick(team, S) {
+  const me = team.id, mine = S.kinds[me];
+  const foe = {}; let foeTot = 0;
+  for (const t of teams) if (t.alive && t.id !== me) for (const k in S.kinds[t.id]) { foe[k] = (foe[k] || 0) + S.kinds[t.id][k]; foeTot += S.kinds[t.id][k]; }
+  const share = k => (foe[k] || 0) / Math.max(1, teams.filter(t => t.alive).length - 1);   // per-enemy average count
+  const strat = share("star") + share("hex"), light = strat + share("heal") + share("necro"), heavy = share("sq") + share("dia");
+  const ranged = share("tri") + share("snipe") + share("dia"), mass = share("basic") + share("skel") + share("tri");
+  const own = k => mine[k] || 0, front = own("sq") + own("zerk"), back = own("tri") + own("snipe") + own("star") + own("hex") + own("dia") + own("heal") + own("necro");
+  const w = {
+    tri: 18 * (1 + share("zerk") * .0) , sq: 11 * (front < back * .35 ? 2.2 : 1) * (1 + ranged / 20),
+    zerk: 7 * (1 + ranged / 12 + light / 6), dia: 7 * (BLOOD ? .6 : towersUp(team.target) ? 1.8 : 1) * (1 + heavy / 10),
+    snipe: 4 * (1 + strat * 1.5 + light / 6), heal: 6 * (own("heal") * 5 > back + front ? .3 : 1.3),
+    necro: 5, smith: 5 * (1 + (own("star") + own("hex") + own("snipe") + own("dia")) / 6), star: 7 * (1 + mass / 60), hex: 6 * (1 + mass / 80 + heavy / 15),
+  };
+  // the army never stops wanting a bit of everything, but heavily repeated picks cool off
+  for (const k in w) w[k] /= 1 + own(k) / 12;
+  // upgrades: economy first, then attack/defence kept level, move speed when cheap
+  const upg = { eco: time < 240 ? 30 / (1 + team.eco * 2) : 4, atk: 10 / (1 + Math.max(0, team.atk - team.def)), def: 10 / (1 + Math.max(0, team.def - team.atk)),
+    spd: 7, mov: 5 };
+  for (const k in upg) if (team[k] >= maxLv(k)) upg[k] = 0;
+  const pool = [];
+  for (const k in w) pool.push([k, w[k]]);
+  for (const k in upg) pool.push([k, upg[k] * (Object.values(mine).length > 4 ? 1 : .5)]);
+  // research for the types the army actually fields in numbers
+  for (const ty in UNIT_UPG) if (own(ty) >= 3) for (const g of UNIT_UPG[ty]) if (!hasUU(team, ty, g.id)) pool.push(["uu:" + ty + "." + g.id, 2 + own(ty) * 1.5]);
+  let x = Math.random() * pool.reduce((a, [, v]) => a + v, 0);
+  for (const [k, v] of pool) if ((x -= v) <= 0) return k;
+  return "tri";
+}
+
+function aiThink(team, dt) {
+  const S = scanField();
+  // spend money: pick a goal, save up for it, then buy
+  if (!team.want) {
+    team.want = aiPick(team, S);
+    // upkeep-aware: near the supply cap or in a pricey step, put the money into upgrades instead
+    if (POP[team.want]) {
+      const pop = supply(team), st = upkeepOf(pop + POP[team.want]);
+      if (pop + POP[team.want] > POP_MAX || (st >= 2 && Math.random() < .25 * st)) {
+        const up = ["atk", "def", "spd", "mov", "eco"].filter(k => team[k] < maxLv(k));
+        team.want = up.length ? up[Math.floor(Math.random() * up.length)] : null;
+      }
+    }
+    team.wantT = time;
+  }
+  const w = team.want;
   if (w && w.startsWith("uu:")) { const [ty, id] = w.slice(3).split("."); const g = UNIT_UPG[ty].find(x => x.id === id);
     if (hasUU(team, ty, id)) team.want = null; else if (team.money >= g.cost) { researchUnit(team, ty, id); team.want = null; }
-  } else {
-  const cost = isUpg ? upgCost(team[w], w) : unitCost(team, w);
-  if (team.money >= cost) {
-    if (!(isUpg ? upgrade(team, w) : buy(team, w))) team.want = null; // at limit/max: choose again
-    else team.want = null;
-  }
+  } else if (w) {
+    const isUpg = w === "atk" || w === "def" || w === "spd" || w === "mov" || w === "eco";
+    const cost = isUpg ? upgCost(team[w], w) : unitCost(team, w);
+    if (team.money >= cost) { (isUpg ? upgrade(team, w) : buy(team, w)); team.want = null; }
+    else if (time - team.wantT > 45) team.want = null; // saving too long: rethink
   }
 
-  team.aiT -= dt;
-  const threatened = units.some(u => u.alive && u.team !== team.id && Math.hypot(u.x - team.x, u.y - team.y) < 220);
-  if (team.hp < BASE_HP * .35 && threatened) { team.target = "home"; return; }
-  if (time < GRACE) return;
-  const foes = teams.filter(t => t.alive && t.id !== team.id);
+  // ---- orders, rethought every ~2 s ----
+  team.thinkT = (team.thinkT || 0) - dt;
+  if (team.thinkT > 0 || !grid.length) return;
+  team.thinkT = 1.5 + Math.random();
+  const me = team.id, mine = S.val[me];
+  // defend: a real enemy force at home pulls the army back, whatever the plan was
+  const homeFoe = valNear(team.x, team.y, 380, o => o.team !== me);
+  if (homeFoe > 120 && homeFoe > S.home[me] * .6) { team.target = "home"; team.holdT = time + 12; return; }
+  if (team.target === "home" && time < (team.holdT || 0)) return;
+  if (time < GRACE) { team.target = "center"; return; }
+  const foes = teams.filter(t => t.alive && t.id !== me);
   if (!foes.length) return;
-  // someone camping the centre? checked often, and every AI checks on its own, so several teams pile in together
-  team.campT = (team.campT || 0) - dt;
-  if (team.campT <= 0) {
-    team.campT = 15 + Math.random() * 10;
-    const inMid = new Array(N).fill(0);
-    for (const o of units) if (o.alive && Math.hypot(o.x - CX, o.y - CY) < PLAZA_R + 100) inMid[o.team]++;
-    const camper = foes.reduce((m, f) => inMid[f.id] > (m ? inMid[m.id] : 9) ? f : m, null);
-    if (camper && inMid[camper.id] > inMid[team.id] && team.target !== "center" && team.target !== camper.id && Math.random() < .6) {
-      // mostly fight for the plaza itself; sometimes punish the camper's emptier home instead
-      team.target = Math.random() < .75 ? "center" : camper.id; team.aiT = 40 + Math.random() * 20; return;
+  // retreat: the army is losing the fight it is in - fall back to the plaza (or home if the plaza is hostile)
+  if (S.n[me]) {
+    const fx0 = S.cx[me], fy0 = S.cy[me];
+    const ours = valNear(fx0, fy0, 260, o => o.team === me), theirs = valNear(fx0, fy0, 300, o => o.team !== me);
+    if (theirs > 150 && ours < theirs * .55) {
+      const midFoe = foes.reduce((m, f) => m + S.mid[f.id], 0);
+      team.target = midFoe > S.mid[me] + mine * .3 ? "home" : "center"; team.holdT = time + 10; team.aiT = 10; return;
     }
   }
-  if (team.aiT > 0) return;
-  team.aiT = 40 + Math.random() * 30;
-  if (Math.random() < .15) { team.target = "center"; return; }
-  // prefer near and weak bases
-  foes.sort((a, b) => score(team, a) - score(team, b));
-  team.target = foes[Math.random() < .7 ? 0 : Math.min(1, foes.length - 1)].id;
+  if (time < (team.holdT || 0)) return;
+  // someone camping the centre with more than us: contest it (several AIs end up piling in together)
+  const camper = foes.reduce((m, f) => S.mid[f.id] > (m ? S.mid[m.id] : 200) ? f : m, null);
+  // attack: the base whose defence (army at home + towers) our whole army beats by the widest margin, nearer is better
+  let best = null, bs = -1e9;
+  for (const f of foes) {
+    const def = S.home[f.id] + (BLOOD ? 0 : towers.filter(t => t.alive && t.team === f.id).length * 350 + (towersUp(f.id) ? 0 : 150));
+    const sc = mine / (def + 150) - Math.hypot(f.x - team.x, f.y - team.y) / 2500 + (f.id === PLAYER ? -.1 : 0) + (team.target === f.id ? .25 : 0);
+    if (sc > bs) { bs = sc; best = f; }
+  }
+  team.aiT = (team.aiT || 0) - 2;
+  if (best && bs > 1.1) { team.target = best.id; return; }
+  if (camper && S.mid[camper.id] > S.mid[me] && mine > S.mid[camper.id] * .9) { team.target = "center"; return; }
+  // nothing worth attacking yet: hold the plaza while it's ours to take, otherwise build up at home
+  const midFoe = foes.reduce((m, f) => m + S.mid[f.id], 0);
+  team.target = midFoe > mine * 1.2 ? "home" : "center";
 }
 function score(me, t) { return Math.hypot(t.x - me.x, t.y - me.y) + t.hp * .15 + (t.id === PLAYER ? 500 : 0); }
 
@@ -726,6 +802,14 @@ function ability(u, dt) {
     fields.push({ team: u.team, x: c.x, y: c.y, r: t.abR, dps: t.dps, life: t.dur, warn: STORM_WARN, src: { team: u.team, type: "star", t },
       follow: hasUU(tm, "star", "follow"), fx: sfx });
     fx.push(sfx);
+  } else if (t.ability === "shield") {
+    // forge a one-hit shield onto the two most valuable unshielded allies nearby (bought units first, the smith itself last)
+    const cand = [];
+    near(u.x, u.y, t.abR, o => { if (o.team === u.team && o.alive && !o.shield && !o.t.summon && Math.hypot(o.x - u.x, o.y - u.y) < t.abR) cand.push(o); });
+    if (!cand.length) return;
+    u.ab = t.abCd;
+    cand.sort((a, b) => (b === u ? -1 : b.t.cost) - (a === u ? -1 : a.t.cost) || a.hp / a.t.hp - b.hp / b.t.hp);
+    for (const o of cand.slice(0, t.targets + (hasUU(teams[u.team], "smith", "more") ? 1 : 0))) { o.shield = true; if (fx.length < 400) fx.push({ kind: "forge", x0: u.x, y0: u.y, x: o.x, y: o.y, life: .5, color: teams[u.team].color }); }
   } else if (t.ability === "heal") {
     const hurt = [];
     near(u.x, u.y, t.abR, o => { if (o.team === u.team && o.alive && o !== u && o.hp < o.t.hp && Math.hypot(o.x - u.x, o.y - u.y) < t.abR
@@ -734,9 +818,9 @@ function ability(u, dt) {
     u.ab = t.abCd;
     hurt.sort((a, b) => a.hp / a.t.hp - b.hp / b.t.hp);
     const tm = teams[u.team];
-    if (!u.soul && hasUU(tm, "heal", "self")) u.hp = Math.min(t.hp, u.hp + t.abHeal);
+    const amt = t.abHeal * (hasUU(tm, "heal", "power") ? HEAL_POWER : 1);
     for (const o of hurt.slice(0, t.targets + (hasUU(tm, "heal", "triage") ? 1 : 0))) {
-      o.hp = Math.min(o.t.hp, o.hp + t.abHeal); o.healT = time;
+      o.hp = Math.min(o.t.hp, o.hp + amt); o.healT = time;
       fx.push({ kind: "heal", x0: u.x, y0: u.y, x: o.x, y: o.y, life: .7 });
     }
   } else if (t.ability === "raise") {
@@ -947,7 +1031,7 @@ function update(dt) {
     let vx = 0, vy = 0;
     if (tx !== null) {
       const d = Math.hypot(tx - u.x, ty - u.y) || 1;
-      const sp = t.speed * (1 + .15 * team.mov) * (u.weak > time ? .5 : 1) * (u.type === "zerk" && hasUU(team, "zerk", "rush") ? 1 + ZERK_RUSH : 1);
+      const sp = t.speed * (bought(u) ? 1 : 1 + .15 * team.mov) * (u.weak > time ? .5 : 1) * (u.type === "zerk" && hasUU(team, "zerk", "rush") ? 1 + ZERK_RUSH : 1);
       vx = (tx - u.x) / d * sp; vy = (ty - u.y) / d * sp;
     }
     // separation
@@ -1369,6 +1453,21 @@ const SPR = {
     ".ddTTTTdddd..w..",
     ".dTT.TTT.dd..w..",
   ], legs: [[ "..ll...ll....w..", ".lll...lll......" ], [ "...ll.ll.....w..", "...ll.ll........" ]] },
+  smith: { rows: [ // blacksmith: stocky, team cap, big beard, leather apron, heavy hammer over the shoulder
+    "...TTTT.....mmm.",
+    "..TTTTTT...mmmmm",
+    "..hssssh...mmmmm",
+    "..skssks....mmm.",
+    "..sssssss....w..",
+    ".aaasssaa....w..",
+    ".aaaaaaaa...sw..",
+    "TTaaaaaaTT.ss...",
+    "TTsllllllsss....",
+    "TT.llllll.......",
+    "ss.llmmll.......",
+    "ss.llllll.......",
+    "...llllll.......",
+  ], legs: [[ "..ll...ll.......", ".lll...lll......" ], [ "...ll.ll........", "...ll.ll........" ]] },
   skel: { rows: [ // skeleton: smaller wiry frame, bare ivory skull, exposed ribcage, jagged sword, tattered team sash
     ".......m",
     ".BBB..mm",
@@ -2669,6 +2768,7 @@ function draw() {
     const hasBar = u.type !== "basic" && !u.t.summon && u.hp < u.t.hp;
     if (hasBar) pbar(u.x, top - 3 * P, Math.max(20, u.t.r * 2), u.hp / u.t.hp);
     if (u.vulnT > time && u.vuln > 0) drawVuln(u, top, hasBar);
+    if (u.shield) drawShield(u, top);
   }
 
   // cleric souls: translucent team-tinted spirits hovering and fading out cleanly
@@ -2753,6 +2853,14 @@ function draw() {
         ctx.fillRect(sx, sy, P, P);
       }
     } else if (f.kind === "chain") { drawChain(f);
+    } else if (f.kind === "forge") { // blacksmith: a few hot sparks fly from the hammer to the ally
+      const k = 1 - f.life / .5;
+      for (let j = 0; j < 4; j++) { const q = Math.min(1, k * 1.4 - j * .1); if (q <= 0) continue;
+        const x = f.x0 + (f.x - f.x0) * q, y = f.y0 + (f.y - f.y0) * q - Math.sin(q * Math.PI) * 18;
+        ctx.fillStyle = j % 2 ? "#ffd85a" : "#ff8a3a"; ctx.fillRect(snap(x) - P, snap(y) - P, 2 * P, 2 * P); }
+    } else if (f.kind === "shieldpop") { // the shield shatters: shards fly out
+      const k = 1 - f.life / .3; ctx.globalAlpha = 1 - k; ctx.fillStyle = "#fff3c0";
+      for (let j = 0; j < 8; j++) { const a = j / 8 * 6.283, d = f.r + 4 + k * 14; ctx.fillRect(snap(f.x + Math.cos(a) * d), snap(f.y - f.r * .6 + Math.sin(a) * d * .8), P, P); }
     } else if (f.kind === "thorn") { drawThorn(f);
     } else if (f.kind === "raise") { drawRaise(f);
     } else if (f.kind === "stasis") { drawFrost(f, 1);
@@ -2781,6 +2889,19 @@ function draw() {
   if (paused && !over) {
     label("일시정지", CX, CY + 18, 48);
   }
+}
+
+// blacksmith shield: a thin bright pixel ring hugging the unit, glinting as it turns
+function drawShield(u, top) {
+  const cy = (top + u.y + u.t.r) / 2, rx = Math.max(12, u.t.r + 6), ry = Math.max(14, (u.y + u.t.r - top) / 2 + 4), n = 14;
+  ctx.globalAlpha = .9;
+  for (let j = 0; j < n; j++) {
+    const a = j / n * 6.283 + time * .6, glint = Math.abs(((time * 1.5 + j / n) % 1) - .5) < .08;
+    const x = snap(u.x + Math.cos(a) * rx), y = snap(cy + Math.sin(a) * ry);
+    ctx.fillStyle = INK; ctx.fillRect(x - P, y - P, 3 * P, 3 * P);
+    ctx.fillStyle = glint ? "#ffffff" : j % 2 ? "#9fe6ff" : "#45b4f0"; ctx.fillRect(x, y, P, P);
+  }
+  ctx.globalAlpha = 1;
 }
 
 // chain lightning: jagged pixel bolt through every unit it jumped to, white core with a team-coloured edge
@@ -2818,14 +2939,15 @@ const TIPS = { tri: "기본 원거리 유닛.",
   necro: "공격 없음. 1.5초마다 해골 소환 (체력 20, 20초 유지, 1기당 8 · 진영당 40). 해골은 인구 0, 처치 보상 없음.",
   heal: "공격 없음. 주변 아군 2기를 초당 6 회복.",
   skelA: "강령술사가 소환하는 해골 궁수.",
-  atk: "모든 유닛 공격력 +15%. 최대 5단계.",
-  def: "받는 피해 -10%, 성 -8%. 최대 5단계.",
+  smith: "8초마다 주변 아군 2기에게 공격 1회를 막는 보호막. 지속 피해(폭풍 등)는 못 막음.",
+  atk: "병사·해골 공격력 +15%. 구매 유닛은 제외. 최대 5단계.",
+  def: "병사·해골 받는 피해 -10%, 성·수호탑 -8%. 구매 유닛은 제외. 최대 5단계.",
   spd: "병사 생산 속도 +20%. 최대 5단계.",
-  mov: "이동 속도 +15%. 최대 5단계.",
+  mov: "병사·해골 이동 속도 +15%. 구매 유닛은 제외. 최대 5단계.",
   eco: "수입 초당 +1원. 최대 3단계." };
 // ---------- rich tooltip card ----------
 const tipEl = document.getElementById("tip");
-const NAMES_K = { tri: "궁수", sq: "기사", dia: "투석기", snipe: "저격수", star: "폭풍술사", hex: "서리마녀", heal: "사제", zerk: "광전사", necro: "강령술사",
+const NAMES_K = { tri: "궁수", sq: "기사", dia: "투석기", snipe: "저격수", star: "폭풍술사", hex: "서리마녀", heal: "사제", zerk: "광전사", necro: "강령술사", smith: "대장장이",
   atk: "공격 업그레이드", def: "방어 업그레이드", spd: "생산 업그레이드", mov: "이속 업그레이드", eco: "경제 업그레이드" };
 const UPG_EFFECT = { atk: lv => `공격력 +${lv * 15}%`, def: lv => `받는 피해 -${lv * 10}%`, spd: lv => `생산 속도 +${lv * 20}%`,
   mov: lv => `이동 속도 +${lv * 15}%`, eco: lv => `수입 +${lv}원/초` };
@@ -3021,10 +3143,11 @@ addEventListener("keydown", e => {
   if (e.key === "3") buy(teams[PLAYER], "heal");
   if (e.key === "4") buy(teams[PLAYER], "dia");
   if (e.key === "5") buy(teams[PLAYER], "zerk");
-  if (e.key === "6") buy(teams[PLAYER], "necro");
-  if (e.key === "7") buy(teams[PLAYER], "snipe");
-  if (e.key === "8") buy(teams[PLAYER], "hex");
-  if (e.key === "9") buy(teams[PLAYER], "star");
+  if (e.key === "6") buy(teams[PLAYER], "smith");
+  if (e.key === "7") buy(teams[PLAYER], "necro");
+  if (e.key === "8") buy(teams[PLAYER], "snipe");
+  if (e.key === "9") buy(teams[PLAYER], "hex");
+  if (e.key === "0") buy(teams[PLAYER], "star");
   if (e.key === "q" || e.key === "Q") upgrade(teams[PLAYER], "atk");
   if (e.key === "w" || e.key === "W") upgrade(teams[PLAYER], "def");
   if (e.key === "e" || e.key === "E") upgrade(teams[PLAYER], "spd");
@@ -3036,7 +3159,7 @@ addEventListener("keydown", e => {
   if (e.key === "Tab") { e.preventDefault(); toggleHud(); }
   if (e.key === "+" || e.key === "=") zoomAt(cv.width / 2, cv.height / 2, 1.25);
   if (e.key === "-" || e.key === "_") zoomAt(cv.width / 2, cv.height / 2, 0.8);
-  if (e.key === "0") clampCam(zoom = 1);
+  if (e.key === " " && e.target === document.body) { e.preventDefault(); clampCam(zoom = 1); }
 });
 // ---------- menu ----------
 let menuPage = "main", menuFrom = "main";
