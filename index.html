@@ -225,8 +225,8 @@ const N = COLORS.length, STEP = Math.PI * 2 / N;
 // shape, radius, hp, damage, attack cooldown (s), range, speed (px/s), cost, kill reward, base damage multiplier, projectile?
 const TYPES = {
   basic: { shape: "circle",   r: 6,  hp: 30,  dmg: 6,  cd: 0.8, range: 0,   speed: 78, cost: 0,  reward: 1,  baseMul: 1, proj: false },
-  tri:   { shape: "triangle", r: 10, hp: 60,  dmg: 11, cd: 1.0, range: 130, speed: 62, cost: 30, reward: 8,  baseMul: 1, proj: true },
-  sq:    { shape: "square",   r: 20, hp: 260, dmg: 16, cd: 1.0, range: 0,   speed: 66, cost: 65, reward: 15, baseMul: 1, proj: false, taunt: 70, aoeRes: .5 },
+  tri:   { shape: "triangle", r: 10, hp: 70,  dmg: 13, cd: 1.0, range: 130, speed: 62, cost: 30, reward: 8,  baseMul: 1, proj: true },
+  sq:    { shape: "square",   r: 24, hp: 380, dmg: 18, cd: 1.0, range: 0,   speed: 66, cost: 60, reward: 15, baseMul: 1, proj: false, taunt: 70, aoeRes: .3 },
   dia:   { shape: "diamond",  r: 13, hp: 110, dmg: 18, cd: 1.6, range: 200, speed: 42, cost: 80, reward: 15, baseMul: 6, proj: true },
   // counter unit: very long range, huge bonus damage vs strategic units
   snipe: { shape: "reticle",  r: 10, hp: 80,  dmg: 18, cd: 2.0, range: 290, speed: 50, cost: 150, reward: 40, baseMul: .5, proj: true, vsStrat: 7, limit: 3 },
@@ -236,7 +236,7 @@ const TYPES = {
   hex:   { shape: "hexagon",  r: 18, hp: 600, dmg: 20, cd: 1.0, range: 200, speed: 44, cost: 220, reward: 50, baseMul: 1, proj: true, strat: true, limit: 2,
            ability: "stasis", abCd: 6, abR: 120, castR: 220, dur: 5 },
   // berserker: the fastest thing on the field, melee cleave that shreds packed backlines; folds to knights and frost
-  zerk:  { shape: "axe",      r: 14, hp: 340, dmg: 22, cd: 1.1, range: 0,   speed: 95, cost: 120, reward: 0, baseMul: 1, proj: false, limit: 3, cleaveR: 40, cleave: .6 },
+  zerk:  { shape: "axe",      r: 14, hp: 340, dmg: 22, cd: 1.1, range: 0,   speed: 95, cost: 120, reward: 0, baseMul: 1, proj: false, limit: 3, cleaveR: 30, cleave: .6 },
   // support: no attack, keeps nearby wounded allies alive
   heal:  { shape: "cross",    r: 11, hp: 45,  dmg: 0,  cd: 1.0, range: 110, speed: 45, cost: 75, reward: 0, baseMul: 0, proj: false,
            ability: "heal", abCd: 1, abR: 140, abHeal: 6, targets: 2 },
@@ -251,7 +251,7 @@ let CLUMP_STEP = .05, CLUMP_MAX = 1;      // nova: +5% damage per enemy caught, 
 let SPLASH_R = 45, SPLASH_MUL = .5;      // siege shell splash vs units
 let FROST_ATK = .4, FROST_DPS = 0;       // frost field: damage dealt by weakened units is cut by this share
 // storm telegraph: the strike zone is marked this long before it starts hurting, so armies can step out of it
-const STORM_WARN = .5;
+const STORM_WARN = .75;
 const BASE_REWARD = 100; // paid to every surviving castle when a castle falls
 const BASE_REGEN = 8; // hp/s while no enemy is near
 // guard towers: two per base at its wedge entrance; the base is shielded until both fall
@@ -942,28 +942,31 @@ const SPR = {
     "..TTTTTTT...ww..",
     "..TTT.TTT...w...",
   ], legs: [[ "..ll...ll.......", ".lll...lll......" ], [ "...ll.ll........", "...ll.ll........" ]] },
-  sq: { rows: [ // knight: great helm with crest, plate, tall kite shield. armoured, so a head taller than the rest
-    ".....TTT..............",
-    "....TTTTT.............",
-    ".....TTTT.............",
-    "....mmmmmmm...........",
-    "...mmmmmmmmm..........",
-    "...mmmmmkkkkm.........",
-    "...mmmmmmmmmm.........",
-    "...mmmmmmkmkm.........",
-    "....mmmmmmmm..UUUUUUU.",
-    "..mmmTTTTTmmmUUUUUUUUU",
-    ".mmmmTTTTTTmUUUUgUUUUU",
-    ".mmmTTTTTTTTUUUUgUUUUU",
-    ".mmmTTTTTTTTUUgggggUUU",
-    ".mmmTTTTTTTTUUUUgUUUUU",
-    "..mmTTTTTTTTUUUUgUUUUU",
-    "..llllgllllTUUUUgUUUU.",
-    "..mmmmmmmmm.UUUUgUUUU.",
-    "..mmmmmmmmm..UUUUUUU..",
-    "..mmmm.mmmm...UUUUU...",
-    "..mmm...mmm....UUU....",
-  ], legs: [[ "..mmm...mmm.....U.....", ".mmmm...mmmm.........." ], [ "...mmm.mmm......U.....", "...mmmm.mmmm.........." ]] },
+  sq: { rows: [ // knight: great helm with crest, heavy plate, tall kite shield with gold cross. biggest infantry unit
+    "......TTTT................",
+    ".....TTTTTT...............",
+    "....TTTTTTT...............",
+    ".....TTTTT................",
+    "....mmmmmmmmm.............",
+    "...mmmmmmmmmmm............",
+    "...mmmmmkkkkkm............",
+    "...mmmmmmmmmmm............",
+    "...mmmmmmmkmkm............",
+    "....mmmmmmmmm....UUUUUUUU.",
+    "..mmmmTTTTTmmmm.UUUUUUUUUU",
+    ".mmmmmTTTTTTmmmmUUUUggUUUU",
+    ".mmmmTTTTTTTTmmmUUUUggUUUU",
+    ".mmmmTTTTTTTTmmmUUggggggUU",
+    ".mmmmTTTTTTTTmmmUUggggggUU",
+    "..mmmTTTTTTTTmm.UUUUggUUUU",
+    "..mmmTTTTTTTTTm.UUUUggUUUU",
+    "..llllllgglllll.UUUUggUUUU",
+    "..mmmmmmmmmmmmm..UUUggUUU.",
+    "..mmmmmmmmmmmmm..UUUggUUU.",
+    "..mmmmmm.mmmmmm...UUggUU..",
+    "..mmmmm...mmmmm...UUUUUU..",
+    "..mmmm.....mmmm....UUUU...",
+  ], legs: [[ "..mmmm.....mmmm.....UU....", ".mmmmm.....mmmmm.........." ], [ "...mmmm...mmmm......UU....", "...mmmmm.mmmmm............" ]] },
   dia: { rows: [ // catapult: A-frame, lashed throwing arm, stone in the cup, painted sideboards. a siege engine, the biggest thing on the field
     ".......................nnn..",
     "......................nnnnn.",
@@ -1592,43 +1595,94 @@ function stormCloud(r, seed, lit, col) {
     }
   });
 }
-// cached telegraph ring: crisp dark ink perimeter, team-coloured energy band, warm/white danger compass spikes, center bolt rune
+// cached telegraph ring: exact-radius circle with thick ink outline, bold team-coloured rim, cardinal danger pips, light inner dither
 function stormWarnRing(r, col) {
-  const c = col || COLORS[0], key = c + "|" + r;
+  const c = col || COLORS[0], key = "ring|" + c + "|" + r;
   if (stormWarnCache[key]) return stormWarnCache[key];
   const pal = spellPal(c), R = Math.round(r / P), w = R * 2 + 6, m = w / 2;
   const BAY = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
-  const BOLT = [
-    ".....kkk...", "....kwwk...", "...kwyyk...", "..kwyyk....", ".kwyykkkkk.",
-    ".kwyyyyyyk.", ".kkkkwyyyk.", "....kwyyk..", "...kwyyk...", "..kwyyk....",
-    "..kwyk.....", "..kwk......", "..kk......."
-  ];
   return stormWarnCache[key] = blob(w, w, g => {
     for (let y = 0; y < w; y++) for (let x = 0; x < w; x++) {
       const dx = x - m, dy = y - m, d = Math.hypot(dx, dy);
-      if (d > R + .8) continue;
-      const ang = Math.atan2(dy, dx);
-      const oct = Math.abs(((ang + Math.PI) / (Math.PI / 4) + .5) % 1 - .5);
-      if (d > R - .5) { g.fillStyle = "#1d1626"; g.fillRect(x, y, 1, 1); continue; }
-      if (d > R - 2.6) {
-        const seg = ((ang + Math.PI) / 6.283185 * 16) % 1;
-        if (oct < .11) g.fillStyle = d > R - 1.5 ? "#ffd85a" : "#ffffff";
-        else if (seg < .08 && d < R - 1.4) g.fillStyle = pal.dark;
-        else g.fillStyle = d > R - 1.5 ? pal.main : pal.light;
+      if (d > R + 1.1) continue;
+      if (d > R - .6) { g.fillStyle = "#1d1626"; g.fillRect(x, y, 1, 1); continue; }
+      if (d > R - 4.0) {
+        const ang = Math.atan2(dy, dx);
+        const oct = Math.abs(((ang + Math.PI) / (Math.PI / 4) + .5) % 1 - .5);
+        if (oct < .065) g.fillStyle = d > R - 2.3 ? "#ffe44d" : "#ffffff";
+        else g.fillStyle = d > R - 2.3 ? pal.main : pal.light;
         g.fillRect(x, y, 1, 1); continue;
       }
-      if (d > R - 6.2 && oct < .055) { g.fillStyle = d > R - 4.2 ? "#ffffff" : "#ffd85a"; g.fillRect(x, y, 1, 1); continue; }
-      if (d > R - 6.2 && oct < .095) { g.fillStyle = "#1d1626"; g.fillRect(x, y, 1, 1); continue; }
-      if (d > R - 7.5 && BAY[(y & 3) * 4 + (x & 3)] / 16 < .28) { g.fillStyle = pal.main; g.fillRect(x, y, 1, 1); }
+      if (d > R - 5.0) { g.fillStyle = "#1d1626"; g.fillRect(x, y, 1, 1); continue; }
+      if (d > R - 9.0 && BAY[(y & 3) * 4 + (x & 3)] / 16 < .22) { g.fillStyle = pal.main; g.fillRect(x, y, 1, 1); }
     }
-    const bx0 = Math.round(m - BOLT[0].length / 2), by0 = Math.round(m - BOLT.length / 2);
-    BOLT.forEach((row, ry) => {
-      for (let rx = 0; rx < row.length; rx++) {
+  });
+}
+// cached big bold pixel "!" danger marker (state 0 = warm gold/orange, 1 = blazing white-gold + rays, 2 = fiery orange-red + rays)
+function stormWarnBang(state) {
+  const key = "bang|" + state;
+  if (stormWarnCache[key]) return stormWarnCache[key];
+  const BANG = [
+    "...kkkkkkkkk...",
+    "..kkkkkkkkkkk..",
+    ".kkwwwwyyyyykk.",
+    ".kkwwyyyyyyokk.",
+    ".kkwwyyyyyyokk.",
+    ".kkwyyyyyyyokk.",
+    ".kkwyyyyyyyokk.",
+    ".kkwyyyyyyookk.",
+    ".kkwyyyyyyookk.",
+    "..kkwyyyyookk..",
+    "..kkwyyyyookk..",
+    "..kkwyyyyookk..",
+    "..kkwyyyyookk..",
+    "..kkwyyyoookk..",
+    "...kkwyyookk...",
+    "...kkwyyookk...",
+    "...kkwyyookk...",
+    "...kkwyoodkk...",
+    "...kkwyoodkk...",
+    "...kkoodddkk...",
+    "...kkkkkkkkk...",
+    "....kkkkkkk....",
+    "...............",
+    "...............",
+    "....kkkkkkk....",
+    "...kkkkkkkkk...",
+    "...kkwwyyokk...",
+    "...kkwyyyokk...",
+    "...kkwyyookk...",
+    "...kkwyoodkk...",
+    "...kkoodddkk...",
+    "...kkkkkkkkk...",
+    "....kkkkkkk....",
+  ];
+  const pals = [
+    { k: "#1d1626", w: "#ffffff", y: "#ffe44d", o: "#ff8c1a", d: "#c94118" },
+    { k: "#1d1626", w: "#ffffff", y: "#ffffff", o: "#ffe44d", d: "#ff8c1a" },
+    { k: "#1d1626", w: "#ffffff", y: "#ffd43b", o: "#ff6b1a", d: "#c93014" },
+  ];
+  const p = pals[state] || pals[0], pad = 4, bw = BANG[0].length, bh = BANG.length;
+  return stormWarnCache[key] = blob(bw + pad * 2, bh + pad * 2, g => {
+    BANG.forEach((row, ry) => {
+      for (let rx = 0; rx < bw; rx++) {
         const ch = row[rx]; if (ch === ".") continue;
-        g.fillStyle = ch === "k" ? "#1d1626" : ch === "w" ? "#ffffff" : pal.rune;
-        g.fillRect(bx0 + rx, by0 + ry, 1, 1);
+        g.fillStyle = p[ch];
+        g.fillRect(pad + rx, pad + ry, 1, 1);
       }
     });
+    if (state > 0) { // crisp ink-outlined diagonal danger sparks around the "!" during imminent flash
+      const rayCol = state === 1 ? "#ffffff" : "#ffe44d";
+      const rays = [
+        [2, 2], [3, 3], [bw + pad * 2 - 3, 2], [bw + pad * 2 - 4, 3],
+        [1, 10], [2, 10], [bw + pad * 2 - 2, 10], [bw + pad * 2 - 3, 10],
+        [2, 18], [3, 17], [bw + pad * 2 - 3, 18], [bw + pad * 2 - 4, 17],
+      ];
+      g.fillStyle = "#1d1626";
+      for (const [rx, ry] of rays) g.fillRect(rx - 1, ry - 1, 3, 3);
+      g.fillStyle = rayCol;
+      for (const [rx, ry] of rays) g.fillRect(rx, ry, 1, 1);
+    }
   });
 }
 // a lightning bolt: jagged trunk with one fork, team-coloured aura with dark-edge contrast and near-white core, all on the pixel grid
@@ -1653,21 +1707,23 @@ function bolt(x0, y0, x1, y1, seed, pal) {
 function drawStorm(f, layer) {
   const col = f.color || COLORS[0], pal = spellPal(col);
   if (f.seed === undefined) { f.seed = Math.random() * 999; f.zone = stormZone(f.r, col); f.cloud = stormCloud(f.r, f.seed, 0, col); f.cloudLit = stormCloud(f.r, f.seed, 1, col); }
-  if (f.warn > 0) { // telegraph: pixel-crisp team-tinted lightning zone building up over STORM_WARN
+  if (f.warn > 0) { // telegraph: classic (!) circular danger zone building up over STORM_WARN
     const k = Math.max(0, Math.min(1, 1 - f.warn / STORM_WARN)), r = f.r, cy = f.y - r * .62;
-    const step = Math.floor(k * 12), hot = k > .66;
+    const hot = k > .65;
+    const flashIdx = hot ? Math.floor(Math.pow((k - .65) / .35, 1.5) * 9) : 0;
+    const blink = hot ? (flashIdx % 2 === 1) : false;
     if (layer === 0) {
       if (!f.warnRing) f.warnRing = stormWarnRing(f.r, col);
-      // 1) darkening storm shadow (ramps smoothly into active storm's 0.19)
+      // 1) light translucent ground shadow (keeps units inside readable; ramps into active storm's 0.21)
       const zw = f.zone.width * P;
-      ctx.globalAlpha = .07 + .13 * k;
+      ctx.globalAlpha = .08 + .13 * k;
       ctx.drawImage(f.zone, snap(f.x - zw / 2), snap(f.y - zw / 2), zw, zw);
-      // 2) cached exact-radius pixel ring + compass notches + center bolt rune
+      // 2) cached exact-radius team-tinted circular rim with crisp dark ink outline
       const rw = f.warnRing.width * P;
-      ctx.globalAlpha = .74 + .26 * k;
+      ctx.globalAlpha = .86 + .14 * k;
       ctx.drawImage(f.warnRing, snap(f.x - rw / 2), snap(f.y - rw / 2), rw, rw);
-      // 3) crisp pixel-snapped Bresenham expanding charge wave (0.20*r -> r) showing exact countdown
-      const ir = r * (.2 + .8 * k), cx0 = snap(f.x), cy0 = snap(f.y);
+      // 3) crisp pixel-snapped Bresenham expanding countdown wave (0.20*r -> inner rim edge)
+      const cx0 = snap(f.x), cy0 = snap(f.y);
       const drawRing = (rad, outer, core) => {
         let x = Math.max(2, Math.round(rad / P)), y = 0, err = 1 - x;
         const pts = [];
@@ -1681,82 +1737,51 @@ function drawStorm(f, layer) {
         ctx.fillStyle = outer; for (const [px, py] of pts) ctx.fillRect(px - P, py - P, 2 * P, 2 * P);
         ctx.fillStyle = core; for (const [px, py] of pts) ctx.fillRect(px, py, P, P);
       };
-      ctx.globalAlpha = .76 + .24 * k;
-      drawRing(ir, hot ? "#ffd85a" : pal.main, hot ? "#ffffff" : pal.core);
-      // 4) crackling jagged electric arcs snapping between charge wave and exact boundary
-      const nArc = 2 + Math.floor(k * 5);
-      ctx.globalAlpha = .78 + .22 * k;
-      for (let i = 0; i < nArc; i++) {
-        const a0 = hash(f.seed + step * 5.7 + i * 11.3) * 6.283;
-        const span = (.2 + hash(f.seed + i * 3.7 + step) * .26) * (i % 2 ? 1 : -1);
-        const ax = f.x + Math.cos(a0) * r, ay = f.y + Math.sin(a0) * r;
-        const bx = f.x + Math.cos(a0 + span) * (i % 2 ? r : ir), by = f.y + Math.sin(a0 + span) * (i % 2 ? r : ir);
-        const mx = (ax + bx) / 2 + (hash(f.seed + step * 9 + i) - .5) * 14;
-        const my = (ay + by) / 2 + (hash(f.seed + step * 13 + i) - .5) * 14;
-        for (const [x0, y0, x1, y1] of [[ax, ay, mx, my], [mx, my, bx, by]]) {
-          const m = Math.max(2, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / (2 * P)));
-          for (let s = 0; s <= m; s++) {
-            const tx = snap(x0 + (x1 - x0) * s / m), ty = snap(y0 + (y1 - y0) * s / m);
-            ctx.fillStyle = hot ? "#ffd85a" : pal.main; ctx.fillRect(tx - P, ty - P, 2 * P, 2 * P);
-            ctx.fillStyle = "#ffffff"; ctx.fillRect(tx, ty, P, P);
-          }
-        }
+      const ir = r * (.2 + .7 * k);
+      ctx.globalAlpha = .8 + .2 * k;
+      drawRing(ir, hot ? (blink ? "#ff8c1a" : "#e0401d") : "#1d1626", hot ? "#ffffff" : "#ffe44d");
+      // 4) clockwise warm warning progress arc filling just inside the team rim (2-pass: crisp ink border, then bright gold core)
+      const arcR = r - 5.5 * P, segs = 96, filled = Math.max(1, Math.round(segs * k)), arcPts = [];
+      for (let i = 0; i < filled; i++) {
+        const a = -Math.PI / 2 + i / segs * 6.283185;
+        arcPts.push([snap(f.x + Math.cos(a) * arcR), snap(f.y + Math.sin(a) * arcR)]);
       }
-      // 5) final imminent surge: blazing white-gold / team lock just inside the team perimeter so team colour stays clear
-      if (k > .72) {
-        const p = (k - .72) / .28, blink = Math.floor(f.warn / .045) % 2;
+      ctx.globalAlpha = .92;
+      ctx.fillStyle = "#1d1626";
+      for (const [ax, ay] of arcPts) ctx.fillRect(ax - P, ay - P, 3 * P, 3 * P);
+      ctx.fillStyle = hot && blink ? "#ffffff" : hot ? "#ff9a24" : "#ffe44d";
+      for (const [ax, ay] of arcPts) ctx.fillRect(ax, ay, P, P);
+      // 5) imminent lock-on flash along the inner perimeter right before impact
+      if (hot) {
+        const p = (k - .65) / .35;
         ctx.globalAlpha = (.7 + .3 * p) * (blink ? 1 : .82);
-        drawRing(r - 3 * P, blink ? "#ffd85a" : pal.light, "#ffffff");
+        drawRing(r - 7 * P, blink ? "#ffe44d" : "#ff8c1a", blink ? "#ffffff" : "#ffe44d");
       }
       ctx.globalAlpha = 1; return;
     }
-    // layer 1 (above units): gathering thunderhead & pre-strike ionization cues (lightweight, clear of units)
-    const img = k > .7 ? f.cloudLit : f.cloud, ww = img.width * P, hh = img.height * P;
-    const drop = Math.round((1 - k) * 4) * P;
-    ctx.globalAlpha = .2 + .24 * k;
+    // layer 1 (above units): gathering storm cloud overhead + cast motes + big bold pixel "!" in the centre
+    const img = k > .72 ? f.cloudLit : f.cloud, ww = img.width * P, hh = img.height * P;
+    const drop = Math.round((1 - k) * 6) * P;
+    ctx.globalAlpha = .12 + .36 * k;
     ctx.drawImage(img, snap(f.x - ww / 2), snap(cy - hh / 2 - drop), ww, hh);
-    // rising static ionization sparks inside the zone
-    const nSp = 3 + Math.floor(k * 6);
-    ctx.globalAlpha = .72 + .28 * k;
-    for (let i = 0; i < nSp; i++) {
-      const a = hash(f.seed + i * 7.1) * 6.283, d = (.2 + .72 * Math.sqrt(hash(f.seed + i * 4.3))) * r;
-      const lift = ((k * 1.5 + hash(f.seed + i * 2.9)) % 1) * 26;
-      const sx = snap(f.x + Math.cos(a) * d), sy = snap(f.y + Math.sin(a) * d - lift);
-      ctx.fillStyle = pal.main; ctx.fillRect(sx, sy + P, P, P);
-      ctx.fillStyle = i % 2 ? "#ffffff" : pal.core; ctx.fillRect(sx, sy, P, P);
-    }
-    // cast motes streaming from Storm Mage's staff up to the gathering cloud
-    if (f.sx !== undefined && k < .85) {
-      ctx.globalAlpha = Math.min(1, (1 - k / .85) * 1.5);
-      for (let i = 0; i < 7; i++) {
-        const t = (k * 1.6 + i / 7) % 1;
+    if (f.sx !== undefined && k < .75) {
+      ctx.globalAlpha = Math.min(1, (1 - k / .75) * 1.4);
+      for (let i = 0; i < 6; i++) {
+        const t = (k * 1.6 + i / 6) % 1;
         const mx = snap(f.sx + 10 + (f.x - f.sx - 10) * t), my = snap(f.sy - 34 + (cy + 8 - (f.sy - 34)) * t - Math.sin(t * Math.PI) * 16);
         ctx.fillStyle = pal.main; ctx.fillRect(mx - P, my - P, 2 * P, 2 * P);
         ctx.fillStyle = "#ffffff"; ctx.fillRect(mx, my, P, P);
       }
     }
-    // cloud-belly electric charge spark + downward pre-strike leader crackle
-    if (k > .2) {
-      const p = (k - .2) / .8, bx = snap(f.x), by = snap(cy + 8 - drop);
-      ctx.globalAlpha = .68 + .32 * p;
-      ctx.fillStyle = pal.main; ctx.fillRect(bx - 2 * P, by - P, 5 * P, 3 * P);
-      ctx.fillStyle = hot ? "#ffd85a" : pal.light; ctx.fillRect(bx - P, by - P, 3 * P, 2 * P);
-      ctx.fillStyle = "#ffffff"; ctx.fillRect(bx, by, P, P);
-      if (k > .58) {
-        const lp = (k - .58) / .42, len = 14 + lp * 36;
-        let lx = f.x, ly = cy + 10 - drop;
-        for (let s = 1; s <= 4; s++) {
-          const nx = f.x + (hash(f.seed + step * 11 + s * 3) - .5) * 18, ny = cy + 10 - drop + len * s / 4;
-          const m = Math.max(2, Math.ceil(Math.hypot(nx - lx, ny - ly) / P));
-          for (let j = 0; j <= m; j++) {
-            const px = snap(lx + (nx - lx) * j / m), py = snap(ly + (ny - ly) * j / m);
-            ctx.fillStyle = hot ? pal.main : pal.dark; ctx.fillRect(px - P, py, 3 * P, P);
-            ctx.fillStyle = hot ? "#ffffff" : pal.core; ctx.fillRect(px, py, P, P);
-          }
-          lx = nx; ly = ny;
-        }
-      }
-    }
+    // big bold pixel "!" marker: pops in cleanly, pulses, and flashes faster near impact
+    const bangState = hot ? (blink ? 1 : 2) : (k > .32 && k < .40 ? 1 : 0);
+    const bang = stormWarnBang(bangState);
+    const bw = bang.width * P, bh = bang.height * P;
+    const popY = k < .15 ? -Math.round(Math.sin(k / .15 * Math.PI) * 4) * P
+      : hot ? (blink ? -2 * P : 0)
+      : (k > .32 && k < .40 ? -P : 0);
+    ctx.globalAlpha = k < .1 ? .65 + 3.5 * k : 1;
+    ctx.drawImage(bang, snap(f.x - bw / 2), snap(f.y + 2 * P - bh / 2 + popY), bw, bh);
     ctx.globalAlpha = 1; return;
   }
   const age = f.dur - f.life, fade = Math.min(1, f.life / .4, age / .25), r = f.r, cy = f.y - r * .62;
@@ -2118,11 +2143,11 @@ function draw() {
 // ---------- HUD ----------
 const moneyEl = document.getElementById("money"), targetEl = document.getElementById("target");
 const btns = [...document.querySelectorAll(".buy")];
-const TIPS = { tri: "활을 쏘는 원거리 병사. 사거리 길고 빠름", sq: "큰 방패를 든 기사. 병사 다음으로 빠르고, 체력이 높고 덩치가 커서 부대를 넓게 벌려 줌. 근처 적이 기사를 먼저 노리고, 폭풍·투석기 같은 광역 피해는 절반만 받음", dia: "성벽 부수는 투석기: 성에 6배 피해, 사거리 김, 돌이 터지며 주변 유닛에도 피해. 성은 장갑이 있어 일반 유닛 피해는 35%만 들어감",
+const TIPS = { tri: "활을 쏘는 원거리 병사. 사거리 길고 빠름", sq: "큰 방패를 든 기사. 병사 다음으로 빠르고, 체력이 높고 덩치가 커서 부대를 넓게 벌려 줌. 근처 적이 기사를 먼저 노리고, 폭풍·투석기·광전사 같은 광역 피해는 30%만 받음", dia: "성벽 부수는 투석기: 성에 6배 피해, 사거리 김, 돌이 터지며 주변 유닛에도 피해. 성은 장갑이 있어 일반 유닛 피해는 35%만 들어감",
   snipe: "정예 석궁 저격수: 사거리 290으로 폭풍 시전 거리보다 길고, 전략 유닛에게 7배 피해 (전략 유닛 우선 조준, 팀당 최대 3)",
   star: "전략 · 폭풍술사: 사거리 240 안에서 적이 가장 몰린 곳에 4초간 번개 폭풍(반경 80, 초당 30 피해). 쿨타임 6초 (팀당 최대 2)",
   hex: "전략 · 서리마녀: 적이 몰린 곳에 5초간 서리장. 안의 적은 이동속도 -50%, 받는 피해 +50%, 주는 피해 -40%. 사거리 200 (전략 유닛은 면역, 팀당 최대 2)",
-  zerk: "광전사: 가장 빠른 근접 돌격병. 도끼질이 주변 반경 40의 적에게도 60% 피해를 줘서 뭉친 궁수·사제를 쓸어버림. 기사(광역 피해 절반)와 서리장(감속)에 약함 (팀당 최대 3)",
+  zerk: "광전사: 가장 빠른 근접 돌격병. 도끼질이 주변 반경 30의 적에게도 60% 피해를 줘서 뭉친 궁수·사제를 쓸어버림. 기사(광역 피해 30%만 받음)와 서리장(감속)에 약함 (팀당 최대 3)",
   heal: "사제: 공격은 못 하지만 주변 아군 2기를 초당 6씩 회복 (사제끼리도 회복 가능)",
   atk: "모든 유닛 공격력 +15% (최대 5단계)", def: "모든 유닛 받는 피해 -10%, 기지 -8% (최대 5단계)",
   spd: "기본 유닛 생산 속도 +20% (최대 5단계)",
