@@ -284,7 +284,7 @@ const TYPES = {
   star:  { shape: "star",     r: 20, hp: 385, dmg: 10, cd: 0.9, range: 250,  speed: 40, cost: 250, reward: 60, baseMul: 1, proj: true, strat: true,
            ability: "storm", abCd: 6, abR: 80, castR: 240, dps: 30, dur: 4 },
   hex:   { shape: "hexagon",  r: 18, hp: 210, dmg: 20, cd: 1.0, range: 200, speed: 44, cost: 220, reward: 50, baseMul: 1, proj: true, strat: true,
-           ability: "stasis", abCd: 6, abR: 120, castR: 220, dur: 5 },
+           ability: "stasis", abCd: 6, abR: 105, castR: 220, dur: 4 },
   // berserker: the fastest thing on the field, melee cleave that shreds packed backlines; folds to knights and frost
   zerk:  { shape: "axe",      r: 14, hp: 340, dmg: 22, cd: 1.1, range: 0,   speed: 95, cost: 120, reward: 0, baseMul: 1, proj: false, cleaveR: 30, cleave: .6 },
   // support: no attack, keeps nearby wounded allies alive
@@ -302,8 +302,8 @@ const TYPES = {
            ability: "shield", abCd: 8, abR: 120, targets: 2 },
   // knight (cavalry): strategic shock unit; every 10 s charges in a straight line at a key enemy 80-260 away,
   // 10 to everything it rides through, 60 to the target. a shield bearer in the way stops the charge and takes the blow
-  cav:   { shape: "square",   r: 18, hp: 300, dmg: 14, cd: 1.0, range: 0,   speed: 120, cost: 240, reward: 0, baseMul: 1, proj: false, strat: true,
-           ability: "charge", abCd: 10, castR: 260 },
+  cav:   { shape: "square",   r: 18, hp: 360, dmg: 14, cd: 1.0, range: 0,   speed: 120, cost: 240, reward: 0, baseMul: 1, proj: false, strat: true,
+           ability: "charge", abCd: 10, castR: 260, flat: 5 },
 };
 // risk: the pricier the unit, the bigger the bounty for whoever kills it (40% of its price)
 // elite and strategic units (crossbowman, storm mage, frost witch) pay 30%: a single lucky kill shouldn't fund a comeback army
@@ -332,10 +332,12 @@ let SPLASH_R = 55, SPLASH_MUL = .6;
 const CATA_QUICK = .5, FIRE_DUR = 5, FIRE_DPS = 3, FIRE_R = 65, PLATE = 3;
 let CATA_AIM = 1, CATA_R = 95, SHELL_SPD = 260, CATA_FALL = .5; // damage falls to 50% at the rim
 const SPR_SC = { dia: 1.35, cav: 1.3 };
-const CHARGE_BACKUP = 140, CHARGE_MIN = 80, CHARGE_SPD = 520, CHARGE_PATH = 10, CHARGE_HIT = 60, CHARGE_W = 14;
-const TRAMPLE_DMG = 5, TRAMPLE_PUSH = 34, LANCE_RANGE = 80, RALLY_R = 130, RALLY_DUR = 3, RALLY_SPD = .6;
+const CHARGE_BACKUP = 140, CHARGE_MIN = 80, CHARGE_SPD = 520, CHARGE_PATH = 15, CHARGE_HIT = 60, CHARGE_W = 14;
+const POWER_DMG = 15, TRAMPLE_PUSH = 34, LANCE_RANGE = 80, RALLY_R = 130, RALLY_DUR = 3, RALLY_SPD = .6;
 // what a knight charges first: the backline that wins fights
 const CHARGE_PRI = { star: 6, hex: 6, dia: 5, snipe: 5, heal: 4, necro: 4, smith: 3, cav: 3, tri: 2, zerk: 2, sq: 1 }; // sprites drawn bigger than their art      // siege shell splash vs units
+let frosts = [];
+const FROST_STUN = 1, FROST_GROW = 1.5, FROST_GROW_DUR = 1.5, ICE_DUR = 5, ICE_CD = 60, ICE_AT = .2;
 let FROST_ATK = .4, FROST_DPS = 0, WEAK_TAKE = 1.5;       // frost field: damage dealt by weakened units is cut by this share
 // storm telegraph: the strike zone is marked this long before it starts hurting, so armies can step out of it
 const STORM_WARN = .75;
@@ -409,7 +411,7 @@ function init() {
       hp: BASE_HP, alive: true, isBase: true, money: 0, spawnT: Math.random() * SPAWN_EVERY, count: 0,
       want: null, tcd: 0, target: "center", aiT: 8 + Math.random() * 10, atk: 0, def: 0, spd: 0, mov: 0, eco: 0, uu: {}, bought: {} };
   });
-  units = []; projs = []; shells = []; fx = []; fields = []; souls = []; time = 0;
+  units = []; projs = []; shells = []; frosts = []; fx = []; fields = []; souls = []; time = 0;
   towers = [];
   teams.forEach((tm, i) => {
     for (const side of [-1, 1]) {
@@ -452,7 +454,10 @@ const UNIT_UPG = {
   snipe: [{ id: "light", name: "마법사 사냥", cost: 180, desc: "경장 대상 피해 +100%." },
         { id: "range", name: "긴 조준경", cost: 160, desc: "사거리 +25%." },
         { id: "move", name: "무빙샷", cost: 200, desc: "조준 정지 없이 이동 중 사격." }],
-  cav: [{ id: "trample", name: "짓밟기", cost: 180, desc: "돌격 경로의 적을 양옆으로 밀쳐냄. 경로 피해 +5." },
+  hex: [{ id: "stun", name: "순간 빙결", cost: 180, desc: "시전할 때 범위 안의 적 1초 기절." },
+        { id: "grow", name: "번지는 서리", cost: 160, desc: "지속 +1.5초, 범위가 점점 커져 반경 1.5배까지." },
+        { id: "ice", name: "얼음 방패", cost: 200, desc: "체력 20% 아래로 떨어지면 5초간 스스로 빙결해 무적. 쿨타임 60초." }],
+  cav: [{ id: "power", name: "강한 돌격", cost: 180, desc: "돌격 피해 +15 (경로, 대상 모두)." },
         { id: "lance", name: "긴 돌격", cost: 160, desc: "돌격 사거리 260 → 340." },
         { id: "rally", name: "돌격 나팔", cost: 200, desc: "돌격할 때 출발 지점 주변 아군 이동속도 +60%, 3초." }],
   dia: [{ id: "quick", name: "빠른 장전", cost: 140, desc: "장전 1 → 0.5초." },
@@ -569,6 +574,7 @@ function hit(attacker, victim, dmg, dot) {
     if (victim.hp <= 0) destroyBase(victim, teams[attacker.team]);
     return;
   }
+  if (victim.iceT > time) return; // frost witch in her ice block: untouchable
   // blacksmith shield: swallows the next direct hit whole (damage over time, like storms, goes through)
   if (victim.shield && !dot) { victim.shield = false; if (fx.length < 400) fx.push({ kind: "shieldpop", x: victim.x, y: victim.y, life: .3, r: victim.t.r });
     // spiked shield (research): whoever broke it takes 10 back
@@ -580,6 +586,8 @@ function hit(attacker, victim, dmg, dot) {
   // weakening arrows: every archer hit stacks +3% damage taken (max +60%) for 10 s
   if (victim.vulnT > time) dmg *= 1 + victim.vuln; else victim.vuln = 0;
   if (!dot && attacker.type === "tri" && hasUU(teams[attacker.team], "tri", "weak")) { victim.vuln = Math.min(WEAK_MAX, victim.vuln + WEAK_STEP); victim.vulnT = time + WEAK_DUR; }
+  // natural armour (knight): every direct hit is a few points smaller (never below 20%)
+  if (!dot && victim.t.flat) dmg = Math.max(dmg * .2, dmg - victim.t.flat);
   // reinforced catapult (research): every hit on it is 3 smaller (never below 20%)
   if (!dot && victim.type === "dia" && hasUU(teams[victim.team], "dia", "plate")) dmg = Math.max(dmg * .2, dmg - PLATE);
   // knights' defence aura: every aura knight nearby shaves 1 off each hit (never below 20% of the hit)
@@ -592,6 +600,10 @@ function hit(attacker, victim, dmg, dot) {
   const home = teams[victim.team], atHome = home.alive && Math.hypot(victim.x - home.x, victim.y - home.y) < TURRET_R;
   if (atHome) dmg *= 1 - HOME_DEF;
   victim.hp -= dmg * (bought(victim) ? 1 : 1 - .1 * home.def);
+  // ice block (research): a frost witch about to fall freezes herself solid for 5 s, once a minute
+  if (victim.type === "hex" && victim.hp < victim.t.hp * ICE_AT && !(victim.iceCd > time) && hasUU(home, "hex", "ice")) {
+    victim.hp = Math.max(victim.hp, 1); victim.iceT = time + ICE_DUR; victim.iceCd = time + ICE_CD; victim.charge = null;
+  }
   if (victim.hp <= 0) {
     victim.alive = false;
     if (victim.t.summon) { // skeletons: nobody's kill, no gold
@@ -650,17 +662,17 @@ function chargeStep(u, dt) {
   if (walled(u.x, u.y, nx, ny)) { u.charge = null; return; }
   u.x = nx; u.y = ny; c.left -= step; u.mv = true; u.face = c.dx >= 0 ? 1 : -1;
   if (fx.length < 400 && Math.random() < .6) fx.push({ kind: "dust", x: u.x - c.dx * 14, y: u.y + u.t.r - 4, life: .45 });
-  const trample = hasUU(tm, "cav", "trample");
+  const bonus = hasUU(tm, "cav", "power") ? POWER_DMG : 0;
   let block = null;
   near(u.x, u.y, u.t.r + CHARGE_W + 20, o => {
     if (!o.alive || o.team === u.team || c.hit.has(o) || Math.hypot(o.x - u.x, o.y - u.y) > u.t.r + o.t.r + 4) return;
     if (o.t.taunt && !block) { block = o; return; }
-    c.hit.add(o); hit(u, o, CHARGE_PATH + (trample ? TRAMPLE_DMG : 0));
-    // trample (research): thrown aside, away from the line
-    if (trample && o.alive) { const side = (o.x - u.x) * -c.dy + (o.y - u.y) * c.dx >= 0 ? 1 : -1;
+    c.hit.add(o); hit(u, o, CHARGE_PATH + bonus);
+    // trampled: thrown aside, away from the line
+    if (o.alive) { const side = (o.x - u.x) * -c.dy + (o.y - u.y) * c.dx >= 0 ? 1 : -1;
       const px = o.x - c.dy * side * TRAMPLE_PUSH, py = o.y + c.dx * side * TRAMPLE_PUSH; if (!walled(o.x, o.y, px, py)) { o.x = px; o.y = py; } }
   });
-  const end = target => { hit(u, target, CHARGE_HIT); shake = Math.max(shake, 3);
+  const end = target => { hit(u, target, CHARGE_HIT + bonus); shake = Math.max(shake, 3);
     fx.push({ kind: "pop", x: target.x, y: target.y, life: .35, color: tm.color, r: 22 }); u.charge = null; u.cd = .5; };
   if (block) return end(block);
   if (tg.alive && Math.hypot(tg.x - u.x, tg.y - u.y) < u.t.r + tg.t.r + 6) return end(tg);
@@ -916,12 +928,14 @@ function ability(u, dt) {
       if (n > cn) { cn = n; c = e; }
     }
     u.ab = t.abCd;
-    const cx = c.x, cy = c.y;
-    near(cx, cy, t.abR, o => {
-      if (o.team !== u.team && o.alive && !o.t.strat && Math.hypot(o.x - cx, o.y - cy) < t.abR) o.weak = time + t.dur; // weakened: slowed and fragile
-    });
-    if (FROST_DPS) fields.push({ team: u.team, x: cx, y: cy, r: t.abR, dps: FROST_DPS, life: t.dur, src: { team: u.team, type: "hex", t } });
-    fx.push({ kind: "stasis", x: cx, y: cy, life: t.dur, dur: t.dur, r: t.abR, color: teams[u.team].color, sx: u.x, sy: u.y });
+    const cx = c.x, cy = c.y, tm = teams[u.team], grow = hasUU(tm, "hex", "grow"), dur = t.dur + (grow ? FROST_GROW_DUR : 0);
+    // flash freeze (research): everything caught at the cast is stunned for a moment
+    if (hasUU(tm, "hex", "stun")) near(cx, cy, t.abR, o => { if (o.team !== u.team && o.alive && !o.t.strat && Math.hypot(o.x - cx, o.y - cy) < t.abR) o.stunT = time + FROST_STUN; });
+    const vis = { kind: "stasis", x: cx, y: cy, life: dur, dur, r: t.abR * (grow ? FROST_GROW : 1), cur: grow ? 1 / FROST_GROW : 1, color: tm.color, sx: u.x, sy: u.y };
+    // the field weakens whoever is inside, newcomers included, until it fades; a growing field spreads to 1.5x its radius
+    frosts.push({ team: u.team, x: cx, y: cy, r0: t.abR, grow, life: dur, dur, vis });
+    if (FROST_DPS) fields.push({ team: u.team, x: cx, y: cy, r: t.abR, dps: FROST_DPS, life: dur, src: { team: u.team, type: "hex", t } });
+    fx.push(vis);
   }
 }
 
@@ -979,6 +993,7 @@ function update(dt) {
     const team = teams[u.team], t = u.t;
     u.cd -= dt;
     if (u.charge) { chargeStep(u, dt); continue; }
+    if (u.stunT > time || u.iceT > time) { u.mv = false; continue; } // stunned or frozen in its own ice: does nothing
     if (u.type === "sq" && u.hp < t.hp && hasUU(team, "sq", "regen")) u.hp = Math.min(t.hp, u.hp + t.hp * REGEN * dt);
     // a fresh move order makes units ignore fights until they arrive
     const [rx, ry] = targetPoint(team, u);
@@ -1186,6 +1201,14 @@ function update(dt) {
     if (!u.alive && !u.t.summon) teams[u.team].count--;
     return u.alive;
   });
+  // frost fields: weaken every non-strategic enemy inside until the field fades
+  for (const z of frosts) {
+    z.life -= dt;
+    const r = z.r0 * (z.grow ? 1 + (FROST_GROW - 1) * Math.min(1, (z.dur - z.life) / z.dur) : 1);
+    if (z.grow) z.vis.cur = r / (z.r0 * FROST_GROW);
+    near(z.x, z.y, r, o => { if (o.alive && o.team !== z.team && !o.t.strat && Math.hypot(o.x - z.x, o.y - z.y) < r) o.weak = Math.max(o.weak || 0, time + z.life); });
+  }
+  frosts = frosts.filter(z => z.life > 0);
   // burning fields: damage every enemy unit standing inside (structures are not affected)
   for (const f of fields) {
     if (f.warn > 0) { f.warn -= dt; continue; } // telegraph: marked, not burning yet
@@ -2422,7 +2445,7 @@ function drawFrost(f, layer) {
   }
   const age = f.dur - f.life, grow = Math.min(1, age / .3), fade = Math.min(1, f.life / .35);
   if (layer === 0) { // the sheet spreads from the centre under the units: draw it clipped to a growing circle
-    ctx.save(); ctx.beginPath(); ctx.arc(f.x, f.y, f.r * grow, 0, 6.283); ctx.clip();
+    ctx.save(); ctx.beginPath(); ctx.arc(f.x, f.y, f.r * grow * (f.cur || 1), 0, 6.283); ctx.clip();
     ctx.globalAlpha = .72 * fade; const s = f.sheet, ww = s.width * P; ctx.drawImage(s, snap(f.x - ww / 2), snap(f.y - ww / 2), ww, ww);
     ctx.restore(); return;
   }
@@ -2889,6 +2912,8 @@ function draw() {
     if (hasBar) pbar(u.x, top - 3 * P, Math.max(20, u.t.r * 2), u.hp / u.t.hp);
     if (u.vulnT > time && u.vuln > 0) drawVuln(u, top, hasBar);
     if (u.shield) drawShield(u, top);
+    if (u.iceT > time) drawIceBlock(u, top);
+    else if (u.stunT > time) { ctx.fillStyle = "#ffe08a"; for (let j = 0; j < 3; j++) { const a = time * 6 + j * 2.09; ctx.fillRect(snap(u.x + Math.cos(a) * 8), snap(top - 4 + Math.sin(a) * 3), P, P); } }
   }
 
   // cleric souls: translucent team-tinted spirits hovering and fading out cleanly
@@ -3040,6 +3065,17 @@ function drawFirePit(f) {
   ctx.globalAlpha = 1;
 }
 
+// frost witch ice block: a translucent pale-blue crystal box over the figure with bright edges
+function drawIceBlock(u, top) {
+  const w = Math.max(14, u.t.r + 8), x0 = snap(u.x - w), x1 = snap(u.x + w), y0 = snap(top - 4), y1 = snap(u.y + u.t.r + 2);
+  ctx.globalAlpha = .45; ctx.fillStyle = "#bfeeff"; ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+  ctx.globalAlpha = .9; ctx.fillStyle = "#e6fbff";
+  ctx.fillRect(x0, y0, x1 - x0, P); ctx.fillRect(x0, y0, P, y1 - y0);
+  ctx.fillStyle = "#3aa2d8"; ctx.fillRect(x0, y1 - P, x1 - x0, P); ctx.fillRect(x1 - P, y0, P, y1 - y0);
+  ctx.fillStyle = "#ffffff"; ctx.fillRect(x0 + 2 * P, y0 + 2 * P, P, 3 * P); ctx.fillRect(x0 + 3 * P, y0 + 2 * P, P, P);
+  ctx.globalAlpha = 1;
+}
+
 // blacksmith shield: a thin bright pixel ring hugging the unit, glinting as it turns
 function drawShield(u, top) {
   const cy = (top + u.y + u.t.r) / 2, rx = Math.max(12, u.t.r + 6), ry = Math.max(14, (u.y + u.t.r - top) / 2 + 4), n = 14;
@@ -3083,12 +3119,12 @@ const TIPS = { tri: "기본 원거리 유닛.",
   dia: "1초 장전 후 지점 포격. 착탄 지점(반경 95, 경고 표시)의 모든 적에게 피해, 가장자리는 50%. 건물에 4.5배.",
   snipe: "전략 유닛을 우선 조준. 쏘기 전 0.5초 멈춰 조준.",
   star: "적이 몰린 곳에 번개 폭풍 (4초, 반경 80, 초당 30). 쿨타임 6초. 중첩 안 됨.",
-  hex: "적이 몰린 곳에 서리장 (5초). 이속 -50%, 받는 피해 +50%, 주는 피해 -40%. 전략 유닛은 면역.",
+  hex: "적이 몰린 곳에 서리장 (4초, 반경 105). 안의 적은 이속 -50%, 받는 피해 +50%, 주는 피해 -40%. 전략 유닛은 면역.",
   zerk: "빠른 근접 돌격병. 주변 적에게 60% 광역 피해.",
   necro: "공격 없음. 1.5초마다 해골 소환 (체력 20, 20초 유지, 1기당 8 · 진영당 40). 해골은 인구 0, 처치 보상 없음.",
   heal: "공격 없음. 주변 아군 2기를 초당 6 회복.",
   skelA: "강령술사가 소환하는 해골 궁수.",
-  cav: "말 탄 중장갑 돌격병. 10초마다 거리 80~260의 주요 유닛에게 일직선 돌격 (폭풍술사·서리마녀 > 투석기·저격수 > 사제·강령술사 순). 경로 피해 10, 대상 피해 60. 방패병이 막으면 방패병이 대신 맞음.",
+  cav: "말 탄 중장갑 돌격병. 10초마다 거리 80~260의 주요 유닛에게 일직선 돌격 (폭풍술사·서리마녀 > 투석기·저격수 > 사제·강령술사 순). 경로의 적은 피해 15를 받고 옆으로 밀려남, 대상 피해 60. 방패병이 막으면 방패병이 대신 맞음. 맞을 때마다 피해 -5 (중장갑).",
   smith: "8초마다 주변 아군 2기에게 공격 1회를 막는 보호막. 지속 피해(폭풍 등)는 못 막음.",
   atk: "병사·해골 공격력 +15%. 구매 유닛은 제외. 최대 5단계.",
   def: "병사·해골 받는 피해 -10%, 성·수호탑 -8%. 구매 유닛은 제외. 최대 5단계.",
