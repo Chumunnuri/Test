@@ -72,6 +72,20 @@
   @media (hover: none) { #tip { display: none !important; } }
   #hud .buy span small { display: none; } body.m .buy span small { display: inline; }
   #pop::after { content: " · " attr(data-tip); font-weight: 400; }
+  .buy .ub { position: absolute; left: -7px; bottom: -8px; font: 700 10px/1 var(--px); font-style: normal; background: var(--gold); color: var(--ink);
+    border: 2px solid var(--ink); padding: 2px 3px; cursor: pointer; }
+  .buy .ub:hover { background: #fff3cf; } .buy .ub.all { background: #9fdc7a; }
+  .buy:disabled .ub { filter: none; }
+  #uupg { position: fixed; z-index: 4; display: none; width: 250px; padding: 8px; flex-direction: column; gap: 6px; }
+  #uupg.show { display: flex; }
+  #uupg .hd { display: flex; align-items: center; gap: 6px; font: 700 14px/1 var(--px); color: var(--gold); }
+  #uupg .hd img { width: 26px; height: 26px; } #uupg .hd b { flex: 1; }
+  #uupg .x { background: none; border: 0; color: var(--parch); font-size: 14px; cursor: pointer; }
+  #uupg .ug { display: grid; grid-template-columns: 1fr auto; gap: 2px 6px; text-align: left; padding: 5px 7px; cursor: pointer; font: inherit;
+    background: var(--parch); color: var(--ink); border: 3px solid var(--ink); box-shadow: inset -2px -2px 0 var(--parch2); }
+  #uupg .ug b { font: 700 13px/1.1 var(--px); } #uupg .ug span { font: 700 12px/1.1 var(--px); color: #6a4f36; }
+  #uupg .ug small { grid-column: span 2; font-size: 11px; line-height: 1.3; color: #4a3826; }
+  #uupg .ug:disabled { filter: grayscale(.7) brightness(.8); cursor: default; } #uupg .ug.done { filter: none; background: #cfe9bf; }
   #pop { font: 700 12px/1.2 var(--px); color: var(--parch); padding: 0 6px; white-space: nowrap; }
   #pop.up1 { color: #ffe39a; } #pop.up2 { color: #ffb35a; } #pop.up3 { color: #ff7a6a; } #pop.near { text-decoration: underline; }
   .buy span.dear { color: #b3402f; }
@@ -167,6 +181,7 @@
 <div id="railR"><div id="upgBox" class="card"></div><div id="cam"><button id="camHome">내 성</button><button id="camAll">전체</button></div></div>
 <div id="rotate"><i>⟳</i>휴대폰을 가로로 돌려 주세요</div>
 <div id="tip" class="card"></div>
+<div id="uupg" class="card"></div>
 <div id="help">좌클릭(모바일은 탭) = 그곳으로 이동, 가는 길엔 붙은 적만 상대 · 적 유닛 좌클릭 = 집중 공격 · 적 성 좌클릭 = 공격 (수호탑 2개를 먼저 부숴야 성이 맞음) · 내 성 좌클릭 = 방어 · 옆 성은 숲에 막혀 중앙을 돌아감 · 우클릭 드래그 = 화면 이동 · 휠/핀치 = 확대 · 0 = 전체 보기 · P = 일시정지</div>
 <div id="menu" class="show"><div class="card">
   <div class="pg on" id="pgMain">
@@ -324,7 +339,7 @@ function init() {
     const a = Math.PI / 2 + STEP * i; // player at bottom
     return { id: i, color, name: NAMES[i], x: CX + Math.cos(a) * RING, y: CY + Math.sin(a) * RING,
       hp: BASE_HP, alive: true, isBase: true, money: 0, spawnT: Math.random() * SPAWN_EVERY, count: 0,
-      want: null, tcd: 0, target: "center", aiT: 8 + Math.random() * 10, atk: 0, def: 0, spd: 0, mov: 0, eco: 0 };
+      want: null, tcd: 0, target: "center", aiT: 8 + Math.random() * 10, atk: 0, def: 0, spd: 0, mov: 0, eco: 0, uu: {}, bought: {} };
   });
   units = []; projs = []; fx = []; fields = []; time = 0;
   towers = [];
@@ -347,8 +362,29 @@ function spawn(team, type) {
   const t = TYPES[type];
   const a = Math.random() * Math.PI * 2;
   units.push({ team: team.id, type, t, x: team.x + Math.cos(a) * (BASE_R + 6), y: team.y + Math.sin(a) * (BASE_R + 6),
-    hp: t.hp, cd: Math.random() * t.cd, ab: t.abCd || 0, alive: true, moving: true, jx: (Math.random() - .5) * 80, jy: (Math.random() - .5) * 80 });
+    hp: t.hp, cd: Math.random() * t.cd, ab: t.abCd || 0, alive: true, moving: true, jx: (Math.random() - .5) * 80, jy: (Math.random() - .5) * 80,
+    rb: type === "tri" && hasUU(team, "tri", "range") ? ARCHER_RANGE : 0 });
   team.count++;
+}
+
+// ---------- unit upgrades: one-time research per unit type ----------
+const UNIT_UPG = {
+  tri: [{ id: "cheap", name: "보급 개선", cost: 120, desc: "궁수 가격 -10원" },
+        { id: "range", name: "장궁", cost: 150, desc: "궁수 사거리 +30 (130 → 160)" },
+        { id: "weak", name: "약화 화살", cost: 220, desc: "궁수에게 맞을 때마다 받는 피해 +3% (최대 +60%), 10초 지속" }],
+  sq:  [{ id: "thorns", name: "가시 갑옷", cost: 150, desc: "기사를 때린 적이 고정 피해 5를 돌려받음" },
+        { id: "charge", name: "돌진", cost: 200, desc: "가까운 적에게 짧게 돌진 (8초마다). 전략 유닛을 최우선으로 노림" },
+        { id: "aura", name: "방어 오라", cost: 220, desc: "주변 아군이 받는 피해 -1 (기사마다 중첩)" }],
+};
+const hasUU = (team, type, id) => !!team.uu[type + "." + id];
+const ARCHER_RANGE = 30, THORNS = 5, AURA_R = 60, WEAK_STEP = .03, WEAK_MAX = .6, WEAK_DUR = 10;
+const CHARGE_R = 130, CHARGE_CD = 8, CHARGE_T = .3, CHARGE_SPEED = 4;
+function researchUnit(team, type, id) {
+  const u = UNIT_UPG[type].find(x => x.id === id);
+  if (!team.alive || hasUU(team, type, id) || team.money < u.cost) return false;
+  team.money -= u.cost; team.uu[type + "." + id] = true;
+  if (type === "tri" && id === "range") for (const o of units) if (o.team === team.id && o.type === "tri") o.rb = ARCHER_RANGE;
+  return true;
 }
 
 // ---------- supply and upkeep (warcraft-style) ----------
@@ -361,11 +397,12 @@ const UPKEEP = [{ upTo: 20, price: 1, spawn: 1, name: "없음" }, { upTo: 40, pr
 const supply = team => units.reduce((a, u) => a + (u.alive && u.team === team.id ? POP[u.type] || 0 : 0), 0);
 const upkeepOf = pop => UPKEEP.findIndex(s => pop <= s.upTo);
 // price of the next unit of this type: the step the army will be in once it's bought
-const unitCost = (team, type, pop = supply(team)) => { const st = UPKEEP[Math.max(0, upkeepOf(pop + POP[type]))]; return Math.round(TYPES[type].cost * st.price / 5) * 5; };
+const baseCost = (team, type) => TYPES[type].cost - (type === "tri" && hasUU(team, "tri", "cheap") ? 10 : 0);
+const unitCost = (team, type, pop = supply(team)) => { const st = UPKEEP[Math.max(0, upkeepOf(pop + POP[type]))]; return Math.round(baseCost(team, type) * st.price / 5) * 5; };
 function buy(team, type) {
   const t = TYPES[type], pop = supply(team), c = unitCost(team, type, pop);
   if (!team.alive || team.money < c || pop + POP[type] > POP_MAX) return false;
-  team.money -= c;
+  team.money -= c; team.bought[type] = (team.bought[type] || 0) + 1;
   spawn(team, type);
   return true;
 }
@@ -432,6 +469,16 @@ function hit(attacker, victim, dmg, dot) {
   }
   if (victim.t.strat && attacker.t.vsStrat) dmg *= attacker.t.vsStrat;
   if (victim.weak > time) dmg *= WEAK_TAKE; // weakened units take extra damage
+  // weakening arrows: every archer hit stacks +3% damage taken (max +60%) for 10 s
+  if (victim.vulnT > time) dmg *= 1 + victim.vuln; else victim.vuln = 0;
+  if (!dot && attacker.type === "tri" && hasUU(teams[attacker.team], "tri", "weak")) { victim.vuln = Math.min(WEAK_MAX, victim.vuln + WEAK_STEP); victim.vulnT = time + WEAK_DUR; }
+  // knights' defence aura: every aura knight nearby shaves 1 off each hit (never below 20% of the hit)
+  if (!dot && hasUU(teams[victim.team], "sq", "aura")) {
+    let n = 0; near(victim.x, victim.y, AURA_R, o => { if (o.alive && o.team === victim.team && o.type === "sq" && Math.hypot(o.x - victim.x, o.y - victim.y) < AURA_R) n++; });
+    if (n) dmg = Math.max(dmg * .2, dmg - n);
+  }
+  // thorns: whoever hits a knight takes a flat 5 back
+  if (!dot && victim.type === "sq" && attacker.hp !== undefined && attacker.alive && hasUU(teams[victim.team], "sq", "thorns")) hit(victim, attacker, THORNS, true);
   const home = teams[victim.team], atHome = home.alive && Math.hypot(victim.x - home.x, victim.y - home.y) < TURRET_R;
   if (atHome) dmg *= 1 - HOME_DEF;
   victim.hp -= dmg * (1 - .1 * home.def);
@@ -486,6 +533,12 @@ function aiThink(team, dt) {
       let x = Math.random() * AI_TOTAL;
       for (const [k, w] of AI_WEIGHTS) { if ((x -= w) <= 0) { team.want = k; break; } }
     }
+    // unit research: once a team fields a few of a type, it sometimes buys that type's upgrades
+    if (Math.random() < .25) {
+      const opts = [];
+      for (const ty in UNIT_UPG) { if ((team.bought[ty] || 0) >= 3) for (const g of UNIT_UPG[ty]) if (!hasUU(team, ty, g.id)) opts.push(ty + "." + g.id); }
+      if (opts.length) team.want = "uu:" + opts[Math.floor(Math.random() * opts.length)];
+    }
     // upkeep-aware: near the supply cap or in a pricey step, put more of the money into upgrades
     if (team.want && POP[team.want]) {
       const pop = supply(team), st = upkeepOf(pop + POP[team.want]);
@@ -493,10 +546,14 @@ function aiThink(team, dt) {
     }
   }
   const w = team.want, isUpg = w === "atk" || w === "def" || w === "spd" || w === "mov" || w === "eco";
+  if (w && w.startsWith("uu:")) { const [ty, id] = w.slice(3).split("."); const g = UNIT_UPG[ty].find(x => x.id === id);
+    if (hasUU(team, ty, id)) team.want = null; else if (team.money >= g.cost) { researchUnit(team, ty, id); team.want = null; }
+  } else {
   const cost = isUpg ? upgCost(team[w], w) : unitCost(team, w);
   if (team.money >= cost) {
     if (!(isUpg ? upgrade(team, w) : buy(team, w))) team.want = null; // at limit/max: choose again
     else team.want = null;
+  }
   }
 
   team.aiT -= dt;
@@ -673,12 +730,12 @@ function update(dt) {
     }
     // find nearest enemy unit in aggro range
     // while moving, only fight what is right next to us (ranged units shoot on the move)
-    const reach = (t.range || (t.r + 3));
-    let best = null, bd = u.moving ? reach + 25 : AGGRO + t.range, bp = bd;
+    const range = t.range + (u.rb || 0), reach = (range || (t.r + 3));
+    let best = null, bd = u.moving ? reach + 25 : AGGRO + range, bp = bd;
     near(u.x, u.y, bd, o => {
       if (o.team === u.team || !o.alive || walled(u.x, u.y, o.x, o.y)) return;
       // leash: after arriving, only fight enemies near the rally point, then come back
-      if (!u.moving && Math.hypot(o.x - rx, o.y - ry) > LEASH + t.range) return;
+      if (!u.moving && Math.hypot(o.x - rx, o.y - ry) > LEASH + range) return;
       const d = Math.hypot(o.x - u.x, o.y - u.y) - o.t.r;
       const pd = d - (t.vsStrat && o.t.strat ? 250 : 0) - (o.t.taunt && !t.vsStrat ? o.t.taunt : 0);
       if (pd < bp) { bp = pd; bd = d; best = o; }
@@ -705,6 +762,14 @@ function update(dt) {
     // focus order: everyone goes for the clicked enemy unit; ranged units stop at their own range
     const foc = team.target && team.target.unit;
     if (foc && foc.alive) { u.moving = false; best = foc; bd = Math.hypot(foc.x - u.x, foc.y - u.y) - foc.t.r; }
+    // knight charge: a short dash at a nearby enemy, strategic units first; it stays on that target for a few seconds
+    if (u.type === "sq" && hasUU(team, "sq", "charge") && !(u.ccd > time)) {
+      let tg = null, tgd = CHARGE_R + 40;
+      near(u.x, u.y, CHARGE_R + 40, o => { if (o.alive && o.team !== u.team && o.t.strat && !walled(u.x, u.y, o.x, o.y)) { const d = Math.hypot(o.x - u.x, o.y - u.y); if (d < tgd) { tgd = d; tg = o; } } });
+      if (!tg && best && !best.isBase && bd > 30 && bd < CHARGE_R) tg = best;
+      if (tg) { u.lock = tg; u.lockT = time + 3; u.dashT = time + CHARGE_T; u.ccd = time + CHARGE_CD; fx.push({ kind: "dash", x: u.x, y: u.y, tx: tg.x, ty: tg.y, life: .35, color: team.color }); }
+    }
+    if (u.lock && u.lock.alive && u.lockT > time) { u.moving = false; best = u.lock; bd = Math.hypot(best.x - u.x, best.y - u.y) - best.t.r; }
     let tx, ty;
     // healers never pick fights: remember the closest enemy only to keep away from it
     const support = t.ability === "heal";
@@ -768,7 +833,7 @@ function update(dt) {
     let vx = 0, vy = 0;
     if (tx !== null) {
       const d = Math.hypot(tx - u.x, ty - u.y) || 1;
-      const sp = t.speed * (1 + .15 * team.mov) * (u.weak > time ? .5 : 1);
+      const sp = t.speed * (1 + .15 * team.mov) * (u.weak > time ? .5 : 1) * (u.dashT > time ? CHARGE_SPEED : 1);
       vx = (tx - u.x) / d * sp; vy = (ty - u.y) / d * sp;
     }
     // separation
@@ -2176,6 +2241,9 @@ function draw() {
         ctx.fillStyle = j % 3 === 0 ? "#ffffff" : j % 3 === 1 ? "#ffd85a" : "#e86a50";
         ctx.fillRect(sx, sy, P, P);
       }
+    } else if (f.kind === "dash") { // placeholder charge streak (art pass pending)
+      const k = 1 - f.life / .35; ctx.globalAlpha = 1 - k; ctx.fillStyle = "#fff6dc";
+      for (let j = 0; j < 6; j++) { const q = j / 6; ctx.fillRect(snap(f.x + (f.tx - f.x) * q * .6) - P, snap(f.y + (f.ty - f.y) * q * .6) - P, 2 * P, 2 * P); }
     } else if (f.kind === "stasis") { drawFrost(f, 1);
     } else if (f.kind === "order") {
       const k = 1 - f.life / .5, r = 20 * (1 - k) + 6;
@@ -2239,7 +2307,7 @@ function tipHtml(k) {
     const bar = (v, max) => `<span class="bar"><i style="width:${Math.min(100, v / max * 100)}%"></i></span>`;
     return `<div class="hd">${unitImg(k)}<b>${NAMES_K[k]}</b><span class="tag${t.strat ? " s" : ""}">${t.strat ? "전략" : t.vsStrat ? "정예" : "유닛"} · 인구 ${POP[k]}</span></div>
       <div class="grid">
-        <span>가격</span><span>${unitCost(me, k)}원${unitCost(me, k) > t.cost ? " (기본 " + t.cost + ", 유지비)" : ""} · 처치 시 상대 +${t.reward}원</span>
+        <span>가격</span><span>${unitCost(me, k)}원${unitCost(me, k) > baseCost(me, k) ? " (기본 " + baseCost(me, k) + ", 유지비)" : ""} · 처치 시 상대 +${t.reward}원</span>
         <span>체력 ${t.hp}</span>${bar(t.hp, 900)}
         <span>초당 피해 ${dps}</span>${bar(t.dmg / t.cd || 0, 20)}
         <span>사거리 ${t.range || "근접"}</span>${bar(t.range || 10, 270)}
@@ -2262,9 +2330,41 @@ function showTip(b) {
   tipEl.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + "px";
   tipEl.style.top = (r.bottom + 8) + "px";
 }
+// ---------- unit research popover: the small ▲ badge on a unit button ----------
+const uupgEl = document.getElementById("uupg");
+let uupgType = null, uupgKey = "";
+function openUnitUpg(type, b) {
+  if (uupgType === type) return closeUnitUpg();
+  uupgType = type; uupgKey = ""; renderUnitUpg(); uupgEl.classList.add("show");
+  const r = b.getBoundingClientRect(), w = uupgEl.offsetWidth, h = uupgEl.offsetHeight;
+  const m = document.body.classList.contains("m");
+  uupgEl.style.left = (m ? r.right + 8 : Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2))) + "px";
+  uupgEl.style.top = (m ? Math.max(6, Math.min(innerHeight - h - 6, r.top)) : r.bottom + 8) + "px";
+  tipEl.classList.remove("show");
+}
+function closeUnitUpg() { uupgType = null; uupgEl.classList.remove("show"); }
+function renderUnitUpg() {
+  if (!uupgType) return;
+  const me = teams[PLAYER], key = uupgType + ":" + me.money + ":" + Object.keys(me.uu).join();
+  if (key === uupgKey) return; uupgKey = key;
+  uupgEl.innerHTML = `<div class="hd">${unitImg(uupgType)}<b>${NAMES_K[uupgType]} 연구</b><button class="x" aria-label="닫기">✕</button></div>` +
+    UNIT_UPG[uupgType].map(g => { const done = hasUU(me, uupgType, g.id);
+      return `<button class="ug${done ? " done" : ""}" data-id="${g.id}" ${done || me.money < g.cost || !me.alive ? "disabled" : ""}><b>${g.name}</b><span>${done ? "완료" : g.cost + "원"}</span><small>${g.desc}</small></button>`; }).join("");
+}
+uupgEl.addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.classList.contains("x")) return closeUnitUpg();
+  if (b.dataset.id && researchUnit(teams[PLAYER], uupgType, b.dataset.id)) renderUnitUpg();
+});
+addEventListener("pointerdown", e => { if (uupgType && !uupgEl.contains(e.target) && !e.target.closest(".ub")) closeUnitUpg(); });
 btns.forEach(b => {
   const k = b.dataset.type || b.dataset.upg;
   b.querySelector("i").innerHTML = b.dataset.type ? unitImg(k) : upgImg(k);
+  if (b.dataset.type && UNIT_UPG[k]) {
+    const ub = document.createElement("em"); ub.className = "ub"; ub.textContent = "▲"; ub.title = "유닛 연구";
+    ub.addEventListener("click", e => { e.stopPropagation(); openUnitUpg(k, b); });
+    b.appendChild(ub);
+  }
   b.onclick = () => { b.dataset.type ? buy(teams[PLAYER], k) : upgrade(teams[PLAYER], k); if (tipBtn === b) showTip(b); };
   b.addEventListener("mouseenter", () => showTip(b));
   b.addEventListener("mouseleave", () => { tipEl.classList.remove("show"); tipBtn = null; });
@@ -2296,10 +2396,12 @@ function hud() {
     } else {
       const k = b.dataset.type, c = unitCost(me, k, pop), full = pop + POP[k] > POP_MAX;
       const html = full ? "인구 초과" : `${c}원<small> · 인구${POP[k]}</small>`; if (span.innerHTML !== html) span.innerHTML = html;
-      span.classList.toggle("dear", c > TYPES[k].cost);
+      span.classList.toggle("dear", c > baseCost(me, k));
       b.disabled = !me.alive || me.money < c || full;
     }
   });
+  renderUnitUpg();
+  for (const b of btns) { const ub = b.querySelector(".ub"); if (ub) { const k = b.dataset.type, n = UNIT_UPG[k].filter(g => hasUU(me, k, g.id)).length; const txt = n ? "▲" + n : "▲"; if (ub.textContent !== txt) ub.textContent = txt; ub.classList.toggle("all", n === UNIT_UPG[k].length); } }
   targetEl.textContent = "목표: " + (me.target === "center" ? "중앙 광장" : me.target === "home" ? "내 기지 방어" : typeof me.target === "object" ? (me.target.unit ? "집중 공격" : "지정 위치") : teams[me.target].name + " 성");
 }
 
