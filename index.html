@@ -70,6 +70,12 @@
   #tip .lv i.on { background: var(--gold); }
   #tip .lv i.nx { background: repeating-linear-gradient(90deg, var(--gold) 0 2px, var(--wood2) 2px 4px); }
   @media (hover: none) { #tip { display: none !important; } }
+  #hud .buy span small { display: none; } body.m .buy span small { display: inline; }
+  #pop::after { content: " · " attr(data-tip); font-weight: 400; }
+  #pop { font: 700 12px/1.2 var(--px); color: var(--parch); padding: 0 6px; white-space: nowrap; }
+  #pop.up1 { color: #ffe39a; } #pop.up2 { color: #ffb35a; } #pop.up3 { color: #ff7a6a; } #pop.near { text-decoration: underline; }
+  .buy span.dear { color: #b3402f; }
+  body.m #railL #pop { grid-column: span 2; text-align: center; font-size: 10px; padding: 0 0 3px; white-space: normal; }
   /* ---------- menu: title, new game, options, controls, pause, result ---------- */
   #menu { position: fixed; inset: 0; z-index: 5; display: none; align-items: center; justify-content: center; background: rgba(20,14,26,.62); }
   #menu.show { display: flex; }
@@ -140,6 +146,7 @@
   <button id="fold" title="패널 접기/펴기 (Tab)">▲</button>
   <button id="menuBtn" title="메뉴 (Esc)">☰</button>
   <span id="money"></span>
+  <span id="pop" title="구매한 유닛의 인구수. 20/40/60을 넘을 때마다 유닛 가격이 오르고 병사 생산이 느려져요"></span>
   <button class="buy" data-type="tri"><i></i><b>궁수</b><span></span><kbd>1</kbd></button>
   <button class="buy" data-type="sq"><i></i><b>기사</b><span></span><kbd>2</kbd></button>
   <button class="buy" data-type="heal"><i></i><b>사제</b><span></span><kbd>3</kbd></button>
@@ -229,14 +236,14 @@ const TYPES = {
   sq:    { shape: "square",   r: 24, hp: 380, dmg: 18, cd: 1.0, range: 0,   speed: 66, cost: 60, reward: 15, baseMul: 1, proj: false, taunt: 70, aoeRes: .3 },
   dia:   { shape: "diamond",  r: 13, hp: 110, dmg: 18, cd: 1.6, range: 200, speed: 42, cost: 80, reward: 15, baseMul: 6, proj: true },
   // counter unit: very long range, huge bonus damage vs strategic units
-  snipe: { shape: "reticle",  r: 10, hp: 80,  dmg: 18, cd: 2.0, range: 290, speed: 50, cost: 150, reward: 40, baseMul: .5, proj: true, vsStrat: 7, limit: 3 },
+  snipe: { shape: "reticle",  r: 10, hp: 80,  dmg: 18, cd: 2.0, range: 290, speed: 50, cost: 150, reward: 40, baseMul: .5, proj: true, vsStrat: 7 },
   // strategic weapons: expensive, max 2 each per team, special abilities
-  star:  { shape: "star",     r: 20, hp: 550, dmg: 10, cd: 0.9, range: 250,  speed: 40, cost: 250, reward: 60, baseMul: 1, proj: true, strat: true, limit: 2,
+  star:  { shape: "star",     r: 20, hp: 550, dmg: 10, cd: 0.9, range: 250,  speed: 40, cost: 250, reward: 60, baseMul: 1, proj: true, strat: true,
            ability: "storm", abCd: 6, abR: 80, castR: 240, dps: 30, dur: 4 },
-  hex:   { shape: "hexagon",  r: 18, hp: 300, dmg: 20, cd: 1.0, range: 200, speed: 44, cost: 220, reward: 50, baseMul: 1, proj: true, strat: true, limit: 2,
+  hex:   { shape: "hexagon",  r: 18, hp: 300, dmg: 20, cd: 1.0, range: 200, speed: 44, cost: 220, reward: 50, baseMul: 1, proj: true, strat: true,
            ability: "stasis", abCd: 6, abR: 120, castR: 220, dur: 5 },
   // berserker: the fastest thing on the field, melee cleave that shreds packed backlines; folds to knights and frost
-  zerk:  { shape: "axe",      r: 14, hp: 340, dmg: 22, cd: 1.1, range: 0,   speed: 95, cost: 120, reward: 0, baseMul: 1, proj: false, limit: 3, cleaveR: 30, cleave: .6 },
+  zerk:  { shape: "axe",      r: 14, hp: 340, dmg: 22, cd: 1.1, range: 0,   speed: 95, cost: 120, reward: 0, baseMul: 1, proj: false, cleaveR: 30, cleave: .6 },
   // support: no attack, keeps nearby wounded allies alive
   heal:  { shape: "cross",    r: 11, hp: 45,  dmg: 0,  cd: 1.0, range: 110, speed: 45, cost: 75, reward: 0, baseMul: 0, proj: false,
            ability: "heal", abCd: 1, abR: 140, abHeal: 6, targets: 2 },
@@ -344,11 +351,21 @@ function spawn(team, type) {
   team.count++;
 }
 
+// ---------- supply and upkeep (warcraft-style) ----------
+// every bought unit takes supply; the auto-spawned footmen don't. past each step, new units cost more
+// and the free footman stream slows down, so a huge elite army is possible but increasingly expensive
+const POP = { tri: 1, sq: 2, heal: 2, dia: 3, zerk: 3, snipe: 3, hex: 4, star: 5 };
+const POP_MAX = 80;
+const UPKEEP = [{ upTo: 20, price: 1, spawn: 1, name: "없음" }, { upTo: 40, price: 1.2, spawn: .8, name: "낮음" },
+  { upTo: 60, price: 1.45, spawn: .6, name: "보통" }, { upTo: POP_MAX, price: 1.75, spawn: .4, name: "높음" }];
+const supply = team => units.reduce((a, u) => a + (u.alive && u.team === team.id ? POP[u.type] || 0 : 0), 0);
+const upkeepOf = pop => UPKEEP.findIndex(s => pop <= s.upTo);
+// price of the next unit of this type: the step the army will be in once it's bought
+const unitCost = (team, type, pop = supply(team)) => { const st = UPKEEP[Math.max(0, upkeepOf(pop + POP[type]))]; return Math.round(TYPES[type].cost * st.price / 5) * 5; };
 function buy(team, type) {
-  const t = TYPES[type];
-  if (!team.alive || team.money < t.cost) return false;
-  if (t.limit && units.filter(u => u.alive && u.team === team.id && u.type === type).length >= t.limit) return false;
-  team.money -= t.cost;
+  const t = TYPES[type], pop = supply(team), c = unitCost(team, type, pop);
+  if (!team.alive || team.money < c || pop + POP[type] > POP_MAX) return false;
+  team.money -= c;
   spawn(team, type);
   return true;
 }
@@ -469,9 +486,14 @@ function aiThink(team, dt) {
       let x = Math.random() * AI_TOTAL;
       for (const [k, w] of AI_WEIGHTS) { if ((x -= w) <= 0) { team.want = k; break; } }
     }
+    // upkeep-aware: near the supply cap or in a pricey step, put more of the money into upgrades
+    if (team.want && POP[team.want]) {
+      const pop = supply(team), st = upkeepOf(pop + POP[team.want]);
+      if (pop + POP[team.want] > POP_MAX || (st >= 2 && Math.random() < .25 * st)) team.want = ["atk", "def", "spd", "mov", "eco"][Math.floor(Math.random() * 5)];
+    }
   }
   const w = team.want, isUpg = w === "atk" || w === "def" || w === "spd" || w === "mov" || w === "eco";
-  const cost = isUpg ? upgCost(team[w], w) : TYPES[w].cost;
+  const cost = isUpg ? upgCost(team[w], w) : unitCost(team, w);
   if (team.money >= cost) {
     if (!(isUpg ? upgrade(team, w) : buy(team, w))) team.want = null; // at limit/max: choose again
     else team.want = null;
@@ -596,7 +618,7 @@ function update(dt) {
     if (!t.alive) continue;
     t.spawnT -= dt;
     if (t.spawnT <= 0) {
-      t.spawnT += SPAWN_EVERY / (1 + .2 * t.spd);
+      t.spawnT += SPAWN_EVERY / (1 + .2 * t.spd) / UPKEEP[Math.max(0, upkeepOf(supply(t)))].spawn;
       // the cap only counts free basic units, so buying an army never stops the stream
       if (units.filter(u => u.alive && u.team === t.id && u.type === "basic").length < UNIT_CAP) spawn(t, "basic");
     }
@@ -801,7 +823,9 @@ function update(dt) {
   for (const f of fields) {
     if (f.warn > 0) { f.warn -= dt; continue; } // telegraph: marked, not burning yet
     f.life -= dt;
-    near(f.x, f.y, f.r, o => { if (o.alive && o.team !== f.team && Math.hypot(o.x - f.x, o.y - f.y) < f.r + o.t.r * .5) hit(f.src, o, f.dps * dt * (o.t.aoeRes || 1), true); });
+    near(f.x, f.y, f.r, o => { if (o.alive && o.team !== f.team && Math.hypot(o.x - f.x, o.y - f.y) < f.r + o.t.r * .5) {
+      if (f.src.type === "star") { if (o.stormT === time) return; o.stormT = time; } // overlapping storms don't stack: one burn per tick
+      hit(f.src, o, f.dps * dt * (o.t.aoeRes || 1), true); } });
   }
   fields = fields.filter(f => f.life > 0);
   shake *= Math.pow(.02, dt); if (OPT.shake === "0") shake = 0;
@@ -822,7 +846,7 @@ function applyLayout() {
   if (m === document.body.classList.contains("m")) return;
   document.body.classList.toggle("m", m);
   const units = hudOrder.filter(b => b.dataset && b.dataset.type), upg = hudOrder.filter(b => b.dataset && b.dataset.upg);
-  if (m) { document.getElementById("cam").prepend(document.getElementById("menuBtn")); railL.append(money, ...units); document.getElementById("upgBox").append(...upg); document.getElementById("railR").prepend(score); }
+  if (m) { document.getElementById("cam").prepend(document.getElementById("menuBtn")); railL.append(money, document.getElementById("pop"), ...units); document.getElementById("upgBox").append(...upg); document.getElementById("railR").prepend(score); }
   else { hudEl.append(...hudOrder); document.body.insertBefore(score, railL); }
 }
 function resize() {
@@ -2179,13 +2203,13 @@ function draw() {
 }
 
 // ---------- HUD ----------
-const moneyEl = document.getElementById("money"), targetEl = document.getElementById("target");
+const popEl = document.getElementById("pop"), moneyEl = document.getElementById("money"), targetEl = document.getElementById("target");
 const btns = [...document.querySelectorAll(".buy")];
 const TIPS = { tri: "활을 쏘는 원거리 병사. 사거리 길고 빠름", sq: "큰 방패를 든 기사. 병사 다음으로 빠르고, 체력이 높고 덩치가 커서 부대를 넓게 벌려 줌. 근처 적이 기사를 먼저 노리고, 폭풍·투석기·광전사 같은 광역 피해는 30%만 받음", dia: "성벽 부수는 투석기: 성에 6배 피해, 사거리 김, 돌이 터지며 주변 유닛에도 피해. 성은 장갑이 있어 일반 유닛 피해는 35%만 들어감",
-  snipe: "정예 석궁 저격수: 사거리 290으로 폭풍 시전 거리보다 길고, 전략 유닛에게 7배 피해 (전략 유닛 우선 조준, 팀당 최대 3)",
-  star: "전략 · 폭풍술사: 사거리 240 안에서 적이 가장 몰린 곳에 4초간 번개 폭풍(반경 80, 초당 30 피해). 쿨타임 6초 (팀당 최대 2)",
-  hex: "전략 · 서리마녀: 적이 몰린 곳에 5초간 서리장. 안의 적은 이동속도 -50%, 받는 피해 +50%, 주는 피해 -40%. 사거리 200 (전략 유닛은 면역, 팀당 최대 2)",
-  zerk: "광전사: 가장 빠른 근접 돌격병. 도끼질이 주변 반경 30의 적에게도 60% 피해를 줘서 뭉친 궁수·사제를 쓸어버림. 기사(광역 피해 30%만 받음)와 서리장(감속)에 약함 (팀당 최대 3)",
+  snipe: "정예 석궁 저격수: 사거리 290으로 폭풍 시전 거리보다 길고, 전략 유닛에게 7배 피해 (전략 유닛 우선 조준)",
+  star: "전략 · 폭풍술사: 사거리 240 안에서 적이 가장 몰린 곳에 4초간 번개 폭풍(반경 80, 초당 30 피해). 쿨타임 6초. 폭풍끼리 겹쳐도 피해는 중첩되지 않음",
+  hex: "전략 · 서리마녀: 적이 몰린 곳에 5초간 서리장. 안의 적은 이동속도 -50%, 받는 피해 +50%, 주는 피해 -40%. 사거리 200 (전략 유닛은 면역)",
+  zerk: "광전사: 가장 빠른 근접 돌격병. 도끼질이 주변 반경 30의 적에게도 60% 피해를 줘서 뭉친 궁수·사제를 쓸어버림. 기사(광역 피해 30%만 받음)와 서리장(감속)에 약함",
   heal: "사제: 공격은 못 하지만 주변 아군 2기를 초당 6씩 회복 (사제끼리도 회복 가능)",
   atk: "모든 유닛 공격력 +15% (최대 5단계)", def: "모든 유닛 받는 피해 -10%, 기지 -8% (최대 5단계)",
   spd: "기본 유닛 생산 속도 +20% (최대 5단계)",
@@ -2211,9 +2235,9 @@ function tipHtml(k) {
   if (TYPES[k]) {
     const t = TYPES[k], dps = t.dmg ? (t.dmg / t.cd).toFixed(1) : "-";
     const bar = (v, max) => `<span class="bar"><i style="width:${Math.min(100, v / max * 100)}%"></i></span>`;
-    return `<div class="hd">${unitImg(k)}<b>${NAMES_K[k]}</b><span class="tag${t.strat ? " s" : ""}">${t.strat ? "전략 · 최대 " + t.limit : t.limit ? "정예 · 최대 " + t.limit : "유닛"}</span></div>
+    return `<div class="hd">${unitImg(k)}<b>${NAMES_K[k]}</b><span class="tag${t.strat ? " s" : ""}">${t.strat ? "전략" : t.vsStrat ? "정예" : "유닛"} · 인구 ${POP[k]}</span></div>
       <div class="grid">
-        <span>가격</span><span>${t.cost}원 · 처치 시 상대 +${t.reward}원</span>
+        <span>가격</span><span>${unitCost(me, k)}원${unitCost(me, k) > t.cost ? " (기본 " + t.cost + ", 유지비)" : ""} · 처치 시 상대 +${t.reward}원</span>
         <span>체력 ${t.hp}</span>${bar(t.hp, 900)}
         <span>초당 피해 ${dps}</span>${bar(t.dmg / t.cd || 0, 20)}
         <span>사거리 ${t.range || "근접"}</span>${bar(t.range || 10, 270)}
@@ -2257,6 +2281,9 @@ function hud() {
   renderScore();
   const me = teams[PLAYER];
   if (moneyEl.dataset.v !== String(me.money)) { moneyEl.dataset.v = me.money; moneyEl.innerHTML = COIN_IMG() + me.money; }
+  const pop = supply(me), st = Math.max(0, upkeepOf(pop));
+  const popTxt = `인구 ${pop}/${POP_MAX}`; popEl.dataset.tip = `유지비 ${UPKEEP[st].name}`;
+  if (popEl.textContent !== popTxt) { popEl.textContent = popTxt; popEl.className = "up" + st + (pop + 3 > UPKEEP[st].upTo && st < UPKEEP.length - 1 ? " near" : ""); }
   btns.forEach(b => {
     const span = b.querySelector("span");
     if (b.dataset.upg) {
@@ -2264,10 +2291,10 @@ function hud() {
       span.textContent = lv >= maxLv(b.dataset.upg) ? `Lv${lv} 최대` : `Lv${lv} · ${upgCost(lv, b.dataset.upg)}원`;
       b.disabled = !me.alive || lv >= maxLv(b.dataset.upg) || me.money < upgCost(lv, b.dataset.upg);
     } else {
-      const t = TYPES[b.dataset.type];
-      const n = t.limit ? units.filter(u => u.alive && u.team === PLAYER && u.type === b.dataset.type).length : 0;
-      span.textContent = `${t.cost}원` + (t.limit ? ` · ${n}/${t.limit}` : "");
-      b.disabled = !me.alive || me.money < t.cost || (t.limit && n >= t.limit);
+      const k = b.dataset.type, c = unitCost(me, k, pop), full = pop + POP[k] > POP_MAX;
+      const html = full ? "인구 초과" : `${c}원<small> · 인구${POP[k]}</small>`; if (span.innerHTML !== html) span.innerHTML = html;
+      span.classList.toggle("dear", c > TYPES[k].cost);
+      b.disabled = !me.alive || me.money < c || full;
     }
   });
   targetEl.textContent = "목표: " + (me.target === "center" ? "중앙 광장" : me.target === "home" ? "내 기지 방어" : typeof me.target === "object" ? (me.target.unit ? "집중 공격" : "지정 위치") : teams[me.target].name + " 성");
