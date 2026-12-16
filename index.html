@@ -367,7 +367,8 @@ const AI_WEIGHTS = [["tri", 20], ["sq", 13], ["zerk", 7], ["dia", 10], ["snipe",
   ["atk", 9], ["def", 9], ["spd", 9], ["mov", 7], ["eco", 6]];
 const AI_TOTAL = AI_WEIGHTS.reduce((s, [, w]) => s + w, 0);
 // steep curve: level 1 is cheap, stacking levels gets expensive fast (80, 180, 300, 440, 600)
-const UPG_PRICE = { atk: 35, def: 35, spd: 80, mov: 40 }; // atk/def/mov only lift the free units, so they cost less
+const ATK_STEP = .25; // +25% per level: level 1 already takes a soldier (30 hp) from 5 hits to 4
+const UPG_PRICE = { atk: 35, def: 42, spd: 80, mov: 40 }; // atk/def/mov only lift the free units, so they cost less
 const UPG_CURVE = [.9, 2.25, 3.75, 5.5, 7.5]; // cheap first level so an early upgrade is a real option
 // -10% on the old prices, rounded to 10
 const upgCost = (lv, kind) => kind === "eco" ? ECO_COST[Math.min(lv, 2)] : Math.round(Math.round(UPG_PRICE[kind] * UPG_CURVE[Math.min(lv, UPG_CURVE.length - 1)] / 5) * 5 * .9 / 10) * 10;
@@ -453,16 +454,16 @@ function spawn(team, type) {
 const UNIT_UPG = {
   tri: [{ id: "cheap", name: "보급 개선", cost: 110, desc: "궁수 가격 -10원." },
         { id: "range", name: "장궁", cost: 140, desc: "사거리 +30" },
-        { id: "weak", name: "약화 화살", cost: 200, desc: "맞은 적의 받는 피해 +3%, 최대 +60%. 10초 지속." }],
+        { id: "weak", name: "약화 화살", cost: 200, desc: "맞은 적의 받는 피해 +5%, 최대 +60%. 10초 지속." }],
   sq:  [{ id: "thorns", name: "가시 갑옷", cost: 140, desc: "근접 공격한 적에게 피해 3 반사." },
-        { id: "regen", name: "재생", cost: 140, desc: "매초 최대 체력의 1% 회복." },
+        { id: "regen", name: "재생", cost: 140, desc: "매초 최대 체력의 2% 회복." },
         { id: "aura", name: "방어 오라", cost: 200, desc: "주변 아군 받는 피해 -1. 중첩됨." }],
-  heal: [{ id: "triage", name: "다중 치유", cost: 140, desc: "치유 대상 2 → 3기." },
+  heal: [{ id: "triage", name: "다중 치유", cost: 140, desc: "치유 대상 2 → 4기." },
         { id: "power", name: "치유 강화", cost: 110, desc: "회복량 +33%." },
         { id: "soul", name: "영혼 잔류", cost: 180, desc: "죽으면 10초간 영혼으로 남아 치유. 공격받지 않음." }],
   star: [{ id: "chain", name: "연쇄 번개", cost: 200, desc: "기본 공격이 5번 튕김. 튕길 때마다 피해 -10%." },
         { id: "follow", name: "추적 폭풍", cost: 180, desc: "폭풍이 적을 천천히 따라감." },
-        { id: "quick", name: "폭풍 가속", cost: 230, desc: "폭풍 쿨타임 -25%." }],
+        { id: "quick", name: "폭풍 가속", cost: 180, desc: "폭풍 쿨타임 -25%." }],
   snipe: [{ id: "light", name: "마법사 사냥", cost: 180, desc: "경장 대상 피해 +100%." },
         { id: "range", name: "긴 조준경", cost: 160, desc: "사거리 +25%." },
         { id: "move", name: "무빙샷", cost: 200, desc: "조준 정지 없이 이동 중 사격." }],
@@ -473,28 +474,29 @@ const UNIT_UPG = {
         { id: "lance", name: "긴 돌격", cost: 160, desc: "돌격 사거리 260 → 340." },
         { id: "rally", name: "돌격 나팔", cost: 200, desc: "돌격할 때 출발 지점 주변 아군 이동속도 +60%, 3초." }],
   dia: [{ id: "quick", name: "빠른 장전", cost: 140, desc: "장전 1 → 0.5초." },
-        { id: "fire", name: "불구덩이", cost: 180, desc: "착탄 지점에 5초간 불구덩이 (반경 50), 매초 피해 3." },
+        { id: "fire", name: "불구덩이", cost: 200, desc: "착탄 지점에 5초간 불구덩이 (반경 50), 매초 피해 3." },
         { id: "plate", name: "보강 목재", cost: 140, desc: "받는 피해 -3." }],
   zerk: [{ id: "reach", name: "넓은 휘두르기", cost: 140, desc: "광역 공격 범위 +25%." },
-        { id: "drain", name: "피의 갈증", cost: 180, desc: "주 대상에게 준 피해의 30% 회복." },
+        { id: "drain", name: "피의 갈증", cost: 200, desc: "주 대상에게 준 피해의 30% 회복." },
         { id: "rush", name: "돌진", cost: 160, desc: "이동속도 +30%." }],
-  smith: [{ id: "more", name: "다중 단조", cost: 140, desc: "보호막 대상 2 → 3기." },
+  smith: [{ id: "more", name: "다중 단조", cost: 140, desc: "보호막 대상 2 → 3기, 쿨타임 8 → 6초." },
         { id: "tough", name: "강철 체력", cost: 140, desc: "대장장이 체력 +33%." },
         { id: "spike", name: "가시 방패", cost: 160, desc: "보호막을 때린 적에게 피해 10 반사." }],
   necro: [{ id: "blast", name: "시체 폭발", cost: 140, desc: "해골이 처치되면 폭발해 주변 적에게 피해 3." },
-        { id: "archer", name: "해골 궁수", cost: 180, desc: "6번째 소환마다 해골 궁수 소환." },
+        { id: "archer", name: "해골 궁수", cost: 180, desc: "4번째 소환마다 해골 궁수 소환." },
         { id: "rate", name: "빠른 소환", cost: 160, desc: "소환 속도 +25%." }],
 };
 const SMITH_HP = 1.33, SPIKE_DMG = 10;
 const ZERK_REACH = 1.25, ZERK_DRAIN = .3, ZERK_RUSH = .3;
-const BLAST_R = 28, BLAST_DMG = 3, SKEL_ARCHER_EVERY = 6, RAISE_RATE = 1.25;
+const BLAST_R = 28, BLAST_DMG = 3, SKEL_ARCHER_EVERY = 4, RAISE_RATE = 1.25;
 const SNIPE_AIM = .5, SNIPE_RANGE = Math.round(261 * .25), SNIPE_LIGHT = 2;
 const CHAIN_N = 5, CHAIN_FALL = .9, CHAIN_R = 90, FOLLOW_SPD = 28, QUICK_CD = .75;
 const SOUL_LIFE = 10;
 const hasUU = (team, type, id) => !!team.uu[type + "." + id];
-const ARCHER_RANGE = 30, THORNS = 3, AURA_R = 60, WEAK_STEP = .03, WEAK_MAX = .6, WEAK_DUR = 10;
+const ARCHER_RANGE = 30, THORNS = 3, AURA_R = 60, WEAK_STEP = .05, WEAK_MAX = .6, WEAK_DUR = 10;
 const HEAL_POWER = 1.33; // cleric research: +33% heal amount
-const REGEN = .01; // knight research: heals 1% of max hp every second
+const SMITH_MORE_CD = 2; // blacksmith research "more": shield every 6 s instead of 8
+const REGEN = .02; // shield bearer research: heals 2% of max hp every second
 function researchUnit(team, type, id) {
   const u = UNIT_UPG[type].find(x => x.id === id);
   if (!team.alive || hasUU(team, type, id) || team.money < u.cost) return false;
@@ -564,7 +566,7 @@ function near(x, y, r, fn) {
 // ---------- combat ----------
 function hit(attacker, victim, dmg, dot, skill) { // skill: ability damage ignores the attack-type table
   if (!victim.alive || BLOOD && victim.isBase) return;
-  if (!bought(attacker)) dmg *= 1 + .15 * teams[attacker.team].atk; // shared upgrades only lift the free units
+  if (!bought(attacker)) dmg *= 1 + ATK_STEP * teams[attacker.team].atk; // shared upgrades only lift the free units
   if (attacker.weak > time) dmg *= 1 - FROST_ATK; // frozen attackers hit softer
   if (!dot) victim.flashT = time;
   if (victim.isTower) {
@@ -899,7 +901,7 @@ function ability(u, dt) {
     const cand = [];
     near(u.x, u.y, t.abR, o => { if (o.team === u.team && o.alive && !o.shield && !o.t.summon && Math.hypot(o.x - u.x, o.y - u.y) < t.abR) cand.push(o); });
     if (!cand.length) return;
-    u.ab = t.abCd;
+    u.ab = t.abCd - (hasUU(teams[u.team], "smith", "more") ? SMITH_MORE_CD : 0);
     cand.sort((a, b) => (b === u ? -1 : b.t.cost) - (a === u ? -1 : a.t.cost) || a.hp / a.t.hp - b.hp / b.t.hp);
     for (const o of cand.slice(0, t.targets + (hasUU(teams[u.team], "smith", "more") ? 1 : 0))) { o.shield = true; if (fx.length < 400) fx.push({ kind: "forge", x0: u.x, y0: u.y, x: o.x, y: o.y, life: .5, color: teams[u.team].color }); }
   } else if (t.ability === "heal") {
@@ -911,7 +913,7 @@ function ability(u, dt) {
     hurt.sort((a, b) => a.hp / a.t.hp - b.hp / b.t.hp);
     const tm = teams[u.team];
     const amt = t.abHeal * (hasUU(tm, "heal", "power") ? HEAL_POWER : 1);
-    for (const o of hurt.slice(0, t.targets + (hasUU(tm, "heal", "triage") ? 1 : 0))) {
+    for (const o of hurt.slice(0, t.targets + (hasUU(tm, "heal", "triage") ? 2 : 0))) {
       o.hp = Math.min(o.t.hp, o.hp + amt); o.healT = time;
       fx.push({ kind: "heal", x0: u.x, y0: u.y, x: o.x, y: o.y, life: .7 });
     }
@@ -3145,7 +3147,7 @@ const TIPS = { tri: "기본 원거리 유닛.",
   skelA: "강령술사가 소환하는 해골 궁수.",
   cav: "말 탄 중장갑 돌격병. 10초마다 거리 80~260의 주요 유닛에게 일직선 돌격 (폭풍술사·서리마녀 > 투석기·저격수 > 사제·강령술사 순). 경로의 적은 피해 15를 받고 옆으로 밀려남, 대상 피해 70. 방패병이 막으면 방패병이 대신 맞음. 일반 공격은 관통 (경장 3배, 돌격 피해엔 미적용). 맞을 때마다 피해 -5 (중장갑).",
   smith: "8초마다 주변 아군 2기에게 공격 1회를 막는 보호막. 지속 피해(폭풍 등)는 못 막음.",
-  atk: "병사·해골 공격력 +15%. 구매 유닛은 제외. 최대 5단계.",
+  atk: "병사·해골 공격력 +25%. 구매 유닛은 제외. 최대 5단계.",
   def: "병사·해골 받는 피해 -10%, 성·수호탑 -8%. 구매 유닛은 제외. 최대 5단계.",
   spd: "병사 생산 속도 +20%. 최대 5단계.",
   mov: "병사·해골 이동 속도 +15%. 구매 유닛은 제외. 최대 5단계.",
@@ -3154,7 +3156,7 @@ const TIPS = { tri: "기본 원거리 유닛.",
 const tipEl = document.getElementById("tip");
 const NAMES_K = { tri: "궁수", sq: "방패병", cav: "기사", dia: "투석기", snipe: "저격수", star: "폭풍술사", hex: "서리마녀", heal: "사제", zerk: "광전사", necro: "강령술사", smith: "대장장이",
   atk: "공격 업그레이드", def: "방어 업그레이드", spd: "생산 업그레이드", mov: "이속 업그레이드", eco: "경제 업그레이드" };
-const UPG_EFFECT = { atk: lv => `공격력 +${lv * 15}%`, def: lv => `받는 피해 -${lv * 10}%`, spd: lv => `생산 속도 +${lv * 20}%`,
+const UPG_EFFECT = { atk: lv => `공격력 +${lv * 25}%`, def: lv => `받는 피해 -${lv * 10}%`, spd: lv => `생산 속도 +${lv * 20}%`,
   mov: lv => `이동 속도 +${lv * 15}%`, eco: lv => `수입 +${lv}원/초` };
 // HUD icons come from the same pixel art as the map
 const iconCache = {};
