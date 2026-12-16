@@ -120,6 +120,31 @@
   body.m #cam { grid-template-columns: auto 1fr 1fr !important; } body.m #menuBtn { width: 30px; height: auto; }
   body.m #menu > .card { padding: 12px 20px 14px; } body.m #menu h1 { font-size: 28px; } body.m #menu .pg { gap: 6px; }
   body.m #menu .big { min-height: 38px; padding: 8px 14px; font-size: 15px; }
+  /* ---------- desktop rails: same layout as phones, roomier, with hotkeys, names, tooltips and the help line ---------- */
+  body.m.d #menu > .card { padding: 20px 30px 22px; } body.m.d #menu h1 { font-size: 40px; } body.m.d #menu .pg { gap: 9px; }
+  body.m.d #menu .big { min-height: 44px; padding: 11px 20px; font-size: 18px; }
+  body.m.d #railL { width: 176px; left: 10px; top: 10px; bottom: 10px; gap: 9px 8px; padding: 10px 10px 12px; }
+  body.m.d #railR { width: 176px; right: 10px; top: 10px; bottom: 10px; gap: 8px; }
+  body.m.d .buy kbd { display: block; }
+  body.m.d #railL .buy { padding: 6px 2px 4px; row-gap: 2px; }
+  body.m.d #railL .buy b { display: block; font-size: 12px; }
+  body.m.d #railL .buy > i img { width: 36px; height: 36px; }
+  body.m.d #railL .buy span { font-size: 11px; }
+  body.m.d #railL #money { font-size: 22px; padding: 2px 0 2px; }
+  body.m.d #railL #pop { font-size: 12px; padding: 0 0 4px; }
+  body.m.d #upgBox { gap: 7px; padding: 8px; }
+  body.m.d #upgBox .buy { padding: 4px 8px 4px 4px; column-gap: 6px; }
+  body.m.d #upgBox .buy > i img { width: 30px; height: 30px; }
+  body.m.d #upgBox .buy b { font-size: 13px; } body.m.d #upgBox .buy span { font-size: 11px; }
+  body.m.d #score { padding: 8px 10px; }
+  body.m.d #cam button { font-size: 13px; padding: 9px 0; } body.m.d #menuBtn { width: 36px; }
+  body.m.d #tip.show { display: block !important; }
+  body.m #railR #target { display: none; } body.m.d #railR #target { display: block; align-self: stretch; min-width: 0; text-align: center; font-size: 12px; padding: 7px 6px; background: var(--wood2); border: 3px solid var(--ink); box-shadow: inset 2px 2px 0 var(--wood3); }
+  body.m.d #railL .buy span small { display: block; font-size: 10px; opacity: .85; }
+  body.m.d #railL .buy .ub { top: -9px; bottom: auto; left: -7px; }
+  body.m.d #score h2 { font-size: 16px; } body.m.d #score h2 small { font-size: 11px; } body.m.d #score .r { font-size: 13px; padding: 2px 0; } body.m.d #score .r b { font-size: 13px; } body.m.d #score .r i { width: 10px; height: 10px; }
+  body.m.d #help { display: block !important; left: 196px; right: 196px; max-width: none; width: auto; }
+  body.m.d.nohelp #help, body.m.d.min #help, body.m.d.min #railL, body.m.d.min #railR { display: none !important; }
   /* ---------- phones in landscape: shop on the left rail, scoreboard + upgrades + camera on the right, map in between ---------- */
   #railL, #railR, #rotate, #cam { display: none; }
   button { touch-action: manipulation; }
@@ -166,9 +191,10 @@
   <button class="buy" data-type="heal"><i></i><b>사제</b><span></span><kbd>3</kbd></button>
   <button class="buy" data-type="dia"><i></i><b>투석기</b><span></span><kbd>4</kbd></button>
   <button class="buy" data-type="zerk"><i></i><b>광전사</b><span></span><kbd>5</kbd></button>
-  <button class="buy" data-type="snipe"><i></i><b>저격수</b><span></span><kbd>6</kbd></button>
-  <button class="buy strat" data-type="hex"><i></i><b>서리마녀</b><span></span><kbd>7</kbd></button>
-  <button class="buy strat" data-type="star"><i></i><b>폭풍술사</b><span></span><kbd>8</kbd></button>
+  <button class="buy" data-type="necro"><i></i><b>강령술사</b><span></span><kbd>6</kbd></button>
+  <button class="buy" data-type="snipe"><i></i><b>저격수</b><span></span><kbd>7</kbd></button>
+  <button class="buy strat" data-type="hex"><i></i><b>서리마녀</b><span></span><kbd>8</kbd></button>
+  <button class="buy strat" data-type="star"><i></i><b>폭풍술사</b><span></span><kbd>9</kbd></button>
   <button class="buy up" data-upg="atk"><i></i><b>공격</b><span></span><kbd>Q</kbd></button>
   <button class="buy up" data-upg="def"><i></i><b>방어</b><span></span><kbd>W</kbd></button>
   <button class="buy up" data-upg="spd"><i></i><b>생산</b><span></span><kbd>E</kbd></button>
@@ -260,6 +286,11 @@ const TYPES = {
   // berserker: the fastest thing on the field, melee cleave that shreds packed backlines; folds to knights and frost
   zerk:  { shape: "axe",      r: 14, hp: 340, dmg: 22, cd: 1.1, range: 0,   speed: 95, cost: 120, reward: 0, baseMul: 1, proj: false, cleaveR: 30, cleave: .6 },
   // support: no attack, keeps nearby wounded allies alive
+  // necromancer: no attack of its own; raises a skeleton every 1.5 s (max 8 alive, each crumbles after 20 s)
+  necro: { shape: "skull",    r: 11, hp: 130,  dmg: 0,  cd: 1.0, range: 0,   speed: 45, cost: 140, reward: 0, baseMul: 0, proj: false, support: true,
+           ability: "raise", abCd: 1.5, maxSkel: 8, skelLife: 20 },
+  // skeleton: a footman's body; belongs to nobody's supply and is nobody's kill (no gold, no kill count)
+  skel:  { shape: "circle",   r: 6,  hp: 30,  dmg: 6,  cd: 0.8, range: 0,   speed: 78, cost: 0,  reward: 0, baseMul: 1, proj: false, summon: true },
   heal:  { shape: "cross",    r: 11, hp: 45,  dmg: 0,  cd: 1.0, range: 110, speed: 45, cost: 75, reward: 0, baseMul: 0, proj: false,
            ability: "heal", abCd: 1, abR: 140, abHeal: 6, targets: 2 },
 };
@@ -267,7 +298,7 @@ const TYPES = {
 // elite and strategic units (crossbowman, storm mage, frost witch) pay 30%: a single lucky kill shouldn't fund a comeback army
 for (const k in TYPES) if (TYPES[k].cost) TYPES[k].reward = Math.round(TYPES[k].cost * (TYPES[k].strat || TYPES[k].vsStrat ? .3 : .4));
 // fortified bases: ordinary units barely scratch them, siege units are the real base-breakers
-const FORT = { basic: .35, tri: .35, sq: .5, zerk: .35, snipe: .25, star: .4, hex: .4, heal: 0, dia: 6 };
+const FORT = { basic: .35, tri: .35, sq: .5, zerk: .35, snipe: .25, star: .4, hex: .4, heal: 0, necro: 0, skel: .35, dia: 6 };
 for (const k in FORT) TYPES[k].baseMul = FORT[k];
 let CLUMP_STEP = .05, CLUMP_MAX = 1;      // nova: +5% damage per enemy caught, up to double
 let SPLASH_R = 45, SPLASH_MUL = .5;      // siege shell splash vs units
@@ -278,12 +309,12 @@ const BASE_REWARD = 100; // paid to every surviving castle when a castle falls
 const BASE_REGEN = 8; // hp/s while no enemy is near
 // guard towers: two per base at its wedge entrance; the base is shielded until both fall
 const TOWER_HP = 1500, TOWER_R = 20, TOWER_DIST = 555, TOWER_SPREAD = .12, TOWER_REWARD = 60;
-let towers = [], fields = [];
+let towers = [], fields = [], souls = [];
 const towersUp = id => towers.some(w => w.alive && w.team === id);
 const UPG_MAX = 5;
 const maxLv = kind => kind === "eco" ? 3 : UPG_MAX;
 const ECO_COST = [180, 360, 600]; // economy: +1 money/s per level
-const AI_WEIGHTS = [["tri", 20], ["sq", 13], ["zerk", 7], ["dia", 10], ["snipe", 5], ["heal", 6], ["star", 8], ["hex", 7],
+const AI_WEIGHTS = [["tri", 20], ["sq", 13], ["zerk", 7], ["dia", 10], ["snipe", 5], ["heal", 6], ["necro", 6], ["star", 8], ["hex", 7],
   ["atk", 9], ["def", 9], ["spd", 9], ["mov", 7], ["eco", 6]];
 const AI_TOTAL = AI_WEIGHTS.reduce((s, [, w]) => s + w, 0);
 // steep curve: level 1 is cheap, stacking levels gets expensive fast (80, 180, 300, 440, 600)
@@ -341,7 +372,7 @@ function init() {
       hp: BASE_HP, alive: true, isBase: true, money: 0, spawnT: Math.random() * SPAWN_EVERY, count: 0,
       want: null, tcd: 0, target: "center", aiT: 8 + Math.random() * 10, atk: 0, def: 0, spd: 0, mov: 0, eco: 0, uu: {}, bought: {} };
   });
-  units = []; projs = []; fx = []; fields = []; time = 0;
+  units = []; projs = []; fx = []; fields = []; souls = []; time = 0;
   towers = [];
   teams.forEach((tm, i) => {
     for (const side of [-1, 1]) {
@@ -375,7 +406,11 @@ const UNIT_UPG = {
   sq:  [{ id: "thorns", name: "가시 갑옷", cost: 150, desc: "기사를 근접 공격한 적이 고정 피해 3을 돌려받음 (원거리 공격은 반사 안 됨)" },
         { id: "charge", name: "돌진", cost: 200, desc: "가까운 적에게 짧게 돌진 (8초마다). 전략 유닛을 최우선으로 노림" },
         { id: "aura", name: "방어 오라", cost: 220, desc: "주변 아군이 받는 피해 -1 (기사마다 중첩)" }],
+  heal: [{ id: "triage", name: "다중 치유", cost: 150, desc: "한 번에 치유하는 아군 2 → 3기" },
+        { id: "self", name: "자기 치유", cost: 120, desc: "아군을 치유할 때 사제 자신도 같은 양만큼 회복" },
+        { id: "soul", name: "영혼 잔류", cost: 200, desc: "사제가 죽으면 영혼이 10초간 그 자리에 남아 계속 치유 (움직이지 못하고, 공격받지 않음)" }],
 };
+const SOUL_LIFE = 10;
 const hasUU = (team, type, id) => !!team.uu[type + "." + id];
 const ARCHER_RANGE = 30, THORNS = 3, AURA_R = 60, WEAK_STEP = .03, WEAK_MAX = .6, WEAK_DUR = 10;
 const CHARGE_R = 130, CHARGE_CD = 8, CHARGE_T = .3, CHARGE_SPEED = 4;
@@ -390,8 +425,9 @@ function researchUnit(team, type, id) {
 // ---------- supply and upkeep (warcraft-style) ----------
 // every bought unit takes supply; the auto-spawned footmen don't. past each step, new units cost more
 // and the free footman stream slows down, so a huge elite army is possible but increasingly expensive
-const POP = { tri: 1, sq: 2, heal: 2, dia: 3, zerk: 3, snipe: 3, hex: 4, star: 5 };
+const POP = { tri: 1, sq: 2, heal: 2, dia: 3, zerk: 3, necro: 3, snipe: 3, hex: 4, star: 5 };
 const POP_MAX = 80;
+const SKEL_TEAM_MAX = 40; // skeletons per team, however many necromancers raise them
 const UPKEEP = [{ upTo: 20, price: 1, spawn: 1, name: "없음" }, { upTo: 40, price: 1.2, spawn: .8, name: "낮음" },
   { upTo: 60, price: 1.45, spawn: .6, name: "보통" }, { upTo: POP_MAX, price: 1.75, spawn: .4, name: "높음" }];
 const supply = team => units.reduce((a, u) => a + (u.alive && u.team === team.id ? POP[u.type] || 0 : 0), 0);
@@ -484,6 +520,10 @@ function hit(attacker, victim, dmg, dot) {
   victim.hp -= dmg * (1 - .1 * home.def);
   if (victim.hp <= 0) {
     victim.alive = false;
+    if (victim.t.summon) { fx.push({ kind: "pop", x: victim.x, y: victim.y, life: .35, color: "#e8dfc6", r: victim.t.r }); return; } // skeletons: nobody's kill, no gold
+    // lingering soul: a researched cleric keeps healing from where it fell for a few seconds
+    if (victim.type === "heal" && hasUU(teams[victim.team], "heal", "soul")) souls.push({ team: victim.team, type: "heal", t: victim.t, x: victim.x, y: victim.y,
+      ab: 0, soul: true, alive: true, face: victim.face, jx: 0, born: time, dieT: time + SOUL_LIFE });
     const killer = teams[attacker.team];
     killer.kills = (killer.kills || 0) + 1;
     if (BLOOD && killer.kills >= KILL_GOAL && !over) end(killer.id === PLAYER, killer);
@@ -644,10 +684,20 @@ function ability(u, dt) {
     if (!hurt.length) return;
     u.ab = t.abCd;
     hurt.sort((a, b) => a.hp / a.t.hp - b.hp / b.t.hp);
-    for (const o of hurt.slice(0, t.targets)) {
+    const tm = teams[u.team];
+    if (!u.soul && hasUU(tm, "heal", "self")) u.hp = Math.min(t.hp, u.hp + t.abHeal);
+    for (const o of hurt.slice(0, t.targets + (hasUU(tm, "heal", "triage") ? 1 : 0))) {
       o.hp = Math.min(o.t.hp, o.hp + t.abHeal); o.healT = time;
       fx.push({ kind: "heal", x0: u.x, y0: u.y, x: o.x, y: o.y, life: .7 });
     }
+  } else if (t.ability === "raise") {
+    let n = 0, all = 0; for (const o of units) if (o.alive && o.type === "skel" && o.team === u.team) { all++; if (o.owner === u) n++; }
+    if (n >= t.maxSkel || all >= SKEL_TEAM_MAX) return;
+    u.ab = t.abCd;
+    const a = Math.random() * 6.283, sx = u.x + Math.cos(a) * 14, sy = u.y + Math.sin(a) * 14, st = TYPES.skel;
+    units.push({ team: u.team, type: "skel", t: st, x: sx, y: sy, hp: st.hp, cd: st.cd, ab: 0, alive: true, moving: u.moving,
+      jx: u.jx + (Math.random() - .5) * 40, jy: u.jy + (Math.random() - .5) * 40, rb: 0, owner: u, dieT: time + t.skelLife });
+    fx.push({ kind: "raise", x: sx, y: sy, life: .5, color: teams[u.team].color });
   } else if (t.ability === "stasis") {
     // freeze every non-strategic enemy in a circle, centred on the densest enemy group in cast range
     const enemies = [];
@@ -691,8 +741,9 @@ function update(dt) {
   if (BLOOD) for (const b of teams) {
     b.ccd = (b.ccd || 0) - dt;
     if (b.ccd > 0) continue;
-    let tg = null, td = BLOOD_R;
-    near(b.x, b.y, BLOOD_R, o => { if (o.alive && o.team !== b.id && !walled(o.x, o.y, b.x, b.y)) { const d = Math.hypot(o.x - b.x, o.y - b.y); if (d < td) { td = d; tg = o; } } });
+    // the cannon ignores skeletons while a real intruder is in range, so summons can't soak its shots for a camper
+    let tg = null, td = BLOOD_R + 1e4;
+    near(b.x, b.y, BLOOD_R, o => { if (o.alive && o.team !== b.id && !walled(o.x, o.y, b.x, b.y)) { const d = Math.hypot(o.x - b.x, o.y - b.y); if (d >= BLOOD_R) return; const sd = d + (o.t.summon ? 1e4 : 0); if (sd < td) { td = sd; tg = o; } } });
     if (tg) { b.aim = Math.atan2(tg.y - b.y, tg.x - b.x); b.ccd = CANNON.cd; projs.push({ x: b.x, y: b.y - 20, tgt: tg, from: { team: b.id, t: CANNON }, dmg: CANNON.dmg, color: b.color, big: true }); }
   }
   else for (const b of teams.concat(towers)) {
@@ -718,6 +769,7 @@ function update(dt) {
   }
   for (const u of units) {
     if (!u.alive) continue;
+    if (u.dieT && time > u.dieT) { u.alive = false; fx.push({ kind: "pop", x: u.x, y: u.y, life: .35, color: "#e8dfc6", r: u.t.r }); continue; } // skeletons crumble
     const team = teams[u.team], t = u.t;
     u.cd -= dt;
     // a fresh move order makes units ignore fights until they arrive
@@ -772,7 +824,7 @@ function update(dt) {
     if (u.lock && u.lock.alive && u.lockT > time) { u.moving = false; best = u.lock; bd = Math.hypot(best.x - u.x, best.y - u.y) - best.t.r; }
     let tx, ty;
     // healers never pick fights: remember the closest enemy only to keep away from it
-    const support = t.ability === "heal";
+    const support = t.ability === "heal" || t.support;
     let threat = null, tdist = 0;
     if (support) { threat = best; tdist = bd; best = null; }
     if (u.moving && best && t.range) {
@@ -811,9 +863,9 @@ function update(dt) {
         const d = Math.hypot(o.x - u.x, o.y - u.y);
         // never chase a straggler away from the order: only allies near our rally point count once we've arrived
         const offOrder = !u.moving && Math.hypot(o.x - rx, o.y - ry) > LEASH + 40;
-        if (o.hp < o.t.hp && d < wd && !offOrder && !(t.noBasic && o.type === "basic")) { wd = d; w = o; }
+        if (t.ability === "heal" && o.hp < o.t.hp && d < wd && !offOrder && !(t.noBasic && o.type === "basic")) { wd = d; w = o; }
         // escort the bulk of the army, not just the nearest unit: pick the ally (same order state) with the most friends around it
-        if (o.type !== "basic" && !!o.moving === !!u.moving && !offOrder) {
+        if (o.type !== "basic" && !o.t.summon && !o.t.support && !!o.moving === !!u.moving && !offOrder) {
           let c = 0; near(o.x, o.y, 90, q => { if (q.team === u.team && q.alive) c++; });
           const sc = c - d / 100;
           if (sc > fs) { fs = sc; fd = d; f = o; }
@@ -882,8 +934,10 @@ function update(dt) {
   }
   projs = projs.filter(p => !p.done);
 
+  for (const s of souls) if (s.alive) { if (time > s.dieT || !teams[s.team].alive) s.alive = false; else ability(s, dt); }
+  souls = souls.filter(s => s.alive);
   units = units.filter(u => {
-    if (!u.alive) teams[u.team].count--;
+    if (!u.alive && !u.t.summon) teams[u.team].count--;
     return u.alive;
   });
   // burning fields: damage every enemy unit standing inside (structures are not affected)
@@ -903,17 +957,19 @@ function update(dt) {
 // ---------- render ----------
 const cv = document.getElementById("c"), ctx = cv.getContext("2d");
 let scale = 1, ox = 0, oy = 0, dpr = 1;
-// phones in landscape get the rail layout: same buttons, moved into side rails so the map keeps the middle
+// rail layout everywhere: shop on the left rail, scoreboard + upgrades + camera on the right, map in the middle.
+// phones only use it in landscape (portrait shows the rotate hint); desktop ("d") gets bigger rails, hotkeys and tooltips
 const isPhone = () => matchMedia("(pointer: coarse)").matches && Math.min(innerWidth, innerHeight) <= 600;
 let hudOrder = null;
 function applyLayout() {
-  const m = isPhone() && innerWidth > innerHeight, hudEl = document.getElementById("hud"), railL = document.getElementById("railL");
+  const phone = isPhone(), m = !phone || innerWidth > innerHeight, hudEl = document.getElementById("hud"), railL = document.getElementById("railL");
   const money = document.getElementById("money"), score = document.getElementById("score");
   if (!hudOrder) hudOrder = [...hudEl.children];
+  document.body.classList.toggle("d", !phone);
   if (m === document.body.classList.contains("m")) return;
   document.body.classList.toggle("m", m);
   const units = hudOrder.filter(b => b.dataset && b.dataset.type), upg = hudOrder.filter(b => b.dataset && b.dataset.upg);
-  if (m) { document.getElementById("cam").prepend(document.getElementById("menuBtn")); railL.append(money, document.getElementById("pop"), ...units); document.getElementById("upgBox").append(...upg); document.getElementById("railR").prepend(score); }
+  if (m) { document.getElementById("cam").prepend(document.getElementById("menuBtn")); railL.append(money, document.getElementById("pop"), ...units); document.getElementById("upgBox").append(...upg); document.getElementById("railR").prepend(score); document.getElementById("railR").insertBefore(document.getElementById("target"), document.getElementById("upgBox")); }
   else { hudEl.append(...hudOrder); document.body.insertBefore(score, railL); }
 }
 function resize() {
@@ -925,8 +981,10 @@ function resize() {
   cv.style.width = innerWidth + "px"; cv.style.height = innerHeight + "px";
   let left = 0, right = 0, top, bottom;
   if (document.body.classList.contains("m")) {
-    left = document.getElementById("railL").getBoundingClientRect().right + 4;
-    right = innerWidth - document.getElementById("railR").getBoundingClientRect().left + 4; top = bottom = 4;
+    const bc = document.body.classList, hidden = bc.contains("d") && bc.contains("min");
+    left = hidden ? 0 : document.getElementById("railL").getBoundingClientRect().right + 4;
+    right = hidden ? 0 : innerWidth - document.getElementById("railR").getBoundingClientRect().left + 4; top = 4;
+    bottom = bc.contains("d") && !bc.contains("min") && !bc.contains("nohelp") ? 40 : 4;
   } else { top = document.getElementById("hud").getBoundingClientRect().bottom + 8; bottom = document.body.classList.contains("min") || document.body.classList.contains("nohelp") ? 8 : 40; }
   const aw = innerWidth - left - right, ah = innerHeight - top - bottom;
   fitScale = Math.min(aw / 1560, ah / 1560) * dpr;
@@ -1041,8 +1099,11 @@ const RAMP = {
   p: ["#4a2a7a", "#7a4ac0", "#b07ef0", "#ecd8ff"], // arcane
   n: ["#3b3a40", "#5f5d66", "#86848c", "#aeacb2"], // stone
   r: ["#5a1414", "#8e2424", "#c23a2e", "#e86a50"], // red
+  d: ["#252030", "#383248", "#4d4662", "#6c6484"], // dark obsidian robe
+  B: ["#bfb6a0", "#dcd4be", "#f2ecdc", "#ffffff"], // bone / ivory
+  f: ["#2aa85e", "#4ce082", "#8effb4", "#e4ffec"], // spectral green
 };
-const FIXED = { i: "#c8f2ff", k: "#1d1626", o: "#fffaf0", q: "#e8dfc6", c: "#fff6c8", x: "#ffffff" };
+const FIXED = { i: "#c8f2ff", k: "#1d1626", o: "#fffaf0", q: "#e8dfc6", c: "#fff6c8", x: "#ffffff", v: "#7affaa" };
 const teamRamp = c => [mix(c, "#1d1626", .62), mix(c, "#1d1626", .34), c, mix(c, "#ffffff", .38)];
 
 const SPR = {
@@ -1211,6 +1272,36 @@ const SPR = {
     "TTTTTTTTiTTTTT.w..",
     "bbbbbbbbbbbbbb.w..",
   ], legs: [[ "...ll....ll....w..", "..lll....lll......" ], [ "....ll..ll.....w..", "....ll..ll........" ]] },
+  necro: { rows: [ // necromancer: peaked dark hood, pale skull mask with eerie glow, team mantle & sash, skull-topped staff
+    ".ddd........fv..",
+    "..ddddd.....BBB.",
+    "..dddddd...BkBkB",
+    "..ddTTTdd...BBB.",
+    "..dTkkvk.....v..",
+    "..dTkBBB.....w..",
+    "..TTTBBTT....w..",
+    ".TTTddddTT...w..",
+    ".TTddddddddBBw..",
+    ".dTTddBdddd..w..",
+    ".ddTTdBdddd..w..",
+    ".dddTTddddd..w..",
+    ".dddTTddddd..w..",
+    ".ddTTTTdddd..w..",
+    ".dTT.TTT.dd..w..",
+  ], legs: [[ "..ll...ll....w..", ".lll...lll......" ], [ "...ll.ll.....w..", "...ll.ll........" ]] },
+  skel: { rows: [ // skeleton: bare ivory skull, exposed ribcage, jagged sword, tattered team sash
+    "..BBBB....",
+    ".BBBBBB..m",
+    ".BBkBkB.mm",
+    "..BBBB..m.",
+    "...BB..mm.",
+    ".TTBBBBBw.",
+    ".TBkBkB.w.",
+    "..BBBB....",
+    "..TTTT....",
+    "..TTB.T...",
+    "..B..B....",
+  ], legs: [[ ".B....B...", ".BB..BB..." ], [ "..B..B....", "..B..B...." ]] },
 };
 // all units now share one pixel size; strategic units are simply drawn bigger by their art
 
@@ -1245,7 +1336,7 @@ function shade(rows, color, flip, white) {
 }
 let atlas = null;
 function buildAtlas() {
-  const halo = k => k === "basic" ? null : TYPES[k].strat ? "#f7cd4a" : "#fff8e6";
+  const halo = k => k === "basic" || k === "skel" ? null : TYPES[k].strat ? "#f7cd4a" : "#fff8e6";
   const frames = k => SPR[k].legs.map(l => SPR[k].rows.concat(l));
   const mk = (k, r, col, fl, wh) => { const c = shade(r, col, fl, wh), h = halo(k); return h ? rim(c, wh ? "#ffffff" : h) : c; };
   const white = {}; // the hit-flash silhouettes don't depend on team colour: build them once
@@ -2281,6 +2372,184 @@ function drawThorn(f) {
   ctx.fillRect(cx + 2 * P + sd, cy - 3 * P - sd, P, P);
 }
 
+// necromancer raise: cached team-tinted ground rune oval + spectral green wisps and unearthed bone/soil bursting up
+const raiseRuneCache = Object.create(null);
+function raiseRune(col) {
+  const c = col || COLORS[0];
+  if (raiseRuneCache[c]) return raiseRuneCache[c];
+  const pal = spellPal(c), w = 19, h = 11, cx = 9, cy = 5;
+  return raiseRuneCache[c] = blob(w, h, g => {
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const d = Math.hypot((x - cx) / 7.6, (y - cy) / 3.7);
+      if (d > 1.15) continue;
+      if (d > .98) { g.fillStyle = INK; g.fillRect(x, y, 1, 1); continue; }
+      if (d > .74) {
+        const ang = Math.atan2((y - cy) * 2, x - cx);
+        const seg = (((ang + Math.PI) / 6.283185) * 6) % 1;
+        g.fillStyle = seg < .22 ? "#6bf29c" : seg < .6 ? pal.light : pal.main;
+        g.fillRect(x, y, 1, 1); continue;
+      }
+      if (d < .32) { g.fillStyle = d < .16 ? "#e4ffec" : "#6bf29c"; g.fillRect(x, y, 1, 1); }
+      else if ((x === cx || y === cy) && d < .68) { g.fillStyle = pal.dark; g.fillRect(x, y, 1, 1); }
+    }
+  });
+}
+function drawRaise(f) {
+  const k = Math.max(0, Math.min(1, 1 - f.life / .5));
+  const pal = spellPal(f.color);
+  const cx = snap(f.x), gy = snap(f.y + 6);
+  const fade = k < .2 ? k / .2 : Math.max(0, (1 - k) / .8);
+  // 1) compact ground rune ring right under the rising skeleton's feet
+  const rune = raiseRune(f.color), rw = rune.width * P, rh = rune.height * P;
+  ctx.globalAlpha = .9 * fade;
+  ctx.drawImage(rune, snap(cx - rw / 2), snap(gy - rh / 2), rw, rh);
+  // 2) spectral green & team-tinted soul wisps rising out of the rune
+  if (k < .85) {
+    const wa = (1 - k / .85) * .95;
+    for (let j = 0; j < 3; j++) {
+      const ox = (j - 1) * 4 * P + Math.round(Math.sin(k * 7 + j * 2.1)) * P;
+      const rise = Math.round((k * 14 + j * 2.5)) * P;
+      const wx = cx + ox, wy = gy - rise;
+      ctx.globalAlpha = wa * .85;
+      ctx.fillStyle = INK; ctx.fillRect(wx - P, wy, 3 * P, 2 * P);
+      ctx.globalAlpha = wa;
+      ctx.fillStyle = j === 1 ? "#8effb4" : pal.light;
+      ctx.fillRect(wx, wy, P, k < .5 ? 2 * P : P);
+      if (j === 1 && k < .6) { ctx.fillStyle = "#e4ffec"; ctx.fillRect(wx, wy - P, P, P); }
+    }
+  }
+  // 2b) quick upward summon flash right at the ground crack when the skeleton bursts out
+  if (k < .4) {
+    ctx.globalAlpha = (1 - k / .4) * .9;
+    const fy = gy - Math.round(k * 6) * P;
+    ctx.fillStyle = "#6bf29c"; ctx.fillRect(cx - 2 * P, fy, 5 * P, P);
+    ctx.fillStyle = "#e4ffec"; ctx.fillRect(cx - P, fy - P, 3 * P, P);
+  }
+  // 3) tiny unearthed bone chips & dirt clods popping upward in a quick arc
+  const pa = k < .45 ? 1 : Math.max(0, (1 - k) / .55);
+  const seed = f.x * .37 + f.y * .71;
+  for (let j = 0; j < 5; j++) {
+    const dir = (j - 2) * 3.8 + (hash(seed + j) - .5) * 3;
+    const vx = dir * k * 2.2, vy = (16 + hash(seed + j + 9) * 10) * k - 22 * k * k;
+    const bx = snap(cx + vx), by = snap(gy - 2 * P - vy);
+    const isBone = j % 2 === 0;
+    ctx.globalAlpha = pa * .85; ctx.fillStyle = INK; ctx.fillRect(bx, by + P, P, P);
+    ctx.globalAlpha = pa;
+    ctx.fillStyle = isBone ? (j === 2 ? "#ffffff" : "#f2ecdc") : "#6d4522";
+    ctx.fillRect(bx, by, isBone && k < .4 ? 2 * P : P, P);
+  }
+}
+
+// cleric soul: cached pale/team-tinted spirit version of the cleric with a wispy undulating tail and soft halo
+const soulArtCache = Object.create(null);
+function soulArt(col) {
+  const c = col || COLORS[0];
+  if (soulArtCache[c]) return soulArtCache[c];
+  const pal = spellPal(c);
+  const body = SPR.heal.rows.slice(0, 12);
+  const tails = [
+    ["..eeTTeeeee.w...", "...eTTTTee......", "....eeTTee......", ".....eeee.......", "....eee.........", "...ee..........."],
+    ["..eeTTeeeee.w...", "..eeTTTTe.......", "...eeTTee.......", "....eeee........", ".....eee........", "......ee........"],
+  ];
+  const inkRgb = hex2(INK), tMain = hex2(pal.main), tLight = hex2(pal.light), tCore = hex2(pal.core);
+  const tEdge = hex2(mix(c, "#1a2038", .38)), sPale = hex2(mix(c, "#ecfbff", .72)), sHi = [248, 254, 255];
+  const mkFrame = (tail, fl) => {
+    const src = shade(body.concat(tail), c, fl);
+    const sw = src.width, sh = src.height, pad = 2, W = sw + pad * 2, H = sh + pad * 2;
+    const sd = src.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, sw, sh).data;
+    const out = document.createElement("canvas"); out.width = W; out.height = H;
+    const g = out.getContext("2d"), img = g.createImageData(W, H), D = img.data;
+    const tailStart = sh - 7;
+    // crisp 1px outer spirit glow halo (with subtle 2px aura)
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const sx = x - pad, sy = y - pad;
+      if (sx >= 0 && sy >= 0 && sx < sw && sy < sh && sd[(sy * sw + sx) * 4 + 3]) continue;
+      let d1 = false, d2 = false;
+      for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+        const nx = sx + dx, ny = sy + dy;
+        if (nx < 0 || ny < 0 || nx >= sw || ny >= sh) continue;
+        if (sd[(ny * sw + nx) * 4 + 3]) {
+          const dist = Math.abs(dx) + Math.abs(dy);
+          if (dist === 1) d1 = true; else if (dist === 2) d2 = true;
+        }
+      }
+      if (!d1 && !d2) continue;
+      const tailFade = sy > tailStart ? Math.max(.3, 1 - (sy - tailStart) / 8) : 1;
+      const i = (y * W + x) * 4;
+      const colRgb = d1 ? tCore : tLight;
+      D[i] = colRgb[0]; D[i + 1] = colRgb[1]; D[i + 2] = colRgb[2];
+      D[i + 3] = Math.round((d1 ? 130 : 42) * tailFade);
+    }
+    // ethereal spirit body pixels (preserving cleric details + team identity, tapering smoothly down the wispy tail)
+    for (let y = 0; y < sh; y++) for (let x = 0; x < sw; x++) {
+      const si = (y * sw + x) * 4;
+      if (!sd[si + 3]) continue;
+      const r = sd[si], gr = sd[si + 1], b = sd[si + 2];
+      const isInk = Math.abs(r - inkRgb[0]) + Math.abs(gr - inkRgb[1]) + Math.abs(b - inkRgb[2]) < 12;
+      const tailFade = y > tailStart ? Math.max(.34, 1 - (y - tailStart) / 8.5) : 1;
+      const di = ((y + pad) * W + (x + pad)) * 4;
+      if (isInk) {
+        D[di] = tEdge[0]; D[di + 1] = tEdge[1]; D[di + 2] = tEdge[2];
+        D[di + 3] = Math.round(205 * tailFade);
+      } else {
+        const lum = (r * .299 + gr * .587 + b * .114) / 255;
+        const sat = (Math.max(r, gr, b) - Math.min(r, gr, b)) / 255;
+        const mixT = sat > .22 ? .36 : .72;
+        const base = lum > .8 ? sHi : sat > .22 ? [
+          Math.round(r * (1 - mixT) + tLight[0] * mixT),
+          Math.round(gr * (1 - mixT) + tLight[1] * mixT),
+          Math.round(b * (1 - mixT) + tLight[2] * mixT),
+        ] : [
+          Math.round(sPale[0] * (.74 + lum * .26) + tMain[0] * .1),
+          Math.round(sPale[1] * (.74 + lum * .26) + tMain[1] * .1),
+          Math.round(sPale[2] * (.74 + lum * .26) + tMain[2] * .1),
+        ];
+        D[di] = Math.min(255, base[0]); D[di + 1] = Math.min(255, base[1]); D[di + 2] = Math.min(255, base[2]);
+        D[di + 3] = Math.round((lum > .78 ? 250 : 228) * tailFade);
+      }
+    }
+    g.putImageData(img, 0, 0);
+    return out;
+  };
+  const f = [0, 1].map(fl => tails.map(t => mkFrame(t, fl)));
+  const glow = blob(17, 9, g => {
+    for (let y = 0; y < 9; y++) for (let x = 0; x < 17; x++) {
+      const d = Math.hypot((x - 8) / 7.5, (y - 4) / 3.5);
+      if (d > 1) continue;
+      g.fillStyle = d < .45 ? pal.core : d < .78 ? pal.light : pal.main;
+      g.globalAlpha = d < .45 ? .55 : d < .78 ? .34 : .16;
+      g.fillRect(x, y, 1, 1);
+    }
+  });
+  return soulArtCache[c] = { f, glow, w: f[0][0].width, h: f[0][0].height };
+}
+function drawSoul(s) {
+  const col = teams[s.team].color, art = soulArt(col), pal = spellPal(col);
+  const age = Math.max(0, time - s.born), left = Math.max(0, s.dieT - time);
+  const fadeIn = Math.min(1, .35 + age / .25), fadeOut = Math.min(1, left / 1.5);
+  const alpha = fadeIn * fadeOut * (.8 + .1 * Math.sin(age * 4.5));
+  if (alpha <= .01) return;
+  const fl = s.face < 0 ? 1 : 0, fr = ((age * 4) | 0) & 1;
+  const bob = Math.sin(age * 3.2) * 3, ascend = (1 - fadeOut) * 10;
+  // 1) soft glowing spirit pool on the ground beneath the hovering soul
+  const gw = art.glow.width * P, gh = art.glow.height * P;
+  ctx.globalAlpha = alpha * .75;
+  ctx.drawImage(art.glow, snap(s.x - gw / 2), snap(s.y + s.t.r - gh / 2), gw, gh);
+  // 2) translucent hovering ghost cleric with undulating wispy tail
+  const w = art.w * P, h = art.h * P, top = snap(s.y + s.t.r - h - 2 + bob - ascend);
+  ctx.globalAlpha = alpha;
+  ctx.drawImage(art.f[fl][fr], snap(s.x - w / 2), top, w, h);
+  // 3) two gentle ascending spirit motes drifting off the soul
+  for (let j = 0; j < 2; j++) {
+    const ph = (age * .75 + j * .5) % 1;
+    const mx = snap(s.x + Math.sin(age * 2.4 + j * 3.1) * 9), my = snap(s.y + 2 - ph * 26 - ascend);
+    ctx.globalAlpha = alpha * (1 - ph) * .9;
+    ctx.fillStyle = j ? "#ffffff" : pal.core;
+    ctx.fillRect(mx, my, P, P);
+  }
+  ctx.globalAlpha = 1;
+}
+
 function draw() {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.fillStyle = "#2c5f9e"; ctx.fillRect(0, 0, cv.width, cv.height);
@@ -2365,10 +2634,13 @@ function draw() {
     if (u.weak > time) { // rimed over: a pale wash on the figure and ice crusted round the feet
       const a = atlas[u.team][u.type], w = a.w * P, h = a.h * P; ctx.globalAlpha = .42; ctx.drawImage(a.wf[u.face < 0 ? 1 : 0][0], u.x - w / 2, top, w, h); ctx.globalAlpha = 1;
       const fy = snap(u.y + u.t.r); ctx.fillStyle = "#e6fbff"; ctx.fillRect(snap(u.x) - 4 * P, fy - P, 8 * P, P); ctx.fillStyle = "#8fe0ff"; ctx.fillRect(snap(u.x) - 3 * P, fy - 2 * P, P, P); ctx.fillRect(snap(u.x) + 2 * P, fy - 3 * P, P, 2 * P); }
-    const hasBar = u.type !== "basic" && u.hp < u.t.hp;
+    const hasBar = u.type !== "basic" && !u.t.summon && u.hp < u.t.hp;
     if (hasBar) pbar(u.x, top - 3 * P, Math.max(20, u.t.r * 2), u.hp / u.t.hp);
     if (u.vulnT > time && u.vuln > 0) drawVuln(u, top, hasBar);
   }
+
+  // cleric souls: translucent team-tinted spirits hovering and fading out cleanly
+  for (const s of souls) drawSoul(s);
 
   // projectiles: pixel arrows, bolts and stones
   for (const p of projs) {
@@ -2450,6 +2722,7 @@ function draw() {
       }
     } else if (f.kind === "dash") { drawDash(f);
     } else if (f.kind === "thorn") { drawThorn(f);
+    } else if (f.kind === "raise") { drawRaise(f);
     } else if (f.kind === "stasis") { drawFrost(f, 1);
     } else if (f.kind === "order") {
       const k = 1 - f.life / .5, r = 20 * (1 - k) + 6;
@@ -2486,6 +2759,7 @@ const TIPS = { tri: "활을 쏘는 원거리 병사. 사거리 길고 빠름", s
   star: "전략 · 폭풍술사: 사거리 240 안에서 적이 가장 몰린 곳에 4초간 번개 폭풍(반경 80, 초당 30 피해). 쿨타임 6초. 폭풍끼리 겹쳐도 피해는 중첩되지 않음",
   hex: "전략 · 서리마녀: 적이 몰린 곳에 5초간 서리장. 안의 적은 이동속도 -50%, 받는 피해 +50%, 주는 피해 -40%. 사거리 200 (전략 유닛은 면역)",
   zerk: "광전사: 가장 빠른 근접 돌격병. 도끼질이 주변 반경 30의 적에게도 60% 피해를 줘서 뭉친 궁수·사제를 쓸어버림. 기사(광역 피해 30%만 받음)와 서리장(감속)에 약함",
+  necro: "강령술사: 직접 공격은 못 하지만 1.5초마다 해골 병사(일반 병사와 같은 능력치)를 일으킴. 1기당 최대 8마리(진영 전체 40마리), 해골은 20초 뒤 부서짐. 해골은 인구에 안 들어가고, 적이 잡아도 킬·골드가 없음",
   heal: "사제: 공격은 못 하지만 주변 아군 2기를 초당 6씩 회복 (사제끼리도 회복 가능)",
   atk: "모든 유닛 공격력 +15% (최대 5단계)", def: "모든 유닛 받는 피해 -10%, 기지 -8% (최대 5단계)",
   spd: "기본 유닛 생산 속도 +20% (최대 5단계)",
@@ -2493,7 +2767,7 @@ const TIPS = { tri: "활을 쏘는 원거리 병사. 사거리 길고 빠름", s
   eco: "기본 수입 초당 +1원 (최대 3단계: 180/360/600원)" };
 // ---------- rich tooltip card ----------
 const tipEl = document.getElementById("tip");
-const NAMES_K = { tri: "궁수", sq: "기사", dia: "투석기", snipe: "저격수", star: "폭풍술사", hex: "서리마녀", heal: "사제", zerk: "광전사",
+const NAMES_K = { tri: "궁수", sq: "기사", dia: "투석기", snipe: "저격수", star: "폭풍술사", hex: "서리마녀", heal: "사제", zerk: "광전사", necro: "강령술사",
   atk: "공격 업그레이드", def: "방어 업그레이드", spd: "생산 업그레이드", mov: "이속 업그레이드", eco: "경제 업그레이드" };
 const UPG_EFFECT = { atk: lv => `공격력 +${lv * 15}%`, def: lv => `받는 피해 -${lv * 10}%`, spd: lv => `생산 속도 +${lv * 20}%`,
   mov: lv => `이동 속도 +${lv * 15}%`, eco: lv => `수입 +${lv}원/초` };
@@ -2533,8 +2807,14 @@ function showTip(b) {
   tipBtn = b; tipKey = b.dataset.type || b.dataset.upg;
   tipEl.innerHTML = tipHtml(tipKey); tipEl.classList.add("show");
   const r = b.getBoundingClientRect(), w = tipEl.offsetWidth;
-  tipEl.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + "px";
-  tipEl.style.top = (r.bottom + 8) + "px";
+  if (document.body.classList.contains("m")) { // rail layout: open beside the rail the button sits in
+    const h = tipEl.offsetHeight, onRight = r.left > innerWidth / 2;
+    tipEl.style.left = (onRight ? r.left - w - 10 : r.right + 10) + "px";
+    tipEl.style.top = Math.max(8, Math.min(innerHeight - h - 8, r.top + r.height / 2 - h / 2)) + "px";
+  } else {
+    tipEl.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + "px";
+    tipEl.style.top = (r.bottom + 8) + "px";
+  }
 }
 // ---------- unit research popover: the small ▲ badge on a unit button ----------
 const uupgEl = document.getElementById("uupg");
@@ -2682,9 +2962,10 @@ addEventListener("keydown", e => {
   if (e.key === "3") buy(teams[PLAYER], "heal");
   if (e.key === "4") buy(teams[PLAYER], "dia");
   if (e.key === "5") buy(teams[PLAYER], "zerk");
-  if (e.key === "6") buy(teams[PLAYER], "snipe");
-  if (e.key === "7") buy(teams[PLAYER], "hex");
-  if (e.key === "8") buy(teams[PLAYER], "star");
+  if (e.key === "6") buy(teams[PLAYER], "necro");
+  if (e.key === "7") buy(teams[PLAYER], "snipe");
+  if (e.key === "8") buy(teams[PLAYER], "hex");
+  if (e.key === "9") buy(teams[PLAYER], "star");
   if (e.key === "q" || e.key === "Q") upgrade(teams[PLAYER], "atk");
   if (e.key === "w" || e.key === "W") upgrade(teams[PLAYER], "def");
   if (e.key === "e" || e.key === "E") upgrade(teams[PLAYER], "spd");
@@ -2710,7 +2991,7 @@ function openMenu(pg) {
 }
 function closeMenu() { menuPage = null; document.getElementById("menu").classList.remove("show"); }
 function menuBack() { openMenu(menuFrom === "new" ? "main" : menuFrom); }
-function startGame() { init(); closeMenu(); if (document.body.classList.contains("m")) focusHome(); else clampCam(zoom = 1); }
+function startGame() { init(); closeMenu(); if (isPhone()) focusHome(); else clampCam(zoom = 1); }
 function syncSegs() {
   for (const seg of document.querySelectorAll("#menu .seg")) for (const b of seg.children) b.classList.toggle("on", b.dataset.v === OPT[seg.dataset.set]);
   document.getElementById("modeDesc").textContent = MODES[OPT.mode].desc;
