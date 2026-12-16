@@ -291,6 +291,8 @@ const TYPES = {
            ability: "raise", abCd: 1.5, maxSkel: 8, skelLife: 20 },
   // skeleton: a footman's sword on two thirds of the body, a smaller frame, 40% faster; belongs to nobody's supply and is nobody's kill (no gold, no kill count)
   skel:  { shape: "circle",   r: 5,  hp: 20,  dmg: 6,  cd: 0.8, range: 0,   speed: 109, cost: 0,  reward: 0, baseMul: 1, proj: false, summon: true },
+  // skeleton archer (necromancer research): every 6th skeleton, close to a living archer
+  skelA: { shape: "circle",   r: 6,  hp: 50,  dmg: 13, cd: 1.0, range: 130, speed: 70, cost: 0,  reward: 0, baseMul: 1, proj: true, summon: true },
   heal:  { shape: "cross",    r: 11, hp: 45,  dmg: 0,  cd: 1.0, range: 110, speed: 45, cost: 75, reward: 0, baseMul: 0, proj: false,
            ability: "heal", abCd: 1, abR: 140, abHeal: 6, targets: 2 },
 };
@@ -302,7 +304,7 @@ for (const k in TYPES) if (TYPES[k].cost) TYPES[k].reward = Math.round(TYPES[k].
 // armour: normal (footmen, skeletons, archers, berserkers, sniper), light (the caster family only: cleric, necromancer, storm mage, frost witch),
 // heavy (knights, catapults), struct (castles, towers)
 // attack: normal by default, pierce (crossbow sniper), siege (catapult, blood-mode castle cannon)
-const ARMOR = { basic: "normal", skel: "normal", tri: "normal", zerk: "normal", snipe: "normal", heal: "light", necro: "light", star: "light", hex: "light", sq: "heavy", dia: "heavy" };
+const ARMOR = { basic: "normal", skel: "normal", skelA: "normal", tri: "normal", zerk: "normal", snipe: "normal", heal: "light", necro: "light", star: "light", hex: "light", sq: "heavy", dia: "heavy" };
 const ATK = { snipe: "pierce", dia: "siege" };
 const DMG_TABLE = {
   normal: { normal: 1, light: 1, heavy: 1,  struct: .35 },
@@ -428,7 +430,11 @@ const UNIT_UPG = {
   snipe: [{ id: "light", name: "마법사 사냥", cost: 200, desc: "경장 대상 피해 +100%." },
         { id: "range", name: "긴 조준경", cost: 180, desc: "사거리 +25%." },
         { id: "move", name: "무빙샷", cost: 220, desc: "조준 정지 없이 이동 중 사격." }],
+  necro: [{ id: "blast", name: "시체 폭발", cost: 150, desc: "해골이 처치되면 폭발해 주변 적에게 피해 3." },
+        { id: "archer", name: "해골 궁수", cost: 200, desc: "6번째 소환마다 해골 궁수 소환." },
+        { id: "rate", name: "빠른 소환", cost: 180, desc: "소환 속도 +25%." }],
 };
+const BLAST_R = 28, BLAST_DMG = 3, SKEL_ARCHER_EVERY = 6, RAISE_RATE = 1.25;
 const SNIPE_AIM = .5, SNIPE_RANGE = Math.round(261 * .25), SNIPE_LIGHT = 2;
 const CHAIN_N = 5, CHAIN_FALL = .9, CHAIN_R = 90, FOLLOW_SPD = 28, QUICK_CD = .75;
 const SOUL_LIFE = 10;
@@ -543,7 +549,15 @@ function hit(attacker, victim, dmg, dot) {
   victim.hp -= dmg * (1 - .1 * home.def);
   if (victim.hp <= 0) {
     victim.alive = false;
-    if (victim.t.summon) { fx.push({ kind: "pop", x: victim.x, y: victim.y, life: .35, color: "#e8dfc6", r: victim.t.r }); return; } // skeletons: nobody's kill, no gold
+    if (victim.t.summon) { // skeletons: nobody's kill, no gold
+      fx.push({ kind: "pop", x: victim.x, y: victim.y, life: .35, color: "#e8dfc6", r: victim.t.r });
+      // corpse blast (research): a slain skeleton bursts and hurts enemy units right around it
+      if (hasUU(teams[victim.team], "necro", "blast")) {
+        near(victim.x, victim.y, BLAST_R, o => { if (o.alive && o.team !== victim.team && !o.isBase && !o.isTower && Math.hypot(o.x - victim.x, o.y - victim.y) < BLAST_R + o.t.r) hit(victim, o, BLAST_DMG, true); });
+        if (fx.length < 400) fx.push({ kind: "pop", x: victim.x, y: victim.y, life: .35, color: teams[victim.team].color, r: BLAST_R });
+      }
+      return;
+    }
     // lingering soul: a researched cleric keeps healing from where it fell for a few seconds
     if (victim.type === "heal" && hasUU(teams[victim.team], "heal", "soul")) souls.push({ team: victim.team, type: "heal", t: victim.t, x: victim.x, y: victim.y,
       ab: 0, soul: true, alive: true, face: victim.face, jx: 0, born: time, dieT: time + SOUL_LIFE });
@@ -722,13 +736,16 @@ function ability(u, dt) {
       fx.push({ kind: "heal", x0: u.x, y0: u.y, x: o.x, y: o.y, life: .7 });
     }
   } else if (t.ability === "raise") {
-    let n = 0, all = 0; for (const o of units) if (o.alive && o.type === "skel" && o.team === u.team) { all++; if (o.owner === u) n++; }
+    let n = 0, all = 0; for (const o of units) if (o.alive && o.t.summon && o.team === u.team) { all++; if (o.owner === u) n++; }
     if (n >= t.maxSkel || all >= SKEL_TEAM_MAX) return;
-    u.ab = t.abCd;
+    const tm = teams[u.team];
+    u.ab = t.abCd / (hasUU(tm, "necro", "rate") ? RAISE_RATE : 1);
+    u.raised = (u.raised || 0) + 1;
+    const arch = hasUU(tm, "necro", "archer") && u.raised % SKEL_ARCHER_EVERY === 0;
     // raised a little ahead of the necromancer, toward its orders, so the skeletons step in front of the army
     const [gx, gy] = targetPoint(teams[u.team], u), gd = Math.hypot(gx - u.x, gy - u.y) || 1, fw = Math.min(SKEL_AHEAD, gd);
-    const a = Math.random() * 6.283, sx = u.x + (gx - u.x) / gd * fw + Math.cos(a) * 10, sy = u.y + (gy - u.y) / gd * fw + Math.sin(a) * 10, st = TYPES.skel;
-    units.push({ team: u.team, type: "skel", t: st, x: sx, y: sy, hp: st.hp, cd: st.cd, ab: 0, alive: true, moving: u.moving,
+    const a = Math.random() * 6.283, sx = u.x + (gx - u.x) / gd * fw + Math.cos(a) * 10, sy = u.y + (gy - u.y) / gd * fw + Math.sin(a) * 10, st = arch ? TYPES.skelA : TYPES.skel;
+    units.push({ team: u.team, type: arch ? "skelA" : "skel", t: st, x: sx, y: sy, hp: st.hp, cd: st.cd, ab: 0, alive: true, moving: u.moving,
       jx: u.jx + (Math.random() - .5) * 40, jy: u.jy + (Math.random() - .5) * 40, rb: 0, owner: u, dieT: time + t.skelLife });
     fx.push({ kind: "raise", x: sx, y: sy, life: .5, color: teams[u.team].color });
   } else if (t.ability === "stasis") {
@@ -1355,6 +1372,17 @@ const SPR = {
     ".TTT....",
     ".TTB....",
   ], legs: [[ "B...B...", "BB..BB.." ], [ ".B.B....", ".B.B...." ]] },
+  skelA: { rows: [ // skeleton archer: same bony frame with a curved bow and a nocked arrow
+    "......w.",
+    ".BBB...w",
+    "BkBkB..w",
+    ".BBB...w",
+    "TTBBBmmw",
+    "TBkB...w",
+    ".BBB...w",
+    ".TTT..w.",
+    ".TTB....",
+  ], legs: [[ "B...B...", "BB..BB.." ], [ ".B.B....", ".B.B...." ]] },
 };
 // all units now share one pixel size; strategic units are simply drawn bigger by their art
 
@@ -1389,7 +1417,7 @@ function shade(rows, color, flip, white) {
 }
 let atlas = null;
 function buildAtlas() {
-  const halo = k => k === "basic" || k === "skel" ? null : TYPES[k].strat ? "#f7cd4a" : "#fff8e6";
+  const halo = k => k === "basic" || k === "skel" || k === "skelA" ? null : TYPES[k].strat ? "#f7cd4a" : "#fff8e6";
   const frames = k => SPR[k].legs.map(l => SPR[k].rows.concat(l));
   const mk = (k, r, col, fl, wh) => { const c = shade(r, col, fl, wh), h = halo(k); return h ? rim(c, wh ? "#ffffff" : h) : c; };
   const white = {}; // the hit-flash silhouettes don't depend on team colour: build them once
@@ -2781,6 +2809,7 @@ const TIPS = { tri: "기본 원거리 유닛.",
   zerk: "빠른 근접 돌격병. 주변 적에게 60% 광역 피해.",
   necro: "공격 없음. 1.5초마다 해골 소환 (체력 20, 20초 유지, 1기당 8 · 진영당 40). 해골은 인구 0, 처치 보상 없음.",
   heal: "공격 없음. 주변 아군 2기를 초당 6 회복.",
+  skelA: "강령술사가 소환하는 해골 궁수.",
   atk: "모든 유닛 공격력 +15%. 최대 5단계.",
   def: "받는 피해 -10%, 성 -8%. 최대 5단계.",
   spd: "병사 생산 속도 +20%. 최대 5단계.",
