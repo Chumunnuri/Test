@@ -843,18 +843,16 @@ function buildAtlas() {
 }
 
 // ---------- terrain: painted once at 1 px per art pixel, drawn scaled with smoothing off ----------
-const TREE = [
-  "....kkkkk....", "..kkGLLGGkk..", ".kGLLLLGGGGk.", "kGLLLGGGGGGgk", "kGLLGGGGGGggk", "kGGGGGGGGgggk", ".kGGGGGGgggk.",
-  "kGGLGGGGggggk", "kgGGGGGgggggk", ".kggGGgggggk.", "..kkkgggkkk..", ".....kWWk....", ".....kWWk....", "......kk.....",
-];
-const PINE = [
-  ".....k.....", "....kLk....", "...kLGGk...", "...kGGgk...", "..kLGGGgk..", "..kGGGggk..", ".kLGGGGggk.", ".kGGGGgggk.",
-  "kLGGGGGgggk", "kkkkGGgkkkk", "..kLGGGgk..", ".kGGGGgggk.", "kLGGGGGgggk", "kkkkkWkkkkk", "....kWk....", ".....k.....",
-];
-const BUSH = ["..kkkk..", ".kGLLGk.", "kGLGGGgk", "kGGGggGk", ".kkkkkk."];
-const TPAL = { k: "#173018", G: "#3f8a3a", L: "#74c456", g: "#2b672e", W: "#6d4522" };
-function tpaint(rows) { const h = rows.length, w = rows[0].length, c = document.createElement("canvas"); c.width = w; c.height = h;
-  const g = c.getContext("2d"); rows.forEach((r, y) => [...r].forEach((ch, x) => { if (ch !== ".") { g.fillStyle = TPAL[ch]; g.fillRect(x, y, 1, 1); } })); return c; }
+// canopy ramps, dark to light: outline, shade, body, lit, highlight. trees are painted per pixel, not stamped,
+// so no two crowns are the same shape
+const LEAF = {
+  oak:    ["#142c19", "#21492a", "#2d6232", "#43803c", "#6aa64a"],
+  lime:   ["#1a2e15", "#2b5122", "#3c6d2e", "#57903a", "#88b955"],
+  teal:   ["#112821", "#1b4533", "#265d42", "#377851", "#5a9a62"],
+  amber:  ["#272414", "#47441f", "#625f29", "#7f7a35", "#a29b4c"],
+  pine:   ["#0e231d", "#18392c", "#21503b", "#2f6748", "#4a845a"],
+};
+const BARK = ["#2c1c14", "#5a3a22", "#7a5030"], ROCK = ["#2f2c33", "#5c5862", "#827d87", "#aaa5ad"];
 let terrain = null;
 function buildTerrain() {
   const TW = Math.round(W / P);
@@ -868,37 +866,48 @@ function buildTerrain() {
     return a(k) + (a(k + 1) - a(k)) * sm(tx) + (a(k + NG + 2) - a(k)) * sm(ty) + (a(k) - a(k + 1) - a(k + NG + 2) + a(k + NG + 3)) * sm(tx) * sm(ty); };
   const BAY = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
   const dith = (v, x, y, pal) => pal[Math.max(0, Math.min(pal.length - 1, Math.floor(v * pal.length + (BAY[(y & 3) * 4 + (x & 3)] / 16 - .5))))];
-  const put = (x, y, c) => { if (x < 0 || y < 0 || x >= TW || y >= TW) return; const i = (y * TW + x) * 4, v = hex2(c); d[i] = v[0]; d[i + 1] = v[1]; d[i + 2] = v[2]; d[i + 3] = 255; };
+  const hexMemo = {}, put = (x, y, c) => { if (x < 0 || y < 0 || x >= TW || y >= TW) return; const i = (y * TW + x) * 4, v = hexMemo[c] || (hexMemo[c] = hex2(c)); d[i] = v[0]; d[i + 1] = v[1]; d[i + 2] = v[2]; d[i + 3] = 255; };
   const cx = CX / P, cy = CY / P, fr = FR / P, pr = PLAZA_R / P;
   const roads = [...Array(N)].map((_, i) => secPt(i, RING).map(v => v / P));
   const distSeg = (px, py, [ax, ay]) => { const bx = cx - ax, by = cy - ay, t = Math.max(0, Math.min(1, ((px - ax) * bx + (py - ay) * by) / (bx * bx + by * by)));
     return Math.hypot(px - ax - bx * t, py - ay - by * t); };
   const GRASS = ["#4c8a3c", "#579846", "#62a64f", "#6fb257"], DIRT = ["#a77a46", "#b88a53", "#c69a60"], SAND = ["#dcbd78", "#e6cb8a", "#efd89c"];
   const SHAL = ["#3f84c2", "#4a92cc"], STONE = ["#9e978a", "#aea698", "#bdb5a6"];
-  // forests: each one meanders around its (straight) gameplay wall, with a ragged, swelling outline and side clumps.
-  // forest(x, y) > 0 inside the wood; the centre wobble is kept smaller than the half-width so the real wall is always covered
-  const blobs = [];
-  for (let i = 0; i < N; i++) for (let k = 0; k < 5; k++) {
-    const a = Math.PI / 2 + STEP * i + STEP / 2, t = (WALL_IN + rnd() * (WALL_OUT - WALL_IN)) / P, side = (rnd() < .5 ? -1 : 1) * (8 + rnd() * 10);
-    blobs.push([cx + Math.cos(a) * t - Math.sin(a) * side, cy + Math.sin(a) * t + Math.cos(a) * side, 7 + rnd() * 9]);
+  // forests: a wood over each (straight) gameplay wall. its two flanks swell and pinch independently and side groves
+  // bulge out, so it reads as a stand of trees rather than a tube. forest(x, y) > 0 inside; the centre wobble stays
+  // inside both half-widths so the real wall is always covered
+  const wallA = i => Math.PI / 2 + STEP * i + STEP / 2;
+  const groves = [];
+  for (let i = 0; i < N; i++) {
+    const a = wallA(i), at = (t, side, r) => groves.push([cx + Math.cos(a) * t - Math.sin(a) * side, cy + Math.sin(a) * t + Math.cos(a) * side, r]);
+    for (let k = 0; k < 8; k++) at((WALL_IN + 40 + rnd() * (WALL_OUT - WALL_IN - 40)) / P, (rnd() < .5 ? -1 : 1) * (16 + rnd() * 16), 8 + rnd() * 9);
+    // the inner tip thins into a few small groves instead of stopping dead in front of the plaza
+    for (let k = 0; k < 3; k++) at(WALL_IN / P - 16 - k * 11 - rnd() * 5, (rnd() - .5) * 22, 6 - k * 1.4 + rnd() * 2);
   }
+  const wallCS = [...Array(N)].map((_, i) => [Math.cos(wallA(i)), Math.sin(wallA(i))]);
   const forest = (x, y) => {
     let best = -1e9;
     for (let i = 0; i < N; i++) {
-      const a = Math.PI / 2 + STEP * i + STEP / 2, c = Math.cos(a), s = Math.sin(a), px = x - cx, py = y - cy, t = px * c + py * s, q = -px * s + py * c;
-      const t0 = WALL_IN / P - 10, t1 = WALL_OUT / P + 20;
-      if (t < t0 - 30 || t > t1) continue;
-      const u = (t - t0) / (t1 - t0);
-      const hw = 10 + vn(t * 2 + i * 97, 3, 10) * 9 + u * 6;               // half-width swells and pinches along the wood
-      const mid = (vn(t * 1.5 + i * 53, 11, 16) - .5) * 2 * (hw - 6);       // meandering centre line
-      let f = hw - Math.abs(q - mid) + (vn(x, y, 5) - .5) * 7;              // ragged edge
-      if (t < t0) f -= (t0 - t) * .9;                                       // rounded inner tip
+      const [c, s] = wallCS[i], px = x - cx, py = y - cy, t = px * c + py * s, q = -px * s + py * c;
+      const t0 = WALL_IN / P - 8, t1 = WALL_OUT / P + 30;
+      if (t < t0 - 30 || t > t1 || Math.abs(q) > 80) continue;
+      const u = Math.max(0, (t - t0) / (t1 - t0));
+      const hl = 11 + vn(t * 1.3 + i * 97, 3, 12) * 17 + u * 6, hr = 11 + vn(t * 1.3 + i * 41, 19, 12) * 17 + u * 6;
+      const mid = (vn(t * 1.2 + i * 53, 11, 18) - .5) * 2 * (Math.min(hl, hr) - 6);
+      const dq = q - mid;
+      let f = (dq > 0 ? hr - dq : hl + dq) + (vn(x, y, 4) - .5) * 6 + (vn(x + 300, y + 170, 11) - .5) * 5;
+      if (t < t0) f -= (t0 - t) * 1.2; else f = Math.max(f, 5 - Math.abs(q));
       best = Math.max(best, f);
     }
-    for (const [bx, by, br] of blobs) best = Math.max(best, br - Math.hypot(x - bx, y - by) + (vn(x, y, 5) - .5) * 6);
+    for (const [bx, by, br] of groves) { if (Math.abs(x - bx) > br + 3 || Math.abs(y - by) > br + 3) continue;
+      best = Math.max(best, br - Math.hypot(x - bx, y - by) + (vn(x, y, 4) - .5) * 5); }
     return best;
   };
-  const wallD = (x, y) => -forest(x, y) + 13; // kept for the open-ground test below
+  // the field is sampled per pixel below and again by the tree planter, so work it out once
+  const FF = new Float32Array(TW * TW).fill(-1e9);
+  for (let y = 0; y < TW; y++) for (let x = 0; x < TW; x++) if (Math.hypot(x - cx, y - cy) < fr + 4) FF[y * TW + x] = forest(x, y);
+  const fAt = (x, y) => { x = Math.round(x); y = Math.round(y); return x < 0 || y < 0 || x >= TW || y >= TW ? -1e9 : FF[y * TW + x]; };
+  const wallD = (x, y) => -fAt(x, y) + 13; // kept for the open-ground test below
   for (let y = 0; y < TW; y++) for (let x = 0; x < TW; x++) {
     const r = Math.hypot(x - cx, y - cy), v = vn(x, y, 30) * .7 + vn(x + 400, y + 400, 9) * .3;
     const edge = fr + (vn(x, y, 14) - .5) * 6; // a wobbly coastline
@@ -925,28 +934,131 @@ function buildTerrain() {
     }
     put(x, y, c);
   }
+
+  // ---- woodland, painted straight into the pixel buffer ----
+  const RGB = {}; for (const k in LEAF) RGB[k] = LEAF[k].map(hex2);
+  const BRGB = BARK.map(hex2), RRGB = ROCK.map(hex2);
+  const cover = new Uint8Array(TW * TW); // marks pixels that props took, so tufts and flowers keep off them
+  const px = (x, y, rgb) => { x = Math.round(x); y = Math.round(y); if (x < 0 || y < 0 || x >= TW || y >= TW) return;
+    const i = (y * TW + x) * 4; d[i] = rgb[0]; d[i + 1] = rgb[1]; d[i + 2] = rgb[2]; cover[y * TW + x] = 1; };
+  const dim = (x, y, k) => { x = Math.round(x); y = Math.round(y); if (x < 0 || y < 0 || x >= TW || y >= TW) return;
+    const i = (y * TW + x) * 4; d[i] *= k; d[i + 1] *= k; d[i + 2] *= k; };
+  const bay = (x, y) => BAY[(y & 3) * 4 + (x & 3)] / 16 - .5;
+  const tone = (v, x, y) => Math.max(1, Math.min(4, Math.floor(1 + v * 4 + bay(x, y) * .5)));
+  const onRoad = (x, y, m) => Math.min(...roads.map(a => distSeg(x, y, a))) < 14 + m || Math.min(...roads.map(([ax, ay]) => Math.hypot(x - ax, y - ay))) < 49 + m;
+  const ground = (x, y, m) => { const r = Math.hypot(x - cx, y - cy); return r < fr - 10 - m && r > pr + 12 + m && !onRoad(x, y, m); };
+
+  // broadleaf crown: a few overlapping lobes lit from the upper left, with clumpy leaf noise and a dark rim on the shaded side
+  function leafy(x, y, r, ramp, trunk) {
+    const lobes = [[0, 0, r * .74]], n = 4 + (rnd() * 2 | 0), a0 = rnd() * 6.283;
+    for (let k = 0; k < n; k++) { const a = a0 + k / n * 6.283 + (rnd() - .5) * .9, dd = r * (.52 + rnd() * .12);
+      lobes.push([Math.cos(a) * dd, Math.sin(a) * dd * .8, r * (.46 + rnd() * .16)]); }
+    const oy = y - (trunk ? r + 3 : r * .75), e = Math.ceil(r * 1.35) + 1;
+    const inside = (u, v) => lobes.some(([lx, ly, lr]) => (u - lx) ** 2 + (v - ly) ** 2 < lr * lr);
+    if (trunk) { const tw = r > 7 ? 3 : 2;
+      for (let j = 0; j < 6; j++) for (let k = 0; k < tw; k++) px(x - (tw >> 1) + k, y - j, BRGB[k === tw - 1 ? 0 : k === 0 && tw > 2 ? 2 : 1]);
+      px(x - (tw >> 1) - 1, y, BRGB[0]); px(x + tw - (tw >> 1), y, BRGB[0]); }
+    for (let v = -e; v <= e; v++) for (let u = -e; u <= e; u++) {
+      let best = 0, nx = 0, ny = 0;
+      for (const [lx, ly, lr] of lobes) { const s = 1 - ((u - lx) ** 2 + (v - ly) ** 2) / (lr * lr); if (s > best) { best = s; nx = (u - lx) / lr; ny = (v - ly) / lr; } }
+      if (best <= 0) continue;
+      const X = Math.round(x + u), Y = Math.round(oy + v);
+      let lit = .5 - (nx * .55 + ny * .8) * .5;
+      lit = lit * .7 + Math.sqrt(best) * .3 - v / e * .12 + (vn(X, Y, 3.2) - .5) * .5;
+      let t = tone(lit, X, Y);
+      const rimDown = !inside(u, v + 1) || !inside(u + 1, v), rimUp = !inside(u, v - 1) || !inside(u - 1, v);
+      if (rimDown) t = 0; else if (rimUp) t = Math.max(t, 2);
+      px(X, Y, ramp[t]);
+    }
+  }
+  // conifer: stacked skirts, each lit on the left, with a dark lip under every tier
+  function conifer(x, y, r, ramp) {
+    const h = Math.round(r * 2.5 + 3), top = y - h - 2, tiers = r > 6 ? 4 : 3;
+    for (let j = 0; j < 4; j++) { px(x - 1, y - j, BRGB[1]); px(x, y - j, BRGB[0]); }
+    for (let j = 0; j < h; j++) {
+      const fy = j / h, Y = Math.round(top + j), wb = r * (.2 + fy * .85);
+      for (let u = -Math.ceil(wb * 1.3); u <= Math.ceil(wb * 1.3); u++) {
+        const tier = ((fy * tiers) - Math.abs(u) * .04 + 1) % 1, w = wb * (.55 + tier * .55) + (vn(Y, x + (u < 0 ? 13 : 71), 2.5) - .5) * 2;
+        if (Math.abs(u) > w) continue;
+        const X = Math.round(x + u);
+        let t = tone(.55 - u / (w + 1) * .45 + (tier - .5) * .25 - fy * .1 + (vn(X * 2, Y * 2, 2) - .5) * .3, X, Y);
+        if (Math.abs(u) > w - 1 && u > 0 || tier > .9 && fy > .15) t = 0;
+        px(X, Y, ramp[t]);
+      }
+    }
+  }
+  function rock(x, y, r) {
+    for (let v = -r; v <= 0; v++) for (let u = -r - 1; u <= r + 1; u++) {
+      const q = (u / (r + 1)) ** 2 + (v / r) ** 2; if (q > 1) continue;
+      const edge = q > .7 && (v > -1 || u > 0);
+      px(x + u, y + v, RRGB[edge ? 0 : u + v < -r * .6 ? 3 : u + v < 0 ? 2 : 1]);
+    }
+    if (r >= 2 && rnd() < .5) { px(x - 1, y - r + 1, RGB.lime[3]); px(x, y - r + 1, RGB.lime[2]); } // a tuft of moss
+  }
+  function fern(x, y) { const c = RGB.oak; px(x, y, c[1]); px(x - 1, y - 1, c[2]); px(x + 1, y - 1, c[2]); px(x - 2, y - 2, c[3]); px(x + 2, y - 2, c[3]); px(x, y - 2, c[3]); px(x, y - 3, c[4]); }
+  function stump(x, y) { px(x - 1, y, BRGB[0]); px(x, y, BRGB[1]); px(x + 1, y, BRGB[0]); px(x - 1, y - 1, BRGB[2]); px(x, y - 1, hex2("#b58a5a")); px(x + 1, y - 1, BRGB[2]); }
+  function log(x, y) { const L = 6 + (rnd() * 4 | 0), dir = rnd() < .5 ? 1 : -1, sl = rnd() < .5 ? 1 : -1, x0 = x - dir * (L >> 1);
+    const at = k => [x0 + dir * k, y + sl * Math.floor(k / 4)];
+    for (let k = 0; k < L; k++) { const [X, Y] = at(k); px(X, Y - 2, BRGB[2]); px(X, Y - 1, BRGB[1]); px(X, Y, BRGB[0]); if (k % 4 === 2) px(X, Y - 1, BRGB[0]); }
+    const [X, Y] = at(L); px(X, Y - 2, hex2("#b58a5a")); px(X, Y - 1, hex2("#8a6236")); px(X, Y, BRGB[0]); }
+  function shroom(x, y) { px(x, y, hex2("#d8ccb4")); px(x - 1, y - 1, hex2("#a8382c")); px(x, y - 1, hex2("#c44b3d")); px(x + 1, y - 1, hex2("#a8382c")); px(x, y - 2, hex2("#d8ccb4")); }
+
+  // place trees: dart throwing over the wood, biggest crowns in the core; species come in patches, not salt and pepper
+  const cands = [];
+  for (let y = 0; y < TW; y += 2) for (let x = 0; x < TW; x += 2) {
+    const jx = x + rnd() * 2, jy = y + rnd() * 2;
+    if (Math.hypot(jx - cx, jy - cy) > fr + (vn(jx, jy, 14) - .5) * 6 - 11) continue;
+    const f = fAt(jx, jy); if (f > -18) cands.push([jx, jy, f]);
+  }
+  for (let k = cands.length - 1; k > 0; k--) { const j = rnd() * (k + 1) | 0; [cands[k], cands[j]] = [cands[j], cands[k]]; }
+  const trees = [], bucket = new Map(), CELL = 8, key = (gx, gy) => gx * 4096 + gy;
+  const crowded = (x, y, r, k) => { const gx = Math.floor(x / CELL), gy = Math.floor(y / CELL);
+    for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) for (const o of bucket.get(key(gx + a, gy + b)) || []) if (Math.hypot(o.x - x, o.y - y) < (o.r + r) * k) return true; return false; };
+  const plant = o => { const k = key(Math.floor(o.x / CELL), Math.floor(o.y / CELL)); if (!bucket.has(k)) bucket.set(k, []); bucket.get(k).push(o); trees.push(o); };
+  const smalls = [];
+  for (const [x, y, f] of cands) {
+    if (f > 0) {
+      const r = 4 + Math.min(f, 14) / 14 * 4.5 + rnd() * 1.5;
+      if (!crowded(x, y, r, .6)) plant({ x, y, r });
+    } else if (ground(x, y, 2)) {
+      const edge = 1 + f / 18; // 1 at the treeline, 0 far out
+      const roll = rnd();
+      if (roll < .05 * edge * edge) { const r = 2.8 + rnd() * 2.5; if (!crowded(x, y, r, .9)) plant({ x, y, r, young: true }); }
+      else if (roll < .05 * edge + .03 * edge && !crowded(x, y, 2.5, 1)) smalls.push([x, y, rnd()]);
+    }
+  }
+  for (const o of trees) {
+    const conif = vn(o.x + 500, o.y + 500, 14) < .36, sp = vn(o.x * .7 + 900, o.y * .7, 12);
+    o.ramp = conif ? RGB.pine : rnd() < .012 ? RGB.amber : sp < .38 ? RGB.lime : sp < .62 ? RGB.oak : RGB.teal;
+    o.conif = conif;
+  }
+  // forest floor in shadow, then a soft cast shadow to the lower right of every tree that stands on open grass
+  const shade = new Uint8Array(TW * TW), shadow = (x, y, r) => { for (let v = -2; v <= 2; v++) for (let u = -r - 1; u <= r + 2; u++) {
+    const X = Math.round(x + u + 2), Y = Math.round(y + v + 1);
+    if ((u / (r + 1.5)) ** 2 + (v / 2.6) ** 2 < 1 && X >= 0 && Y >= 0 && X < TW && Y < TW && !shade[Y * TW + X]) { shade[Y * TW + X] = 1; dim(X, Y, .74); } } };
+  for (const o of trees) shadow(o.x, o.y, o.r);
+  trees.sort((a, b) => a.y - b.y);
+  smalls.sort((a, b) => a[1] - b[1]);
+  let si = 0;
+  const dropSmalls = upto => { for (; si < smalls.length && smalls[si][1] <= upto; si++) { const [x, y, k] = smalls[si];
+    if (k < .34) { const r = 2.2 + rnd() * 1.4; shadow(x - 1, y - 1, r * .8); leafy(x, y, r, RGB[rnd() < .5 ? "oak" : "lime"], false); }
+    else if (k < .58) fern(x, y); else if (k < .72) rock(x, y, 1 + (rnd() * 2 | 0)); else if (k < .82) stump(x, y);
+    else if (k < .85) { if (ground(x, y, 8)) log(x, y); } else if (k < .92) shroom(x, y); } };
+  for (const o of trees) { dropSmalls(o.y); o.conif ? conifer(o.x, o.y, o.r, o.ramp) : leafy(o.x, o.y, o.r, o.ramp, true); }
+  dropSmalls(1e9);
+  // the odd bush out in the fields, same painter as the canopy so it belongs to the same world
+  for (let k = 0; k < 60; k++) { const x = rnd() * TW, y = rnd() * TW;
+    if (ground(x, y, 6) && fAt(x, y) < -24) { const r = 2.5 + rnd() * 1.5; shadow(x - 1, y - 1, r * .8); leafy(x, y, r, RGB[rnd() < .5 ? "oak" : "lime"], false); } }
   g.putImageData(img, 0, 0);
   // fountain in the middle of the plaza
   const fpx = (x, y, w, h, col) => { g.fillStyle = col; g.fillRect(Math.round(cx + x), Math.round(cy + y), w, h); };
   for (let yy = -11; yy <= 11; yy++) for (let xx = -11; xx <= 11; xx++) { const q = Math.hypot(xx, yy);
     if (q <= 11) fpx(xx, yy, 1, 1, q > 9.5 ? "#4f493f" : q > 7.5 ? ((xx + yy) % 2 ? "#d6cebf" : "#c2baab") : q > 6.5 ? "#3a78b8" : (xx * 3 + yy * 5) % 7 === 0 ? "#a8dcf5" : "#4a92cc"); }
   fpx(-2, -4, 4, 6, "#4f493f"); fpx(-1, -5, 2, 6, "#d6cebf"); fpx(-1, -7, 2, 2, "#a8dcf5");
-  // props, sorted top to bottom so lower ones overlap: forest walls, then bushes, tufts and flowers on open grass
-  const props = [];
-  const tree = tpaint(TREE), pine = tpaint(PINE), bush = tpaint(BUSH);
-  // trees fill the forest shape on a jittered grid; a few strays stand just outside it
-  for (let y = 0; y < TW; y += 4.5) for (let x = (y / 4.5 % 2) * 2.5; x < TW; x += 5) {
-    const jx = x + (rnd() - .5) * 3, jy = y + (rnd() - .5) * 3, f = forest(jx, jy);
-    if (Math.hypot(jx - cx, jy - cy) > fr - 6) continue;
-    if (f > 0 || (f > -9 && rnd() < .05)) props.push([jx, jy, rnd() < .33 ? pine : tree]);
-  }
+  // tufts and flowers only on open grass that no prop has taken
   const open = (x, y) => { const r = Math.hypot(x - cx, y - cy); if (r > fr - 14 || r < pr + 12 || wallD(x, y) < 18) return false;
+    for (let v = -3; v <= 2; v++) for (let u = -2; u <= 6; u++) if (cover[(Math.round(y) + v) * TW + Math.round(x) + u]) return false;
     return Math.min(...roads.map(a => distSeg(x, y, a))) > 18 && Math.min(...roads.map(([ax, ay]) => Math.hypot(x - ax, y - ay))) > 55; };
-  for (let k = 0; k < 70; k++) { const x = rnd() * TW, y = rnd() * TW; if (open(x, y)) props.push([x, y, bush]); }
-  for (const [x, y, im] of props.sort((p, q) => p[1] - q[1])) {
-    g.fillStyle = "rgba(15,35,15,.35)"; g.fillRect(Math.round(x - im.width / 2 + 2), Math.round(y - 1), im.width, 3);
-    g.drawImage(im, Math.round(x - im.width / 2), Math.round(y - im.height + 1));
-  }
   // grass tufts and flower patches
   for (let k = 0; k < 900; k++) {
     const x = Math.round(rnd() * TW), y = Math.round(rnd() * TW);
@@ -958,6 +1070,7 @@ function buildTerrain() {
     const x0 = rnd() * TW, y0 = rnd() * TW, col = ["#f4ecd8", "#f7cd4a", "#e88aa8", "#b9a6f0"][k % 4];
     if (!open(x0, y0)) continue;
     for (let j = 0; j < 7; j++) { const x = Math.round(x0 + (rnd() - .5) * 14), y = Math.round(y0 + (rnd() - .5) * 9);
+      if (x < 1 || y < 1 || x >= TW - 1 || y >= TW - 1 || cover[y * TW + x]) continue;
       g.fillStyle = col; g.fillRect(x - 1, y, 3, 1); g.fillRect(x, y - 1, 1, 3); g.fillStyle = "#f7cd4a"; g.fillRect(x, y, 1, 1); }
   }
 }
