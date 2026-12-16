@@ -372,12 +372,12 @@ const UNIT_UPG = {
   tri: [{ id: "cheap", name: "보급 개선", cost: 120, desc: "궁수 가격 -10원" },
         { id: "range", name: "장궁", cost: 150, desc: "궁수 사거리 +30 (130 → 160)" },
         { id: "weak", name: "약화 화살", cost: 220, desc: "궁수에게 맞을 때마다 받는 피해 +3% (최대 +60%), 10초 지속" }],
-  sq:  [{ id: "thorns", name: "가시 갑옷", cost: 150, desc: "기사를 때린 적이 고정 피해 5를 돌려받음" },
+  sq:  [{ id: "thorns", name: "가시 갑옷", cost: 150, desc: "기사를 근접 공격한 적이 고정 피해 3을 돌려받음 (원거리 공격은 반사 안 됨)" },
         { id: "charge", name: "돌진", cost: 200, desc: "가까운 적에게 짧게 돌진 (8초마다). 전략 유닛을 최우선으로 노림" },
         { id: "aura", name: "방어 오라", cost: 220, desc: "주변 아군이 받는 피해 -1 (기사마다 중첩)" }],
 };
 const hasUU = (team, type, id) => !!team.uu[type + "." + id];
-const ARCHER_RANGE = 30, THORNS = 5, AURA_R = 60, WEAK_STEP = .03, WEAK_MAX = .6, WEAK_DUR = 10;
+const ARCHER_RANGE = 30, THORNS = 3, AURA_R = 60, WEAK_STEP = .03, WEAK_MAX = .6, WEAK_DUR = 10;
 const CHARGE_R = 130, CHARGE_CD = 8, CHARGE_T = .3, CHARGE_SPEED = 4;
 function researchUnit(team, type, id) {
   const u = UNIT_UPG[type].find(x => x.id === id);
@@ -477,8 +477,8 @@ function hit(attacker, victim, dmg, dot) {
     let n = 0; near(victim.x, victim.y, AURA_R, o => { if (o.alive && o.team === victim.team && o.type === "sq" && Math.hypot(o.x - victim.x, o.y - victim.y) < AURA_R) n++; });
     if (n) dmg = Math.max(dmg * .2, dmg - n);
   }
-  // thorns: whoever hits a knight takes a flat 5 back
-  if (!dot && victim.type === "sq" && attacker.hp !== undefined && attacker.alive && hasUU(teams[victim.team], "sq", "thorns")) hit(victim, attacker, THORNS, true);
+  // thorns: melee attackers that hit a knight take a flat 3 back (ranged attacks are not reflected)
+  if (!dot && victim.type === "sq" && attacker.hp !== undefined && attacker.alive && !attacker.t.range && hasUU(teams[victim.team], "sq", "thorns")) { hit(victim, attacker, THORNS, true); if (fx.length < 400) fx.push({ kind: "thorn", x: attacker.x, y: attacker.y, life: .25, color: teams[victim.team].color }); }
   const home = teams[victim.team], atHome = home.alive && Math.hypot(victim.x - home.x, victim.y - home.y) < TURRET_R;
   if (atHome) dmg *= 1 - HOME_DEF;
   victim.hp -= dmg * (1 - .1 * home.def);
@@ -2078,6 +2078,209 @@ function drawHeal(f) {
     ctx.fillStyle = j === 1 ? "#c8ffb0" : "#7bd35a"; ctx.fillRect(x - P, y, 3 * P, P); ctx.fillRect(x, y - P, P, 3 * P); }
 }
 
+// ---------- unit-research VFX: knight aura, weakening-arrow debuff, knight charge, thorns ----------
+const auraRingCache = Object.create(null);
+// subtle team-coloured pixel ward ring at exact AURA_R (60 world px), cached per team colour
+function auraRing(col) {
+  const c = col || COLORS[0];
+  if (auraRingCache[c]) return auraRingCache[c];
+  const pal = spellPal(c), R = Math.round(AURA_R / P), w = R * 2 + 6, m = (w - 1) / 2;
+  const BAY = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+  return auraRingCache[c] = blob(w, w, g => {
+    for (let y = 0; y < w; y++) for (let x = 0; x < w; x++) {
+      const dx = x - m, dy = y - m, d = Math.hypot(dx, dy);
+      if (d > R + 1.5) continue;
+      const ang = Math.atan2(dy, dx);
+      // 12-segment crisp broken ward ring at exact AURA_R
+      const seg = (((ang + Math.PI) / 6.283185) * 12) % 1;
+      const onArc = seg > .15 && seg < .85;
+      if (onArc && d >= R - .6 && d <= R + .55) {
+        g.fillStyle = (seg > .35 && seg < .65) ? pal.core : pal.light;
+        g.fillRect(x, y, 1, 1); continue;
+      }
+      if (onArc && d > R + .55 && d <= R + 1.35) {
+        g.fillStyle = pal.ink; g.fillRect(x, y, 1, 1); continue;
+      }
+      // airy sparse inner rim dither (1/8 density) so overlapping auras stay clean
+      if (d >= R - 3.6 && d < R - .9 && BAY[(y & 3) * 4 + (x & 3)] < 2) {
+        g.fillStyle = pal.main; g.fillRect(x, y, 1, 1); continue;
+      }
+      // tiny inner corner sigil under the knight's own footprint
+      if (d >= 11.4 && d <= 12.4 && Math.abs(Math.sin(ang * 2)) > .84) {
+        g.fillStyle = pal.light; g.fillRect(x, y, 1, 1);
+      } else if (d > 12.4 && d <= 13.3 && Math.abs(Math.sin(ang * 2)) > .84) {
+        g.fillStyle = pal.ink; g.fillRect(x, y, 1, 1);
+      }
+    }
+    // 4 cardinal tiny ward diamonds (N/E/S/W) with crisp ink backing
+    for (const [cx, cy] of [[m, m - R], [m + R, m], [m, m + R], [m - R, m]]) {
+      const px = Math.round(cx), py = Math.round(cy);
+      g.fillStyle = pal.ink;
+      g.fillRect(px - 2, py, 5, 1); g.fillRect(px, py - 2, 1, 5);
+      g.fillRect(px - 1, py - 1, 3, 3);
+      g.fillStyle = pal.light;
+      g.fillRect(px - 1, py, 3, 1); g.fillRect(px, py - 1, 1, 3);
+      g.fillStyle = "#ffffff"; g.fillRect(px, py, 1, 1);
+    }
+  });
+}
+function drawKnightAura(u) {
+  const img = auraRing(teams[u.team].color), aw = img.width * P;
+  ctx.globalAlpha = .42 + .07 * Math.sin(time * 3 + u.jx);
+  ctx.drawImage(img, snap(u.x - aw / 2), snap(u.y - aw / 2), aw, aw);
+}
+
+// cached weakening-arrow debuff pips: tier 0 = tiny down-arrow, tier 1 = cracked shield, tier 2 = fractured blazing shield
+const vulnPipCache = [];
+function vulnPip(tier) {
+  if (vulnPipCache[tier]) return vulnPipCache[tier];
+  const arts = [
+    ["...k...", ".kkhkk.", "khhrrdk", ".khrdk.", "..krk..", "...k..."],
+    ["kkkkkkk", "khrcddk", "khcrddk", "krrcddk", ".krcdk.", "..kdk..", "...k..."],
+    ["kkkkkkk", "khrcddk", "khcrddk", "krrcddk", ".krcdk.", "..kdk..", "...k..."],
+  ];
+  const pals = [
+    { k: "#1d1626", h: "#ffb88c", r: "#e84a38", d: "#9c2222" },
+    { k: "#1d1626", h: "#ffa694", r: "#e03a34", d: "#991f24", c: "#1d1626" },
+    { k: "#1d1626", h: "#ffd0bc", r: "#ff3333", d: "#b81822", c: "#fff6c8" },
+  ];
+  const rows = arts[tier], pal = pals[tier], w = rows[0].length, h = rows.length;
+  return vulnPipCache[tier] = blob(w, h, g => {
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const ch = rows[y][x]; if (ch === ".") continue;
+      g.fillStyle = pal[ch]; g.fillRect(x, y, 1, 1);
+    }
+  });
+}
+function drawVuln(u, top, hasBar) {
+  const v = Math.min(1, u.vuln / WEAK_MAX);
+  const tier = u.vuln >= .4 ? 2 : u.vuln >= .18 ? 1 : 0;
+  const pulse = .5 + .5 * Math.sin(time * (5 + 6 * v) + u.jx);
+  // subtle crimson pulse line right at the feet (scales with stacks, avoids ice crust at fy - P)
+  const ux = snap(u.x), fy = snap(u.y + u.t.r);
+  const hw = Math.max(2, Math.min(6, Math.round(u.t.r * .45 / P))) * P;
+  ctx.globalAlpha = (.30 + .52 * v) * (.68 + .32 * pulse);
+  ctx.fillStyle = tier === 2 ? "#ff3b30" : "#e0453a";
+  ctx.fillRect(ux - hw, fy, hw * 2, P);
+  if (tier >= 1) {
+    ctx.fillStyle = tier === 2 ? "#ffd0bc" : "#ff7a6a";
+    ctx.fillRect(ux - hw - P, fy - P, P, P); ctx.fillRect(ux + hw, fy - P, P, P);
+  }
+  // compact ink-outlined debuff pip above head (clear of HP bar)
+  const img = vulnPip(tier), iw = img.width * P, ih = img.height * P;
+  const by = snap((hasBar ? top - 5 * P : top - P) - ih) + (tier === 2 && pulse > .65 ? -P : 0);
+  ctx.globalAlpha = tier === 0 ? (.74 + .26 * (u.vuln / .18)) : 1;
+  ctx.drawImage(img, snap(u.x - iw / 2), by, iw, ih);
+  ctx.globalAlpha = 1;
+}
+
+// knight charge: short pixel-snapped dust kick-off and 3 parallel wind/team speed streaks trailing behind the knight
+function drawDash(f) {
+  const k = Math.max(0, Math.min(1, 1 - f.life / .35));
+  const pal = spellPal(f.color);
+  const dx = f.tx - f.x, dy = f.ty - f.y, dist = Math.hypot(dx, dy) || 1;
+  const ux = dx / dist, uy = dy / dist, px = -uy, py = ux;
+  const len = Math.min(Math.max(dist * .75, 48), 82);
+  const alpha = k < .48 ? 1 : Math.max(0, (1 - k) / .52);
+  // 1) kick-off dust puffs bursting behind the knight's launch feet
+  if (k < .9) {
+    const da = (1 - k / .9) * .95;
+    const fx0 = f.x - ux * 16, fy0 = f.y + 14 - uy * 16;
+    for (let j = 0; j < 5; j++) {
+      const side = j === 0 ? 0 : (j % 2 ? 1 : -1) * (5 + (j >> 1) * 5 + k * 6);
+      const back = (j >> 1) * 7 + k * 14;
+      const bx = snap(fx0 - ux * back + px * side), by = snap(fy0 - uy * back + py * side - k * 5);
+      const w = k < .5 ? (j === 0 ? 3 * P : 2 * P) : P, h = k < .5 ? 2 * P : P;
+      ctx.globalAlpha = da * .85; ctx.fillStyle = INK; ctx.fillRect(bx - P, by, w + 2 * P, h + P);
+      ctx.globalAlpha = da; ctx.fillStyle = "#c8ba9e"; ctx.fillRect(bx, by + P, w, Math.max(P, h - P));
+      ctx.fillStyle = j % 2 ? "#fff6dc" : "#efe3c6"; ctx.fillRect(bx, by, w, P);
+    }
+  }
+  // 2) 3 parallel speed streaks trailing cleanly behind the knight's back (tracks real dash speed ~92*k minus body half-width)
+  const head = Math.max(-4, Math.min(len, k * 92) - 10);
+  const tail = -18 + Math.pow(Math.max(0, (k - .28) / .72), 1.5) * (len + 4);
+  const span = head - tail;
+  if (span > 4) {
+    const lanes = [[0, 0, 1], [11, -6, .84], [-11, -4, .84]];
+    for (let li = 0; li < lanes.length; li++) {
+      const [lat, shift, sc] = lanes[li];
+      const lHead = head + shift, lTail = Math.max(-20, lHead - span * sc);
+      if (lHead <= lTail + 2) continue;
+      const steps = Math.max(3, Math.round((lHead - lTail) / (2 * P)));
+      for (let i = 0; i <= steps; i++) {
+        const u = i / steps, d = lTail + (lHead - lTail) * u;
+        const wx = snap(f.x + ux * d + px * lat), wy = snap(f.y + 2 * P + uy * d + py * lat);
+        if (li === 0) {
+          if (u > .15) { ctx.globalAlpha = alpha * .85 * u; ctx.fillStyle = INK; ctx.fillRect(wx, wy - P, 2 * P, 4 * P); }
+          ctx.globalAlpha = alpha * (.45 + .55 * u);
+          ctx.fillStyle = u > .72 ? "#ffffff" : u > .38 ? pal.light : pal.main;
+          ctx.fillRect(wx, wy, 2 * P, u > .3 ? 2 * P : P);
+        } else {
+          if (u > .2) { ctx.globalAlpha = alpha * .8 * u; ctx.fillStyle = INK; ctx.fillRect(wx, wy + P, 2 * P, P); }
+          ctx.globalAlpha = alpha * (.45 + .55 * u);
+          ctx.fillStyle = u > .65 ? "#fff6dc" : u > .3 ? pal.light : pal.main;
+          ctx.fillRect(wx, wy, u > .3 ? 2 * P : P, P);
+        }
+      }
+    }
+  }
+  // 3) crisp wind-break chevron right behind the knight's wake
+  if (k < .78 && span > 6) {
+    const ga = 1 - k / .78;
+    const hx = snap(f.x + ux * head), hy = snap(f.y + 2 * P + uy * head);
+    const w1x = snap(f.x + ux * (head - 8) + px * 10), w1y = snap(f.y + 2 * P + uy * (head - 8) + py * 10);
+    const w2x = snap(f.x + ux * (head - 8) - px * 10), w2y = snap(f.y + 2 * P + uy * (head - 8) - py * 10);
+    ctx.globalAlpha = ga * .9; ctx.fillStyle = INK;
+    ctx.fillRect(hx - P, hy - P, 4 * P, 4 * P); ctx.fillRect(w1x, w1y + P, 2 * P, P); ctx.fillRect(w2x, w2y + P, 2 * P, P);
+    ctx.globalAlpha = ga; ctx.fillStyle = pal.main;
+    ctx.fillRect(w1x, w1y, 2 * P, P); ctx.fillRect(w2x, w2y, 2 * P, P);
+    ctx.fillStyle = "#ffffff"; ctx.fillRect(hx, hy, 2 * P, 2 * P);
+  }
+}
+
+// thorns: crisp metallic-gold spike spark bursting off an attacker that struck a thorns knight
+function drawThorn(f) {
+  const k = Math.max(0, Math.min(1, 1 - f.life / .25));
+  const pal = spellPal(f.color);
+  const alpha = k < .5 ? 1 : Math.max(0, (1 - k) / .5);
+  const cx = snap(f.x), cy = snap(f.y - 2 * P);
+  // 1) punchy ink-outlined central impact glint
+  if (k < .5) {
+    ctx.globalAlpha = 1 - k / .5;
+    ctx.fillStyle = INK;
+    ctx.fillRect(cx - 3 * P, cy - P, 7 * P, 3 * P);
+    ctx.fillRect(cx - P, cy - 3 * P, 3 * P, 7 * P);
+    ctx.fillStyle = "#ffe066";
+    ctx.fillRect(cx - 2 * P, cy, 5 * P, P);
+    ctx.fillRect(cx, cy - 2 * P, P, 5 * P);
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(cx, cy, P, P);
+  }
+  // 2) 4 sharp diagonal steel-and-gold thorn needles shooting outward with crisp ink backing
+  const d = 2 + Math.round(Math.pow(k, .72) * 6);
+  for (const [sx, sy] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) {
+    const tx = cx + sx * d * P, ty = cy + sy * d * P;
+    const mx = cx + sx * (d - 1) * P, my = cy + sy * (d - 1) * P;
+    const bx = cx + sx * (d - 2) * P, by = cy + sy * (d - 2) * P;
+    ctx.globalAlpha = alpha * .92; ctx.fillStyle = INK;
+    ctx.fillRect(tx - P, ty, 3 * P, P); ctx.fillRect(tx, ty - P, P, 3 * P);
+    ctx.fillRect(mx - P, my, 3 * P, P); ctx.fillRect(mx, my - P, P, 3 * P);
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = "#ffffff"; ctx.fillRect(tx, ty, P, P);
+    ctx.fillStyle = k < .45 ? "#ffe066" : "#ff884d"; ctx.fillRect(mx, my, P, P);
+    if (k < .7) { ctx.fillStyle = pal.light; ctx.fillRect(bx, by, P, P); }
+  }
+  // 3) 2 tiny crimson recoil sparks popping upward
+  ctx.globalAlpha = alpha * .95;
+  const sd = Math.round(k * 5) * P;
+  ctx.fillStyle = INK;
+  ctx.fillRect(cx - 2 * P - sd, cy - 3 * P - sd + P, P, P);
+  ctx.fillRect(cx + 2 * P + sd, cy - 3 * P - sd + P, P, P);
+  ctx.fillStyle = "#ff5a4a";
+  ctx.fillRect(cx - 2 * P - sd, cy - 3 * P - sd, P, P);
+  ctx.fillRect(cx + 2 * P + sd, cy - 3 * P - sd, P, P);
+}
+
 function draw() {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.fillStyle = "#2c5f9e"; ctx.fillRect(0, 0, cv.width, cv.height);
@@ -2147,8 +2350,10 @@ function draw() {
   // spells on the ground go under everyone
   for (const f of fx) { if (f.kind === "storm") drawStorm(f, 0); else if (f.kind === "stasis") drawFrost(f, 0); }
   ctx.globalAlpha = 1;
-  // units, back to front so feet overlap correctly; a dark oval under each
+  // units, back to front so feet overlap correctly; knight defence auras sit under everyone, then dark foot ovals
   const vis = units.filter(u => u.alive).sort((a, b) => a.y - b.y);
+  for (const u of vis) { if (u.type === "sq" && hasUU(teams[u.team], "sq", "aura")) drawKnightAura(u); }
+  ctx.globalAlpha = 1;
   ctx.fillStyle = "rgba(20,30,10,.35)";
   for (const u of vis) { const w = Math.max(3, Math.round(u.t.r * .9 / P)) * P; ctx.fillRect(u.x - w, u.y + u.t.r - P, w * 2, 2 * P); }
   for (const u of vis) {
@@ -2160,7 +2365,9 @@ function draw() {
     if (u.weak > time) { // rimed over: a pale wash on the figure and ice crusted round the feet
       const a = atlas[u.team][u.type], w = a.w * P, h = a.h * P; ctx.globalAlpha = .42; ctx.drawImage(a.wf[u.face < 0 ? 1 : 0][0], u.x - w / 2, top, w, h); ctx.globalAlpha = 1;
       const fy = snap(u.y + u.t.r); ctx.fillStyle = "#e6fbff"; ctx.fillRect(snap(u.x) - 4 * P, fy - P, 8 * P, P); ctx.fillStyle = "#8fe0ff"; ctx.fillRect(snap(u.x) - 3 * P, fy - 2 * P, P, P); ctx.fillRect(snap(u.x) + 2 * P, fy - 3 * P, P, 2 * P); }
-    if (u.type !== "basic" && u.hp < u.t.hp) pbar(u.x, top - 3 * P, Math.max(20, u.t.r * 2), u.hp / u.t.hp);
+    const hasBar = u.type !== "basic" && u.hp < u.t.hp;
+    if (hasBar) pbar(u.x, top - 3 * P, Math.max(20, u.t.r * 2), u.hp / u.t.hp);
+    if (u.vulnT > time && u.vuln > 0) drawVuln(u, top, hasBar);
   }
 
   // projectiles: pixel arrows, bolts and stones
@@ -2241,9 +2448,8 @@ function draw() {
         ctx.fillStyle = j % 3 === 0 ? "#ffffff" : j % 3 === 1 ? "#ffd85a" : "#e86a50";
         ctx.fillRect(sx, sy, P, P);
       }
-    } else if (f.kind === "dash") { // placeholder charge streak (art pass pending)
-      const k = 1 - f.life / .35; ctx.globalAlpha = 1 - k; ctx.fillStyle = "#fff6dc";
-      for (let j = 0; j < 6; j++) { const q = j / 6; ctx.fillRect(snap(f.x + (f.tx - f.x) * q * .6) - P, snap(f.y + (f.ty - f.y) * q * .6) - P, 2 * P, 2 * P); }
+    } else if (f.kind === "dash") { drawDash(f);
+    } else if (f.kind === "thorn") { drawThorn(f);
     } else if (f.kind === "stasis") { drawFrost(f, 1);
     } else if (f.kind === "order") {
       const k = 1 - f.life / .5, r = 20 * (1 - k) + 6;
