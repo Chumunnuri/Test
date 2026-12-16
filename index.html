@@ -146,7 +146,7 @@
   body.m.d #help { display: block !important; left: 196px; right: 196px; max-width: none; width: auto; }
   body.m.d.nohelp #help, body.m.d.min #help, body.m.d.min #railL, body.m.d.min #railR { display: none !important; }
   /* ---------- phones in landscape: shop on the left rail, scoreboard + upgrades + camera on the right, map in between ---------- */
-  #railL, #railR, #rotate, #cam { display: none; }
+  #railL, #railR, #cam { display: none; }
   button { touch-action: manipulation; }
   body.m #hud, body.m #help, body.m #tip { display: none !important; }
   body.m #railL { display: grid; grid-template-columns: 1fr 1fr; align-content: start; gap: 5px; position: fixed; z-index: 2;
@@ -184,11 +184,19 @@
   body.m:not(.d) #upgBox .buy > i img { width: 20px; height: 20px; }
   body.m:not(.d) #score .r { line-height: 1.15; }
   #cam button { font: 700 11px/1 var(--px); padding: 7px 0; background: var(--wood2); color: var(--parch); border: 3px solid var(--ink); box-shadow: inset 2px 2px 0 var(--wood3); }
-  /* a phone held upright: ask for landscape instead of squeezing the battlefield */
-  @media (pointer: coarse) and (orientation: portrait) and (max-width: 600px) {
-    #rotate { display: flex; position: fixed; inset: 0; z-index: 9; align-items: center; justify-content: center; flex-direction: column; gap: 14px;
-      background: #2c5f9e; font: 700 18px/1.4 var(--px); text-align: center; text-shadow: 2px 2px 0 var(--ink); }
-    #rotate i { font-style: normal; font-size: 44px; } }
+  /* a phone held upright: map on top, upgrades + camera and the shop stacked along the bottom, scoreboard as a small overlay */
+  body.m.p #railL { left: calc(env(safe-area-inset-left) + 4px); right: calc(env(safe-area-inset-right) + 4px); top: auto; bottom: calc(env(safe-area-inset-bottom) + 4px);
+    width: auto; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px 4px; padding: 5px 6px 6px; overflow: visible; }
+  body.m.p #railL #money { grid-column: 1 / 3; justify-content: flex-start; font-size: 16px; padding: 0 2px; }
+  body.m.p #railL #pop { grid-column: 3 / -1; text-align: right; align-self: center; padding: 0 2px; font-size: 10px; }
+  body.m.p #railL .buy > i img { width: 26px; height: 26px; }
+  body.m.p #railR { left: calc(env(safe-area-inset-left) + 4px); right: calc(env(safe-area-inset-right) + 4px); top: auto; width: auto; flex-direction: row; align-items: stretch; gap: 4px; }
+  body.m.p #upgBox { flex-direction: row; flex: 1; padding: 4px; gap: 3px; overflow: visible; min-width: 0; }
+  body.m.p #upgBox .buy { flex: 1 1 0; min-width: 0; grid-template-columns: 1fr; justify-items: center; text-align: center; padding: 3px 1px 2px; row-gap: 1px; }
+  body.m.p #upgBox .buy > i { grid-row: auto; } body.m.p #upgBox .buy > i img { width: 18px; height: 18px; }
+  body.m.p #upgBox .buy b { font-size: 10px; } body.m.p #upgBox .buy span { font-size: 8px; white-space: nowrap; line-height: 1.1; letter-spacing: -.3px; }
+  body.m.p #cam { grid-template-columns: 1fr !important; width: 52px; gap: 3px; } body.m.p #cam button, body.m.p #menuBtn { width: auto; padding: 4px 0; font-size: 10px; }
+  body.m.p #score { position: fixed; top: calc(env(safe-area-inset-top) + 4px); left: calc(env(safe-area-inset-left) + 4px); bottom: auto; height: auto; width: 116px; opacity: .92; }
 </style>
 </head>
 <body>
@@ -219,7 +227,6 @@
 <div id="score" class="card"></div>
 <div id="railL" class="card"></div>
 <div id="railR"><div id="upgBox" class="card"></div><div id="cam"><button id="camHome">내 성</button><button id="camAll">전체</button></div></div>
-<div id="rotate"><i>⟳</i>휴대폰을 가로로 돌려 주세요</div>
 <div id="tip" class="card"></div>
 <div id="uupg" class="card"></div>
 <div id="help">좌클릭(모바일은 탭) = 그곳으로 이동, 가는 길엔 붙은 적만 상대 · 적 유닛 좌클릭 = 집중 공격 · 적 성 좌클릭 = 공격 (수호탑 2개를 먼저 부숴야 성이 맞음) · 내 성 좌클릭 = 방어 · 옆 성은 숲에 막혀 중앙을 돌아감 · 우클릭 드래그 = 화면 이동 · 휠/핀치 = 확대 · 스페이스 = 전체 보기 · P = 일시정지</div>
@@ -1275,20 +1282,23 @@ function update(dt) {
 const cv = document.getElementById("c"), ctx = cv.getContext("2d");
 let scale = 1, ox = 0, oy = 0, dpr = 1;
 // rail layout everywhere: shop on the left rail, scoreboard + upgrades + camera on the right, map in the middle.
-// phones only use it in landscape (portrait shows the rotate hint); desktop ("d") gets bigger rails, hotkeys and tooltips
+// phones in portrait get the panels along the bottom ("p"); desktop ("d") gets bigger rails, hotkeys and tooltips
 const isPhone = () => matchMedia("(pointer: coarse)").matches && Math.min(innerWidth, innerHeight) <= 600;
 let hudOrder = null;
 function applyLayout() {
-  const phone = isPhone(), m = !phone || innerWidth > innerHeight, hudEl = document.getElementById("hud"), railL = document.getElementById("railL");
+  const phone = isPhone(), m = true, hudEl = document.getElementById("hud"), railL = document.getElementById("railL");
   const money = document.getElementById("money"), score = document.getElementById("score");
   if (!hudOrder) hudOrder = [...hudEl.children];
   document.body.classList.toggle("d", !phone);
+  document.body.classList.toggle("p", phone && innerHeight > innerWidth); // phone held upright: bottom panels
   if (m === document.body.classList.contains("m")) return;
   document.body.classList.toggle("m", m);
   const units = hudOrder.filter(b => b.dataset && b.dataset.type), upg = hudOrder.filter(b => b.dataset && b.dataset.upg);
   if (m) { document.getElementById("cam").prepend(document.getElementById("menuBtn")); railL.append(money, document.getElementById("pop"), ...units); document.getElementById("upgBox").append(...upg); document.getElementById("railR").prepend(score); document.getElementById("railR").insertBefore(document.getElementById("target"), document.getElementById("upgBox")); }
   else { hudEl.append(...hudOrder); document.body.insertBefore(score, railL); }
 }
+// portrait panels: when the shop's height changes (fonts arriving, badges), re-stack the panels above it
+if (window.ResizeObserver) new ResizeObserver(() => { if (document.body.classList.contains("p")) resize(); }).observe(document.getElementById("railL"));
 function resize() {
   applyLayout();
   // keep looking at the same spot through rotations and fullscreen changes
@@ -1301,6 +1311,10 @@ function resize() {
     const bc = document.body.classList, hidden = bc.contains("d") && bc.contains("min");
     left = hidden ? 0 : document.getElementById("railL").getBoundingClientRect().right + 4;
     right = hidden ? 0 : innerWidth - document.getElementById("railR").getBoundingClientRect().left + 4; top = 4;
+    if (bc.contains("p")) { // portrait: panels sit along the bottom, the map gets everything above them
+      const rr = document.getElementById("railR"); rr.style.bottom = (innerHeight - document.getElementById("railL").getBoundingClientRect().top + 4) + "px";
+      left = right = 0; top = 4; bottom = innerHeight - rr.getBoundingClientRect().top + 4;
+    } else document.getElementById("railR").style.bottom = "";
     bottom = bc.contains("d") && !bc.contains("min") && !bc.contains("nohelp") ? 40 : 4;
   } else { top = document.getElementById("hud").getBoundingClientRect().bottom + 8; bottom = document.body.classList.contains("min") || document.body.classList.contains("nohelp") ? 8 : 40; }
   const aw = innerWidth - left - right, ah = innerHeight - top - bottom;
