@@ -324,6 +324,7 @@ const atkMul = (a, v) => DMG_TABLE[(a.t && a.t.atk) || "normal"][v.t.armor || "n
 let CLUMP_STEP = .05, CLUMP_MAX = 1;      // nova: +5% damage per enemy caught, up to double
 let SPLASH_R = 55, SPLASH_MUL = .6;
 // catapult: 1 s windup, then a slow lobbed stone at a fixed ground point (marked until it lands); everything inside is hit
+const CATA_QUICK = .5, FIRE_DUR = 5, FIRE_DPS = 3, FIRE_R = 65, PLATE = 3;
 let CATA_AIM = 1, CATA_R = 95, SHELL_SPD = 260, CATA_FALL = .5; // damage falls to 50% at the rim
 const SPR_SC = { dia: 1.35 }; // sprites drawn bigger than their art      // siege shell splash vs units
 let FROST_ATK = .4, FROST_DPS = 0, WEAK_TAKE = 1.5;       // frost field: damage dealt by weakened units is cut by this share
@@ -442,6 +443,9 @@ const UNIT_UPG = {
   snipe: [{ id: "light", name: "마법사 사냥", cost: 180, desc: "경장 대상 피해 +100%." },
         { id: "range", name: "긴 조준경", cost: 160, desc: "사거리 +25%." },
         { id: "move", name: "무빙샷", cost: 200, desc: "조준 정지 없이 이동 중 사격." }],
+  dia: [{ id: "quick", name: "빠른 장전", cost: 140, desc: "장전 1 → 0.5초." },
+        { id: "fire", name: "불구덩이", cost: 180, desc: "착탄 지점에 5초간 불구덩이, 매초 피해 3." },
+        { id: "plate", name: "보강 목재", cost: 140, desc: "받는 피해 -3." }],
   zerk: [{ id: "reach", name: "넓은 휘두르기", cost: 140, desc: "광역 공격 범위 +25%." },
         { id: "drain", name: "피의 갈증", cost: 180, desc: "주 대상에게 준 피해의 30% 회복." },
         { id: "rush", name: "돌진", cost: 160, desc: "이동속도 +30%." }],
@@ -564,6 +568,8 @@ function hit(attacker, victim, dmg, dot) {
   // weakening arrows: every archer hit stacks +3% damage taken (max +60%) for 10 s
   if (victim.vulnT > time) dmg *= 1 + victim.vuln; else victim.vuln = 0;
   if (!dot && attacker.type === "tri" && hasUU(teams[attacker.team], "tri", "weak")) { victim.vuln = Math.min(WEAK_MAX, victim.vuln + WEAK_STEP); victim.vulnT = time + WEAK_DUR; }
+  // reinforced catapult (research): every hit on it is 3 smaller (never below 20%)
+  if (!dot && victim.type === "dia" && hasUU(teams[victim.team], "dia", "plate")) dmg = Math.max(dmg * .2, dmg - PLATE);
   // knights' defence aura: every aura knight nearby shaves 1 off each hit (never below 20% of the hit)
   if (!dot && hasUU(teams[victim.team], "sq", "aura")) {
     let n = 0; near(victim.x, victim.y, AURA_R, o => { if (o.alive && o.team === victim.team && o.type === "sq" && Math.hypot(o.x - victim.x, o.y - victim.y) < AURA_R) n++; });
@@ -964,7 +970,7 @@ function update(dt) {
     if (support) { threat = best; tdist = bd; best = null; }
     // windup: snipers stop 0.5 s to aim (research "move" removes it), catapults 1 s to load and swing
     let aiming = false;
-    const windup = u.type === "snipe" ? (hasUU(team, "snipe", "move") ? 0 : SNIPE_AIM) : u.type === "dia" ? CATA_AIM : 0;
+    const windup = u.type === "snipe" ? (hasUU(team, "snipe", "move") ? 0 : SNIPE_AIM) : u.type === "dia" ? (hasUU(team, "dia", "quick") ? CATA_QUICK : CATA_AIM) : 0;
     if (windup) {
       if (!u.aim && best && bd <= reach && u.cd <= 0) { u.cd = Math.max(t.cd, windup); u.aim = { tgt: best, t: windup }; }
       if (u.aim) {
@@ -1106,6 +1112,11 @@ function update(dt) {
     sh.done = true;
     near(sh.x, sh.y, CATA_R, o => { const d = Math.hypot(o.x - sh.x, o.y - sh.y); if (o.alive && o.team !== sh.from.team && d < CATA_R + o.t.r * .5) hit(sh.from, o, sh.dmg * (1 - CATA_FALL * Math.min(1, d / CATA_R)) * (o.t.aoeRes || 1)); });
     if (sh.bld && sh.bld.alive) hit(sh.from, sh.bld, sh.dmg);
+    // fire pit (research): the impact spot keeps burning
+    if (hasUU(teams[sh.from.team], "dia", "fire")) {
+      fields.push({ team: sh.from.team, x: sh.x, y: sh.y, r: FIRE_R, dps: FIRE_DPS, life: FIRE_DUR, warn: 0, src: { team: sh.from.team, type: "dia", t: TYPES.dia } });
+      fx.push({ kind: "firepit", x: sh.x, y: sh.y, r: FIRE_R, life: FIRE_DUR, dur: FIRE_DUR, seed: Math.random() * 99 });
+    }
     fx.push({ kind: "pop", x: sh.x, y: sh.y, life: .4, color: sh.color, r: CATA_R * .7 }); shake = Math.max(shake, 2);
   }
   shells = shells.filter(sh => !sh.done);
@@ -2760,7 +2771,7 @@ function draw() {
   }
 
   // spells on the ground go under everyone
-  for (const f of fx) { if (f.kind === "storm") drawStorm(f, 0); else if (f.kind === "stasis") drawFrost(f, 0); }
+  for (const f of fx) { if (f.kind === "storm") drawStorm(f, 0); else if (f.kind === "stasis") drawFrost(f, 0); else if (f.kind === "firepit") drawFirePit(f); }
   ctx.globalAlpha = 1;
   // units, back to front so feet overlap correctly; knight defence auras sit under everyone, then dark foot ovals
   const vis = units.filter(u => u.alive).sort((a, b) => a.y - b.y);
@@ -2932,6 +2943,22 @@ function draw() {
   if (paused && !over) {
     label("일시정지", CX, CY + 18, 48);
   }
+}
+
+// catapult fire pit: scorched ground with flickering pixel flames, fading out over its last second
+function drawFirePit(f) {
+  const fade = Math.min(1, f.life), n = 22;
+  ctx.globalAlpha = .28 * fade; ctx.fillStyle = "#2a160c";
+  ctx.beginPath(); ctx.ellipse(f.x, f.y, f.r, f.r * .8, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.globalAlpha = .9 * fade;
+  for (let j = 0; j < n; j++) {
+    const a = hash(j + f.seed) * 6.283, d = Math.sqrt(hash(j * 3.1 + f.seed)) * f.r * .9;
+    const x = snap(f.x + Math.cos(a) * d), y = snap(f.y + Math.sin(a) * d * .8), fl = ((time * 9 + j * 1.7) | 0) % 3;
+    ctx.fillStyle = "#c23a1e"; ctx.fillRect(x - P, y - P, 3 * P, 2 * P);
+    ctx.fillStyle = "#ff8a3a"; ctx.fillRect(x, y - (2 + fl) * P, P, (2 + fl) * P);
+    ctx.fillStyle = "#ffd85a"; ctx.fillRect(x, y - (1 + fl) * P, P, P);
+  }
+  ctx.globalAlpha = 1;
 }
 
 // blacksmith shield: a thin bright pixel ring hugging the unit, glinting as it turns
