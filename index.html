@@ -388,7 +388,7 @@ function ability(u, dt) {
     hurt.sort((a, b) => a.hp / a.t.hp - b.hp / b.t.hp);
     for (const o of hurt.slice(0, t.targets)) {
       o.hp = Math.min(o.t.hp, o.hp + t.abHeal); o.healT = time;
-      fx.push({ kind: "beam", x: u.x, y: u.y, x2: o.x, y2: o.y, life: .3, color: "#9dffb0" });
+      fx.push({ kind: "heal", x0: u.x, y0: u.y, x: o.x, y: o.y, life: .7 });
     }
   } else if (t.ability === "stasis") {
     // freeze every non-strategic enemy in a circle, centred on the densest enemy group in cast range
@@ -692,7 +692,7 @@ function paint(rows, color, flip, white) {
 // a 1-art-pixel halo around a sprite, so special units pop out of a crowd of soldiers
 function rim(src, col) {
   const w = src.width + 2, h = src.height + 2, c = document.createElement("canvas"); c.width = w; c.height = h;
-  const g = c.getContext("2d"); g.drawImage(src, 1, 1);
+  const g = c.getContext("2d", { willReadFrequently: true }); g.drawImage(src, 1, 1);
   const d = g.getImageData(0, 0, w, h).data, o = g.createImageData(w, h), od = o.data, v = hex2(col);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     if (d[(y * w + x) * 4 + 3]) continue;
@@ -721,7 +721,7 @@ const RAMP = {
   n: ["#3b3a40", "#5f5d66", "#86848c", "#aeacb2"], // stone
   r: ["#5a1414", "#8e2424", "#c23a2e", "#e86a50"], // red
 };
-const FIXED = { k: "#1d1626", o: "#fffaf0", q: "#e8dfc6", c: "#fff6c8", x: "#ffffff" };
+const FIXED = { i: "#c8f2ff", k: "#1d1626", o: "#fffaf0", q: "#e8dfc6", c: "#fff6c8", x: "#ffffff" };
 const teamRamp = c => [mix(c, "#1d1626", .62), mix(c, "#1d1626", .34), c, mix(c, "#ffffff", .38)];
 
 const SPR = {
@@ -741,8 +741,8 @@ const SPR = {
   tri: { rows: [ // archer: deep hood, quiver, longbow
     "....TTTT.....w..",
     "...TTTTTT....ww.",
-    "..TTTTTTTT...qw.",
-    "..TTssskT...q.w.",
+    ".eTTTTTTTT...qw.",
+    ".eTTssskT...q.w.",
     ".lTTssssss..q..w",
     ".lwTsssss...q..w",
     ".lw.TTTT....q..w",
@@ -754,56 +754,65 @@ const SPR = {
     "..TTTTTTT...ww..",
     "..TTT.TTT...w...",
   ], legs: [[ "..ll...ll.......", ".lll...lll......" ], [ "...ll.ll........", "...ll.ll........" ]] },
-  sq: { rows: [ // knight: great helm with crest, plate, kite shield
-    "....TTT............",
-    "...TTTTT...........",
-    "....mmmmmm.........",
-    "...mmmmmmmm........",
-    "...mmmmkkkm........",
-    "...mmmmmmmm........",
-    "....mmmmmm..UUUUU..",
-    "..mmTTTTTmmUUUUUUU.",
-    ".mmmTTTTTTUUUUgUUUU",
-    ".mmTTTTTTTUUUgggUUU",
-    ".mmTTTTTTTUUUUgUUUU",
-    "..sTTTTTTTUUUUgUUUU",
-    "..llllgllTUUUUgUUU.",
-    "..mmmmmmm.UUUUUUUU.",
-    "..mmmmmmm..UUUUUU..",
-    "...mm..mm...UUUU...",
-  ], legs: [[ "..mmm..mmm....U....", ".mmmm..mmmm........" ], [ "...mmm.mmm....U....", "...mmmmmmm........." ]] },
-  dia: { rows: [ // catapult: A-frame, throwing arm, stone in the cup, painted sideboards
-    "................nnn.",
-    "...............nnnnn",
-    "..............www.n.",
-    ".............ww.....",
-    "............ww......",
-    "......w....ww.......",
-    ".....www..ww........",
-    "....ww.wwww.........",
-    "...ww..wwww.........",
-    "..ww..wwgw..........",
-    ".wwwwwwwwwwwwwwwww..",
-    ".UUUUUUUUUUUUUUUUU..",
-    ".UUUgUUUUUUUUgUUUU..",
-    ".wwwwwwwwwwwwwwwww..",
-  ], legs: [[ "..lll.......lll.....", ".lmmml.....lmmml....", "..lll.......lll....." ], [ "..lml.......lml.....", ".lmlml.....lmlml....", "..lml.......lml....." ]] },
-  snipe: { rows: [ // crossbowman: barbute helm, long cape, heavy crossbow levelled
-    "...mmmm.............",
-    "..mmmmmm............",
-    "..mmmkmmm...........",
-    "..mmsssm............",
-    "...ssss.............",
-    ".TTTTTTTww..........",
-    "TTmmTTwwwwwwwwwwwmm.",
-    "TTmmTTsswwwwwwwww...",
-    "TTTTTT..........m...",
-    "TTllgl..........m...",
-    "TTTTTTT.............",
-    "TTTTTTT.............",
-    ".TTT.TT.............",
-  ], legs: [[ ".ll...ll............", ".ll....ll..........." ], [ "..ll.ll.............", "..ll.ll............." ]] },
-  heal: { rows: [ // cleric: white cowl, team stole, lantern staff
+  sq: { rows: [ // knight: great helm with crest, plate, tall kite shield. armoured, so a head taller than the rest
+    ".....TTT..............",
+    "....TTTTT.............",
+    ".....TTTT.............",
+    "....mmmmmmm...........",
+    "...mmmmmmmmm..........",
+    "...mmmmmkkkkm.........",
+    "...mmmmmmmmmm.........",
+    "...mmmmmmkmkm.........",
+    "....mmmmmmmm..UUUUUUU.",
+    "..mmmTTTTTmmmUUUUUUUUU",
+    ".mmmmTTTTTTmUUUUgUUUUU",
+    ".mmmTTTTTTTTUUUUgUUUUU",
+    ".mmmTTTTTTTTUUgggggUUU",
+    ".mmmTTTTTTTTUUUUgUUUUU",
+    "..mmTTTTTTTTUUUUgUUUUU",
+    "..llllgllllTUUUUgUUUU.",
+    "..mmmmmmmmm.UUUUgUUUU.",
+    "..mmmmmmmmm..UUUUUUU..",
+    "..mmmm.mmmm...UUUUU...",
+    "..mmm...mmm....UUU....",
+  ], legs: [[ "..mmm...mmm.....U.....", ".mmmm...mmmm.........." ], [ "...mmm.mmm......U.....", "...mmmm.mmmm.........." ]] },
+  dia: { rows: [ // catapult: A-frame, lashed throwing arm, stone in the cup, painted sideboards. a siege engine, the biggest thing on the field
+    ".......................nnn..",
+    "......................nnnnn.",
+    ".....................wnnnnnw",
+    ".....................wwwwwww",
+    "....................ww......",
+    "...................ww.......",
+    "..................ww........",
+    "........m........ww.........",
+    ".......www......ww..........",
+    "......ww.ww....ww...........",
+    ".....ww...ww..ww............",
+    "....ww.....wwww.............",
+    "...ww.....lwwwl.............",
+    "..ww.....lwwwwwl............",
+    ".wwwwwwwwwwwwwwwwwwwwwwwwww.",
+    ".UUUUUUUUUUUUUUUUUUUUUUUUUU.",
+    ".UUgUUUUUUUUmUUUUUUUUUUgUUU.",
+    ".UUUUUUUUUUUUUUUUUUUUUUUUUU.",
+    ".wwwwwwwwwwwwwwwwwwwwwwwwww.",
+  ], legs: [[ "...lll...............lll....", "..lmlml.............lmlml...", "..llmll.............llmll...", "...lll...............lll...." ], [ "...lml...............lml....", "..llmll.............llmll...", "..lmlml.............lmlml...", "...lml...............lml...." ]] },
+  snipe: { rows: [ // crossbowman: barbute helm, long cape, heavy crossbow with a steel prod, levelled
+    ".....mmmm.........",
+    "....mmmmmm........",
+    "....mmmmmmm.......",
+    "....mmsskm........",
+    ".....ssss.....m...",
+    "..TTTTTTTT....m...",
+    ".TTTTTTTTwwwwwm...",
+    ".TTTTTTTsswwwwm...",
+    ".TTTTTTTT.....m...",
+    ".TTTllgll.....m...",
+    ".TTTTTTTT.........",
+    "..TTTTTTT.........",
+    "...TTT.TT.........",
+  ], legs: [[ "...ll...ll........", "..lll...lll......." ], [ "....ll.ll.........", "....ll.ll........." ]] },
+  heal: { rows: [ // cleric: white cowl, broad team stole and hem, lantern staff
     "............ggg.",
     "....eeee...gccg.",
     "...eeeeee..gccg.",
@@ -811,66 +820,54 @@ const SPR = {
     "..eessskee..w...",
     "..eesssss...w...",
     "...ssss.....w...",
-    "..eeTeeeee..w...",
-    ".eeeTeeeeesssw..",
-    ".eeeTeegeee.w...",
-    ".eeeTegggee.w...",
-    ".eeeTeegeee.w...",
-    ".eeeTeeeeee.w...",
-    ".eeeTeeeeee.w...",
-    ".eeeeeeeeee.w...",
+    "..eTTeeeee..w...",
+    ".eeTTeeeeesssw..",
+    ".eeTTegeeee.w...",
+    ".eeTTgggeee.w...",
+    ".eeTTegeeee.w...",
+    ".eeTTeeeeee.w...",
+    ".eeTTeeeeee.w...",
+    ".TTTTTTTTTT.w...",
   ], legs: [[ "..ll...ll...w...", ".lll...lll......" ], [ "...ll.ll....w...", "...ll.ll........" ]] },
-  star: { rows: [ // storm mage: crooked tall hat, long beard, gold-trimmed robe, crackling orb staff
-    ".......TT...............",
-    "........TT..............",
-    ".......TTT..............",
-    "......TTTT.........x....",
-    "......TTTTT.......ppp...",
-    ".....TTTTTT......ppcpp..",
-    ".....TTTTTTT.....pcccp..",
-    "....TTTTTTTT.....ppcpp.x",
-    "...ggggggggggg....ppp...",
-    "..TTTTTTTTTTTTT....w....",
-    "......sssksss......w....",
-    "......sssssss......w....",
-    ".....aaasaaaa......w....",
-    "....TTaaaaaaTT.....w....",
-    "...TTTTaaaaTTTTssssw....",
-    "...TTTTTaaTTTTT....w....",
-    "..TTTTTTTgTTTTT....w....",
-    "..TTTTTTTgTTTTTT...w....",
-    "..TTTTTTTgTTTTTT...w....",
-    ".TTTTTTTTgTTTTTTT..w....",
-    ".TTTTTTTTgTTTTTTT..w....",
-    ".ggggggggggggggggg.w....",
-  ], legs: [[ "....ll......ll.....w....", "...lll......lll........." ], [ ".....ll....ll......w....", ".....ll....ll..........." ]] },
-  hex: { rows: [ // frost witch: broad hat, long pale hair, cape, ice crystal staff
-    "........TTT.............",
-    ".......TTTT.............",
-    "......TTTTT........bb...",
-    ".....TTTTTT.......bccb..",
-    ".....TTTTTTT.....bbccbb.",
-    "....TTTTbbTTT.....bccb..",
-    "TTTTTTTTTTTTTTTT...bb...",
-    ".TTTTTTTTTTTTTT....w....",
-    "....eessskss.......w....",
-    "...eeesssssse......w....",
-    "...eeessssse.......w....",
-    "...eee.sss.ee......w....",
-    "..eeeTTTTTTTee.....w....",
-    "..eeTTTTTTTTTTssssw.....",
-    "..eTTTTbTTTTTT.....w....",
-    "...TTTTTbTTTTTT....w....",
-    "..TTTTTTTbTTTTTT...w....",
-    "..TTTTTTTTbTTTTT...w....",
-    ".TTTTTTTTTTbTTTTT..w....",
-    ".TTTTTTTTTTTbTTTT..w....",
-    "TTTTTTTTTTTTTTTTTT.w....",
-    "bbbbbbbbbbbbbbbbbb.w....",
-  ], legs: [[ "....ll......ll.....w....", "...lll......lll........." ], [ ".....ll....ll......w....", ".....ll....ll..........." ]] },
+  star: { rows: [ // storm mage: crooked tall hat, long beard, gold-trimmed robe, crackling orb staff. human-sized
+    ".....TT...........",
+    "......TT.......x..",
+    ".....TTT......ppp.",
+    "....TTTTT....pcccp",
+    "....TTTTT....ppcpp",
+    "...TTTTTTT....ppp.",
+    ".ggggggggggg...w..",
+    "....ssskss.....w..",
+    "....aasaaa.....w..",
+    "...TaaaaaaT....w..",
+    "..TTTaaaaTTssssw..",
+    "..TTTTaaTTT....w..",
+    "..TTTTTgTTT....w..",
+    ".TTTTTTgTTTT...w..",
+    ".TTTTTTgTTTT...w..",
+    ".ggggggggggg...w..",
+  ], legs: [[ "...ll...ll.....w..", "..lll...lll......." ], [ "....ll.ll......w..", "....ll.ll........." ]] },
+  hex: { rows: [ // frost witch: broad hat, long pale hair, flared robe, ice crystal staff. human-sized
+    "......TT..........",
+    ".....TTT.......bb.",
+    "....TTTT......bccb",
+    "....TTTTT.....bccb",
+    "...TTbbTTT.....bb.",
+    "TTTTTTTTTTTTT..w..",
+    ".TTTTTTTTTTT...w..",
+    "...eessksse....w..",
+    "..eeessssse....w..",
+    "..eee.sss.ee...w..",
+    "..eeTTTTTTee...w..",
+    "..eTTTTTTTTTsssw..",
+    "..TTTiTTTTTT...w..",
+    ".TTTTTiTTTTTT..w..",
+    ".TTTTTTiTTTTT..w..",
+    "TTTTTTTTiTTTTT.w..",
+    "bbbbbbbbbbbbbb.w..",
+  ], legs: [[ "...ll....ll....w..", "..lll....lll......" ], [ "....ll..ll.....w..", "....ll..ll........" ]] },
 };
 // all units now share one pixel size; strategic units are simply drawn bigger by their art
-const SCALE = () => 1;
 
 // shade a material map: a pixel is lit where its material ends above or to the left, dark where it ends
 // below or to the right, darkest on the lower-right corner. ink outline all round, 1 px.
@@ -884,32 +881,35 @@ function shade(rows, color, flip, white) {
   for (let y = -1; y <= H; y++) for (let x = -1; x <= Wd; x++) {
     const ch = at(x, y);
     if (ch === ".") { // outline where any 4-neighbour is solid
-      if ([[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => at(x + dx, y + dy) !== ".")) put(x + 1, y + 1, FIXED.k);
+      if ([[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => { const n = at(x + dx, y + dy); return n !== "." && n !== "q"; })) put(x + 1, y + 1, FIXED.k);
       continue;
     }
     if (FIXED[ch]) { put(x + 1, y + 1, FIXED[ch]); continue; }
     const same = (dx, dy) => at(x + dx, y + dy) === ch;
     let t = 2;
-    const up = !same(0, -1), left = !same(-1, 0), down = !same(0, 1), right = !same(1, 0);
+    const sx = flip ? -1 : 1; // flipped sprites are mirrored afterwards, so mirror "left" and "right" here
+    const up = !same(0, -1), left = !same(-sx, 0), down = !same(0, 1), right = !same(sx, 0);
     if (down || right) t = 1;
     if (down && right) t = 0;
     if ((up || left) && !down && !right) t = 3;
     // broad areas: a soft second band of shadow two pixels in from the lower right
-    if (t === 2 && (!same(1, 1) || !same(2, 0) || !same(0, 2)) && same(-1, -1)) t = 1;
+    if (t === 2 && (!same(sx, 1) || !same(2 * sx, 0) || !same(0, 2)) && same(-sx, -1)) t = 1;
     put(x + 1, y + 1, ramp(ch)[t]);
   }
   return c;
 }
 let atlas = null;
 function buildAtlas() {
+  const halo = k => k === "basic" ? null : TYPES[k].strat ? "#f7cd4a" : "#fff8e6";
+  const frames = k => SPR[k].legs.map(l => SPR[k].rows.concat(l));
+  const mk = (k, r, col, fl, wh) => { const c = shade(r, col, fl, wh), h = halo(k); return h ? rim(c, wh ? "#ffffff" : h) : c; };
+  const white = {}; // the hit-flash silhouettes don't depend on team colour: build them once
+  for (const k in SPR) white[k] = [0, 1].map(fl => frames(k).map(r => mk(k, r, "#ffffff", fl, true)));
   atlas = COLORS.map(col => {
     const o = {};
     for (const k in SPR) {
-      const s = SPR[k], fr = s.legs.map(l => s.rows.concat(l));
-      const halo = k === "basic" ? null : TYPES[k].strat ? "#f7cd4a" : "#fff8e6";
-      const mk = (r, fl, wh) => { const c = shade(r, col, fl, wh); return halo ? rim(c, wh ? "#ffffff" : halo) : c; };
-      o[k] = { f: [0, 1].map(fl => fr.map(r => mk(r, fl))), wf: [0, 1].map(fl => fr.map(r => mk(r, fl, true))),
-        w: fr[0][0].length + 2 + (halo ? 2 : 0), h: fr[0].length + 2 + (halo ? 2 : 0), sc: 1 };
+      const f = [0, 1].map(fl => frames(k).map(r => mk(k, r, col, fl)));
+      o[k] = { f, wf: white[k], w: f[0][0].width, h: f[0][0].height, sc: 1 };
     }
     return o;
   });
@@ -918,12 +918,14 @@ function buildAtlas() {
 // ---------- castles and guard towers: 3/4 view, lit from the upper left, stone drawn block by block ----------
 const STONE5 = ["#3e3a36", "#655e55", "#8f877a", "#b8ae9e", "#d8cfbe"];
 let castles = null, towerArt = null, castlesW = null, towerW = null;
-function canvasArt(w, h, fn) {
-  const c = document.createElement("canvas"); c.width = w; c.height = h; const g = c.getContext("2d");
+function canvasArt(w, h, fn, ox = 0, oy = 0) {
+  const c = document.createElement("canvas"); c.width = w; c.height = h; const g = c.getContext("2d", { willReadFrequently: true });
+  g.translate(ox, oy);
   let sd = 5; const rr = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
   const px = (x, y, col) => { g.fillStyle = col; g.fillRect(Math.round(x), Math.round(y), 1, 1); };
   const rect = (x, y, ww, hh, col) => { g.fillStyle = col; g.fillRect(x, y, ww, hh); };
   fn({ g, px, rect, rr });
+  g.setTransform(1, 0, 0, 1, 0, 0);
   // ink outline round the solid art (the soft ground shadow is left alone)
   const d = g.getImageData(0, 0, w, h), o = g.createImageData(w, h), D = d.data, O = o.data, solid = i => D[i * 4 + 3] > 200;
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
@@ -934,9 +936,11 @@ function canvasArt(w, h, fn) {
   g.drawImage(oc, 0, 0);
   return c;
 }
-function silhouette(src) { // pure white copy, for the hit flash
-  const c = document.createElement("canvas"); c.width = src.width; c.height = src.height; const g = c.getContext("2d");
-  g.drawImage(src, 0, 0); g.globalCompositeOperation = "source-in"; g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); return c;
+function silhouette(src) { // white copy of the solid art only (the soft ground shadow stays out of the flash)
+  const c = document.createElement("canvas"); c.width = src.width; c.height = src.height; const g = c.getContext("2d", { willReadFrequently: true });
+  g.drawImage(src, 0, 0); const d = g.getImageData(0, 0, c.width, c.height), D = d.data;
+  for (let i = 0; i < D.length; i += 4) { const on = D[i + 3] > 200; D[i] = D[i + 1] = D[i + 2] = 255; D[i + 3] = on ? 255 : 0; }
+  g.putImageData(d, 0, 0); return c;
 }
 // a stretch of ashlar: blocks in running bond, each block lit on its top edge, mortar dark; `side` darkens a face turned away
 function masonry(a, x0, y0, w, h, side = 0, bh = 3) {
@@ -995,7 +999,7 @@ function banner(a, x, y, tr) { // hanging cloth with a gold sigil and a notched 
   a.px(x + 1, y + 3, "#f2c040"); a.px(x + 2, y + 3, "#f2c040"); a.px(x + 1, y + 4, "#b7852a"); a.px(x + 2, y + 2, "#fff0a0");
 }
 function buildCastles() {
-  castles = COLORS.map(col => { const tr = teamRamp(col); return canvasArt(56, 60, a => {
+  castles = COLORS.map(col => { const tr = teamRamp(col); return canvasArt(62, 64, a => {
     // ground shadow, falling to the lower right
     a.g.fillStyle = "rgba(20,30,10,.35)"; a.g.beginPath(); a.g.ellipse(30, 56, 27, 4, 0, 0, 6.3); a.g.fill();
     // keep behind the wall
@@ -1014,7 +1018,7 @@ function buildCastles() {
       if (arch < 5) a.px(x, y, y < 44 ? "#1d1626" : "#2b2230");
       else if (arch < 6.4) a.px(x, y, (x + y) % 3 ? STONE5[3] : STONE5[2]);
     }
-    for (let x = 24; x <= 31; x += 2) { a.px(x, 37 + (x === 24 || x === 31 ? 3 : 0) + 1, "#6f7a8c"); a.px(x, 38 + (x === 24 || x === 31 ? 3 : 0) + 1, "#3f4654"); }
+    for (const x of [24, 26, 29, 31]) { const lo = x === 24 || x === 31 ? 3 : 0; a.px(x, 38 + lo, "#6f7a8c"); a.px(x, 39 + lo, "#3f4654"); } // portcullis teeth
     a.rect(23, 52, 10, 1, STONE5[3]);
     banner(a, 15, 33, tr); banner(a, 37, 33, tr);
     // corner drums with conical roofs
@@ -1025,20 +1029,20 @@ function buildCastles() {
       cone(a, cx, 6, 21, 8, tr);
     }
     // moss and weeds at the foot of the wall
-    for (let k = 0; k < 40; k++) { const x = 2 + a.rr() * 52 | 0, y = 51 + a.rr() * 3 | 0; a.px(x, y, a.rr() < .5 ? "#3c6d2e" : "#57903a"); }
-  }); });
-  towerArt = COLORS.map(col => { const tr = teamRamp(col); return canvasArt(22, 34, a => {
+    for (let k = 0; k < 24; k++) { const x = 2 + a.rr() * 52 | 0, y = 51 + a.rr() * 3 | 0; if (x < 22 || x > 33) a.px(x, y, a.rr() < .5 ? "#3c6d2e" : "#57903a"); }
+  }, 3, 3); });
+  towerArt = COLORS.map(col => { const tr = teamRamp(col); return canvasArt(22, 36, a => {
     a.g.fillStyle = "rgba(20,30,10,.35)"; a.g.beginPath(); a.g.ellipse(12, 31, 10, 2.5, 0, 0, 6.3); a.g.fill();
     drum(a, 11, 9, 32, 7);
     // open fighting top: a ring of merlons around a lit platform
     a.rect(3, 6, 17, 3, STONE5[3]); a.rect(5, 7, 13, 1, STONE5[1]);
     merlons(a, 3, 19, 4);
     a.rect(10, 14, 2, 5, "#1d1626");                                                  // slit
-    a.rect(9, 25, 4, 7, "#1d1626"); a.rect(10, 25, 2, 1, STONE5[1]); a.rect(9, 26, 1, 6, "#4e3020"); // door
+    a.rect(9, 25, 4, 7, "#1d1626"); a.rect(9, 25, 4, 1, STONE5[1]); a.rect(9, 26, 1, 6, "#4e3020"); // door
     for (let yy = 0; yy < 6; yy++) for (let xx = 0; xx < 3; xx++) a.px(15 + xx, 13 + yy, xx === 0 ? tr[3] : xx === 2 ? tr[1] : tr[2]); // small banner
     a.rect(14, 12, 5, 1, "#2e2a28"); a.px(16, 16, "#f2c040");
     flag(a, 11, 0, tr);
-  }); });
+  }, 0, 2); });
   castlesW = castles.map(silhouette); towerW = towerArt.map(silhouette);
 }
 
@@ -1296,6 +1300,130 @@ function sprite(u, x, y) {
   return top;
 }
 
+// ---------- spell effects: pixel-snapped, seeded so nothing jitters between frames ----------
+const hash = n => { const v = Math.sin(n * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v); };
+const snap = v => Math.round(v / P) * P;
+function blob(w, h, fn) { const c = document.createElement("canvas"); c.width = w; c.height = h; fn(c.getContext("2d")); return c; }
+// storm cloud at art-pixel resolution: overlapping puffs, lit on top, dark belly; `lit` is the frame shown during a strike
+function stormCloud(r, seed, lit) {
+  const R = Math.round(r / P), w = R * 2 + 24, h = 34;
+  return blob(w, h, g => {
+    const puffs = [...Array(9)].map((_, k) => [w / 2 + (hash(seed + k * 2.3) - .5) * R * 1.6, 17 + (hash(seed + k * 5.1) - .5) * 8, 6 + hash(seed + k * 7.7) * 7]);
+    const ins = (x, y) => puffs.some(([px, py, pr]) => (x - px) ** 2 + ((y - py) * 1.25) ** 2 < pr * pr);
+    const pal = lit ? ["#3b2f55", "#5e4c86", "#8f7cc0", "#d9ccff"] : ["#1f1830", "#33284a", "#4d3f6c", "#6e5e92"];
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      if (!ins(x, y)) continue;
+      let t = 1;
+      if (!ins(x, y - 2)) t = 3; else if (!ins(x, y - 4)) t = 2; else if (!ins(x, y + 2)) t = 0;
+      if (t === 1 && ((x + y) & 1) && !ins(x - 3, y - 3)) t = 2;
+      g.fillStyle = pal[t]; g.fillRect(x, y, 1, 1);
+    }
+  });
+}
+// a lightning bolt: jagged trunk with one fork, violet glow under a white core, all on the pixel grid
+function bolt(x0, y0, x1, y1, seed) {
+  const steps = Math.max(4, Math.round((y1 - y0) / (4 * P))), pts = [];
+  for (let i = 0; i <= steps; i++) { const t = i / steps, j = i && i < steps ? (hash(seed * 13 + i) - .5) * 18 : 0; pts.push([x0 + (x1 - x0) * t + j, y0 + (y1 - y0) * t]); }
+  const b = 2 + Math.floor(hash(seed * 3) * (steps - 3)), fork = [pts[b]];
+  for (let i = 1; i <= 3; i++) fork.push([pts[b][0] + (hash(seed + 9) < .5 ? -1 : 1) * i * 7, pts[b][1] + i * 9]);
+  const line = (pp, w, col) => { ctx.fillStyle = col;
+    for (let i = 0; i < pp.length - 1; i++) { const [ax, ay] = pp[i], [bx, by] = pp[i + 1], m = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / P));
+      for (let s = 0; s <= m; s++) ctx.fillRect(snap(ax + (bx - ax) * s / m) - (w - 1) * P / 2, snap(ay + (by - ay) * s / m), w * P, P); } };
+  line(pts, 3, "#b07ef0"); line(fork, 2, "#b07ef0"); line(pts, 1, "#ffffff"); line(fork, 1, "#ecd8ff");
+}
+function drawStorm(f, layer) {
+  if (f.seed === undefined) { f.seed = Math.random() * 999; f.cloud = stormCloud(f.r, f.seed, 0); f.cloudLit = stormCloud(f.r, f.seed, 1); }
+  const age = f.dur - f.life, fade = Math.min(1, f.life / .4, age / .25), r = f.r, cy = f.y - r * .45 - 40;
+  if (layer === 0) { // on the ground, under the units: the cloud's shadow and a dashed ring that marks the zone
+    ctx.globalAlpha = .24 * fade; ctx.fillStyle = "#140c24"; ctx.beginPath(); ctx.arc(f.x, f.y, r, 0, 6.283); ctx.fill();
+    ctx.globalAlpha = .85 * fade;
+    for (let k = 0; k < 36; k++) { if (k % 3 === 2) continue; const q = k / 36 * 6.283 + age * .35; ctx.fillStyle = k % 3 ? "#8f7cc0" : "#ecd8ff"; ctx.fillRect(snap(f.x + Math.cos(q) * r) - P, snap(f.y + Math.sin(q) * r) - P, 2 * P, 2 * P); }
+    return;
+  }
+  // slanted rain falling through the zone
+  ctx.globalAlpha = .6 * fade; ctx.fillStyle = "#c9d6ff";
+  for (let k = 0; k < 30; k++) {
+    const sx = (hash(f.seed + k) - .5) * 2 * r, sy = -r + ((age * 1.8 + hash(f.seed + k * 7)) % 1) * 2 * r;
+    if (sx * sx + sy * sy > r * r) continue;
+    for (let j = 0; j < 3; j++) ctx.fillRect(snap(f.x + sx - j * P), snap(f.y + sy - j * 2 * P), P, P);
+  }
+  // casting: a bolt from the staff up into the gathering cloud
+  if (age < .3 && f.sx !== undefined) { ctx.globalAlpha = 1 - age / .3; bolt(f.sx + 10, f.sy - 34, f.x + (f.sx - f.x) * .2, cy + 14, f.seed - 1); }
+  // strikes: one every .2 s, each held for .12 s at a seeded spot, with a scorch flash and sparks where it lands
+  const n = Math.floor(age / .2), ph = age - n * .2, striking = ph < .12 && f.life > .15;
+  if (striking) {
+    const a = hash(f.seed + n * 3.1) * 6.283, d = Math.sqrt(hash(f.seed + n * 5.7)) * r * .85, gx = f.x + Math.cos(a) * d, gy = f.y + Math.sin(a) * d;
+    ctx.globalAlpha = fade; bolt(gx + (hash(n + f.seed) - .5) * 30, cy + 18, gx, gy, f.seed + n);
+    const k = ph / .12;
+    ctx.fillStyle = "#fff6c8"; ctx.fillRect(snap(gx) - 2 * P, snap(gy) - P, 4 * P, 2 * P);
+    ctx.fillStyle = "#ecd8ff";
+    for (let j = 0; j < 8; j++) { const q = j / 8 * 6.283, dd = 6 + k * 16; ctx.fillRect(snap(gx + Math.cos(q) * dd), snap(gy + Math.sin(q) * dd * .6), P, P); }
+  }
+  // the cloud itself, lit from inside while a bolt is out
+  const img = striking ? f.cloudLit : f.cloud, ww = img.width * P, hh = img.height * P;
+  ctx.globalAlpha = .92 * fade; ctx.drawImage(img, snap(f.x - ww / 2 + Math.sin(age * .8) * 6), snap(cy - hh / 2), ww, hh);
+}
+// frost: an ice sheet creeps out over the ground, crystals push up through it, snow drifts down; it all shatters at the end
+function frostSheet(r, seed) {
+  const R = Math.round(r / P), w = R * 2 + 4;
+  return blob(w, w, g => {
+    for (let y = 0; y < w; y++) for (let x = 0; x < w; x++) {
+      const dx = x - w / 2, dy = y - w / 2, d = Math.hypot(dx, dy), ang = Math.atan2(dy, dx);
+      const edge = R - 1 - hash(seed + Math.round(ang * 9)) * 3;
+      if (d > edge) continue;
+      const rim = d > edge - 2, cr = Math.abs(Math.sin(ang * 5 + seed)) < .05 && d > 3 && d < edge - 3; // radial cracks
+      const bay = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5][(y & 3) * 4 + (x & 3)] / 16;
+      const v = .35 + (1 - d / R) * .45;
+      if (!rim && !cr && bay > v) continue;                       // dithered sheet, denser toward the middle
+      g.fillStyle = rim ? "#e6fbff" : cr ? "#3aa2d8" : (x + y) % 5 ? "#8fe0ff" : "#c8f2ff"; g.fillRect(x, y, 1, 1);
+    }
+  });
+}
+const CRYSTAL = (h) => blob(5, h, g => { for (let y = 0; y < h; y++) { const hw = Math.min(2, Math.floor(y / 2)); for (let x = 2 - hw; x <= 2 + hw; x++) {
+  g.fillStyle = y === 0 ? "#ffffff" : x < 2 ? "#e6fbff" : x === 2 ? "#8fe0ff" : "#3aa2d8"; g.fillRect(x, y, 1, 1); } } g.fillStyle = "#1d5e8f"; g.fillRect(0, h - 1, 5, 1); });
+function drawFrost(f, layer) {
+  if (f.seed === undefined) {
+    f.seed = Math.random() * 999; f.sheet = frostSheet(f.r, f.seed);
+    f.cry = [...Array(11)].map((_, k) => { const a = hash(f.seed + k * 4.4) * 6.283, d = (.3 + .65 * Math.sqrt(hash(f.seed + k * 2.2))) * f.r;
+      return { x: f.x + Math.cos(a) * d, y: f.y + Math.sin(a) * d, img: CRYSTAL(5 + (hash(f.seed + k) * 6 | 0)), at: .05 + hash(f.seed + k * 9) * .25 }; });
+  }
+  const age = f.dur - f.life, grow = Math.min(1, age / .3), fade = Math.min(1, f.life / .35);
+  if (layer === 0) { // the sheet spreads from the centre under the units: draw it clipped to a growing circle
+    ctx.save(); ctx.beginPath(); ctx.arc(f.x, f.y, f.r * grow, 0, 6.283); ctx.clip();
+    ctx.globalAlpha = .6 * fade; const s = f.sheet, ww = s.width * P; ctx.drawImage(s, snap(f.x - ww / 2), snap(f.y - ww / 2), ww, ww);
+    ctx.restore(); return;
+  }
+  // crystals rise out of the ice, then burst into shards as the spell ends
+  for (const c of f.cry) {
+    const t = age - c.at; if (t < 0) continue;
+    const h = c.img.height, shown = Math.min(h, Math.ceil(t / .12 * h));
+    if (f.life > .3) { ctx.globalAlpha = 1; ctx.drawImage(c.img, 0, 0, 5, shown, snap(c.x) - 2 * P, snap(c.y) - shown * P, 5 * P, shown * P); }
+    else { const k = 1 - f.life / .3; ctx.globalAlpha = 1 - k; ctx.fillStyle = "#e6fbff";
+      for (let j = 0; j < 5; j++) { const q = hash(c.x + j) * 6.283, d = k * 18; ctx.fillRect(snap(c.x + Math.cos(q) * d), snap(c.y - h + Math.sin(q) * d - k * 6), P, P); } }
+  }
+  // snow drifting down inside the zone
+  ctx.globalAlpha = .9 * fade; ctx.fillStyle = "#ffffff";
+  for (let k = 0; k < 16; k++) {
+    const sx = (hash(f.seed + k * 3) - .5) * 1.8 * f.r + Math.sin(age * 2 + k) * 6, sy = -f.r + ((age * .45 + hash(f.seed + k * 8)) % 1) * 2 * f.r;
+    if (sx * sx + sy * sy > f.r * f.r) continue;
+    const x = snap(f.x + sx), y = snap(f.y + sy);
+    if (k % 3) ctx.fillRect(x, y, P, P); else { ctx.fillRect(x - P, y, 3 * P, P); ctx.fillRect(x, y - P, P, 3 * P); }
+  }
+  // casting: a stream of ice motes from the witch's staff to the centre
+  if (age < .35 && f.sx !== undefined) { ctx.globalAlpha = 1; ctx.fillStyle = "#c8f2ff";
+    for (let k = 0; k < 10; k++) { const t = ((age / .35) + k / 10) % 1; ctx.fillRect(snap(f.sx + 12 + (f.x - f.sx - 12) * t), snap(f.sy - 30 + (f.y - f.sy + 30) * t - Math.sin(t * Math.PI) * 30), 2 * P, 2 * P); } }
+}
+// heal: a thread of gold motes to the patient, then little green crosses float up off them
+function drawHeal(f) {
+  const k = 1 - f.life / .7;
+  if (k < .35) { ctx.globalAlpha = 1; ctx.fillStyle = "#fff0a0";
+    for (let j = 0; j < 6; j++) { const t = Math.min(1, k / .35 + j * .05) - j * .05; if (t < 0) continue; ctx.fillRect(snap(f.x0 + (f.x - f.x0) * t), snap(f.y0 - 20 + (f.y - f.y0 + 10) * t), P, P); } }
+  ctx.globalAlpha = Math.min(1, (1 - k) * 2);
+  for (let j = 0; j < 3; j++) { const x = snap(f.x + (j - 1) * 8 + Math.sin(k * 6 + j) * 2), y = snap(f.y - 14 - k * 22 - j * 5);
+    ctx.fillStyle = "#1d1626"; ctx.fillRect(x - 2 * P, y - P, 5 * P, 3 * P); ctx.fillRect(x - P, y - 2 * P, 3 * P, 5 * P);
+    ctx.fillStyle = j === 1 ? "#c8ffb0" : "#7bd35a"; ctx.fillRect(x - P, y, 3 * P, P); ctx.fillRect(x, y - P, P, 3 * P); }
+}
+
 function draw() {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.fillStyle = "#2c5f9e"; ctx.fillRect(0, 0, cv.width, cv.height);
@@ -1333,21 +1461,21 @@ function draw() {
   for (const w of towers) {
     if (!w.alive) { ctx.fillStyle = "#8b857a"; for (let k = 0; k < 6; k++) ctx.fillRect(w.x - 14 + (k * 7) % 26, w.y - 4 + (k * 5) % 12, 3 * P, 2 * P); continue; }
     const img = towerArt[w.team], ww = img.width * P, hh = img.height * P;
-    ctx.drawImage(img, w.x - ww / 2, w.y + 14 - hh, ww, hh);
-    if (w.flashT && time - w.flashT < .08) { ctx.globalAlpha = .6; ctx.drawImage(towerW[w.team], w.x - ww / 2, w.y + 14 - hh, ww, hh); ctx.globalAlpha = 1; }
-    if (w.hp < TOWER_HP) pbar(w.x, w.y + 14 - hh - 4 * P, 40, w.hp / TOWER_HP);
+    ctx.drawImage(img, w.x - ww / 2, w.y + 20 - hh, ww, hh);
+    if (w.flashT && time - w.flashT < .08) { ctx.globalAlpha = .6; ctx.drawImage(towerW[w.team], w.x - ww / 2, w.y + 20 - hh, ww, hh); ctx.globalAlpha = 1; }
+    if (w.hp < TOWER_HP) pbar(w.x, w.y + 20 - hh, 40, w.hp / TOWER_HP);
   }
   // castles
   for (const b of teams) {
     if (!b.alive) { ctx.fillStyle = "#8b857a"; for (let k = 0; k < 14; k++) ctx.fillRect(b.x - 40 + (k * 13) % 80, b.y - 10 + (k * 7) % 30, 4 * P, 3 * P); continue; }
     ctx.fillStyle = "rgba(255,255,255,.35)";
     for (let k = 0; k < 48; k++) { const a = k / 48 * Math.PI * 2; ctx.fillRect(b.x + Math.cos(a) * TURRET_R - P / 2, b.y + Math.sin(a) * TURRET_R - P / 2, P, P); }
-    const img = castles[b.id], ww = img.width * P, hh = img.height * P, top = b.y + 30 - hh;
+    const img = castles[b.id], ww = img.width * P, hh = img.height * P, top = b.y + 52 - hh;
     ctx.drawImage(img, b.x - ww / 2, top, ww, hh);
     if (b.flashT && time - b.flashT < .08) { ctx.globalAlpha = .5; ctx.drawImage(castlesW[b.id], b.x - ww / 2, top, ww, hh); ctx.globalAlpha = 1; }
     if (towersUp(b.id)) { // shield: dotted pixel dome
       ctx.fillStyle = "rgba(170,230,255,.85)";
-      for (let k = 0; k < 40; k++) { const a = k / 40 * Math.PI * 2 + performance.now() / 3000; ctx.fillRect(b.x + Math.cos(a) * (BASE_R + 16), b.y - 8 + Math.sin(a) * (BASE_R + 10), 2 * P, 2 * P); }
+      for (let k = 0; k < 40; k++) { const a = k / 40 * Math.PI * 2 + performance.now() / 3000; ctx.fillRect(b.x + Math.cos(a) * (BASE_R + 22), b.y - 12 + Math.sin(a) * (BASE_R + 18), 2 * P, 2 * P); }
     }
     // hp bar and upgrade levels on the outer side, clear of the guard towers
     const ux = (b.x - CX) / RING, uy = (b.y - CY) / RING;
@@ -1360,6 +1488,9 @@ function draw() {
     if (b.id === PLAYER) label("나", b.x, top - 6, 20);
   }
 
+  // spells on the ground go under everyone
+  for (const f of fx) { if (f.kind === "storm") drawStorm(f, 0); else if (f.kind === "stasis") drawFrost(f, 0); }
+  ctx.globalAlpha = 1;
   // units, back to front so feet overlap correctly; a dark oval under each
   const vis = units.filter(u => u.alive).sort((a, b) => a.y - b.y);
   ctx.fillStyle = "rgba(20,30,10,.35)";
@@ -1370,7 +1501,9 @@ function draw() {
       for (let k = 0; k < 16; k++) { const a = k / 16 * Math.PI * 2 + time; ctx.fillRect(u.x + Math.cos(a) * (u.t.r + 8) - P, u.y + u.t.r * .6 + Math.sin(a) * (u.t.r + 8) * .45 - P, 2 * P, 2 * P); }
     }
     const top = sprite(u, u.x, u.y);
-    if (u.weak > time) { ctx.fillStyle = "#9fe3ff"; for (let k = 0; k < 6; k++) { const a = k / 6 * Math.PI * 2 + time * 3; ctx.fillRect(u.x + Math.cos(a) * (u.t.r + 4) - P, u.y + Math.sin(a) * (u.t.r + 4) * .6 - P, 2 * P, 2 * P); } }
+    if (u.weak > time) { // rimed over: a pale wash on the figure and ice crusted round the feet
+      const a = atlas[u.team][u.type], w = a.w * P, h = a.h * P; ctx.globalAlpha = .42; ctx.drawImage(a.wf[u.face < 0 ? 1 : 0][0], u.x - w / 2, top, w, h); ctx.globalAlpha = 1;
+      const fy = snap(u.y + u.t.r); ctx.fillStyle = "#e6fbff"; ctx.fillRect(snap(u.x) - 4 * P, fy - P, 8 * P, P); ctx.fillStyle = "#8fe0ff"; ctx.fillRect(snap(u.x) - 3 * P, fy - 2 * P, P, P); ctx.fillRect(snap(u.x) + 2 * P, fy - 3 * P, P, 2 * P); }
     if (u.type !== "basic" && u.hp < u.t.hp) pbar(u.x, top - 3 * P, Math.max(20, u.t.r * 2), u.hp / u.t.hp);
   }
 
@@ -1394,33 +1527,13 @@ function draw() {
       const k = 1 - f.life / .35;
       ctx.fillStyle = "#f6f2e8"; ctx.globalAlpha = 1 - k;
       for (let j = 0; j < 8; j++) { const a = j * Math.PI / 4, d = f.r + k * 10; ctx.fillRect(f.x + Math.cos(a) * d - P, f.y + Math.sin(a) * d - P, 2 * P, 2 * P); }
-    } else if (f.kind === "stasis") {
-      const a = Math.min(1, f.life / .4, (f.dur - f.life) / .15 + .2);
-      ctx.globalAlpha = .28 * a; ctx.fillStyle = "#9fe3ff";
-      ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2); ctx.fill();
-      ctx.globalAlpha = a; ctx.fillStyle = "#e6f8ff";
-      for (let k = 0; k < 36; k++) { const q = k / 36 * Math.PI * 2 + performance.now() / 2000; ctx.fillRect(f.x + Math.cos(q) * f.r - P, f.y + Math.sin(q) * f.r - P, 2 * P, 2 * P); }
-      ctx.fillStyle = f.color;
-      for (let k = 0; k < 12; k++) { const q = k / 12 * Math.PI * 2 - performance.now() / 1500; ctx.fillRect(f.x + Math.cos(q) * (f.r - 8) - P, f.y + Math.sin(q) * (f.r - 8) - P, 2 * P, 2 * P); }
+    } else if (f.kind === "stasis") { drawFrost(f, 1);
     } else if (f.kind === "order") {
       const k = 1 - f.life / .5, r = 20 * (1 - k) + 6;
       ctx.globalAlpha = 1 - k; ctx.fillStyle = "#fff";
       for (let j = 0; j < 8; j++) { const a = j * Math.PI / 4; ctx.fillRect(f.x + Math.cos(a) * r - P, f.y + Math.sin(a) * r - P, 2 * P, 2 * P); }
-    } else if (f.kind === "storm") {
-      const age = f.dur - f.life, a = Math.min(1, f.life / .3, age / .2);
-      ctx.globalAlpha = .26 * a; ctx.fillStyle = "#4a2a7a";
-      ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2); ctx.fill();
-      ctx.globalAlpha = a; ctx.fillStyle = f.color;
-      for (let k = 0; k < 40; k++) { const q = k / 40 * Math.PI * 2 + age; ctx.fillRect(f.x + Math.cos(q) * f.r - P, f.y + Math.sin(q) * f.r - P, 2 * P, 2 * P); }
-      // pixel lightning: short stepped bolts
-      ctx.fillStyle = "#fff";
-      for (let k = 0; k < 4; k++) {
-        const a0 = Math.random() * 6.283, r0 = Math.random() * f.r * .8;
-        let x = Math.round((f.x + Math.cos(a0) * r0) / P) * P, y = Math.round((f.y + Math.sin(a0) * r0 - 30) / P) * P;
-        for (let j = 0; j < 12; j++) { ctx.fillRect(x, y, P, P); y += P * 2; x += (Math.random() < .5 ? -1 : 1) * P; }
-      }
-      ctx.fillStyle = "#f0dcff"; ctx.globalAlpha = .5 * a;
-      for (let k = 0; k < 10; k++) ctx.fillRect(f.x + (Math.random() - .5) * f.r * 1.6, f.y + (Math.random() - .5) * f.r * 1.6, 2 * P, 2 * P);
+    } else if (f.kind === "storm") { drawStorm(f, 1);
+    } else if (f.kind === "heal") { drawHeal(f);
     } else if (f.kind === "nova" || f.kind === "beam") {
       // legacy effects, not used by current units
     } else if (f.kind === "boom") {
