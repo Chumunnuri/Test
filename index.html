@@ -132,7 +132,8 @@ for (const k in TYPES) if (TYPES[k].cost) TYPES[k].reward = Math.round(TYPES[k].
 const FORT = { basic: .35, tri: .35, sq: .5, snipe: .25, star: .4, hex: .4, heal: 0, dia: 6 };
 for (const k in FORT) TYPES[k].baseMul = FORT[k];
 let CLUMP_STEP = .05, CLUMP_MAX = 1;      // nova: +5% damage per enemy caught, up to double
-let SPLASH_R = 45, SPLASH_MUL = .5;       // siege shell splash vs units
+let SPLASH_R = 45, SPLASH_MUL = .5;
+let FROST_ATK = 0, FROST_DPS = 0;                        // frost field: damage dealt by weakened units is cut by this share       // siege shell splash vs units
 const BASE_REGEN = 8; // hp/s while no enemy is near
 // guard towers: two per base at its wedge entrance; the base is shielded until both fall
 const TOWER_HP = 1500, TOWER_R = 20, TOWER_DIST = 555, TOWER_SPREAD = .12, TOWER_REWARD = 60;
@@ -253,6 +254,7 @@ function near(x, y, r, fn) {
 function hit(attacker, victim, dmg, dot) {
   if (!victim.alive) return;
   dmg *= 1 + .15 * teams[attacker.team].atk;
+  if (attacker.weak > time) dmg *= 1 - FROST_ATK; // frozen attackers hit softer
   if (!dot) victim.flashT = time;
   if (victim.isTower) {
     victim.hp -= dmg * attacker.t.baseMul * (1 - .08 * teams[victim.team].def);
@@ -406,6 +408,7 @@ function ability(u, dt) {
     near(cx, cy, t.abR, o => {
       if (o.team !== u.team && o.alive && !o.t.strat && Math.hypot(o.x - cx, o.y - cy) < t.abR) o.weak = time + t.dur; // weakened: slowed and fragile
     });
+    if (FROST_DPS) fields.push({ team: u.team, x: cx, y: cy, r: t.abR, dps: FROST_DPS, life: t.dur, src: { team: u.team, type: "hex", t } });
     fx.push({ kind: "stasis", x: cx, y: cy, life: t.dur, dur: t.dur, r: t.abR, color: teams[u.team].color, sx: u.x, sy: u.y });
   }
 }
@@ -1304,64 +1307,117 @@ function sprite(u, x, y) {
 const hash = n => { const v = Math.sin(n * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v); };
 const snap = v => Math.round(v / P) * P;
 function blob(w, h, fn) { const c = document.createElement("canvas"); c.width = w; c.height = h; fn(c.getContext("2d")); return c; }
-// storm cloud at art-pixel resolution: overlapping puffs, lit on top, dark belly; `lit` is the frame shown during a strike
+// storm ground shadow at art-pixel resolution: clean pixel-snapped indigo disc, light enough that overlapping casts stay clear
+function stormZone(r) {
+  const R = Math.round(r / P), w = R * 2 + 4;
+  return blob(w, w, g => {
+    g.fillStyle = "#160e28";
+    for (let y = 0; y < w; y++) for (let x = 0; x < w; x++) {
+      if (Math.hypot(x - w / 2, y - w / 2) <= R - .5) g.fillRect(x, y, 1, 1);
+    }
+  });
+}
+// storm cloudlet at art-pixel resolution: compact lobed thunderhead with upper-left lighting; `lit` glows from inside during a strike
 function stormCloud(r, seed, lit) {
-  const R = Math.round(r / P), w = R * 2 + 24, h = 34;
+  const R = Math.round(r / P), w = Math.round(R * 1.05) + 6, h = 18;
   return blob(w, h, g => {
-    const puffs = [...Array(9)].map((_, k) => [w / 2 + (hash(seed + k * 2.3) - .5) * R * 1.6, 17 + (hash(seed + k * 5.1) - .5) * 8, 6 + hash(seed + k * 7.7) * 7]);
-    const ins = (x, y) => puffs.some(([px, py, pr]) => (x - px) ** 2 + ((y - py) * 1.25) ** 2 < pr * pr);
-    const pal = lit ? ["#3b2f55", "#5e4c86", "#8f7cc0", "#d9ccff"] : ["#1f1830", "#33284a", "#4d3f6c", "#6e5e92"];
+    const cx = w / 2;
+    const puffs = [
+      [cx + (hash(seed + 1.1) - .5) * 3,      8.2 + (hash(seed + 2.1) - .5) * 1.2, 6.8 + hash(seed + 3.1) * 1.5, 5.4 + hash(seed + 4.1) * 1.0],
+      [cx - 7.5 + (hash(seed + 5.1) - .5) * 2, 9.6 + (hash(seed + 6.1) - .5) * 1.2, 5.6 + hash(seed + 7.1) * 1.4, 4.4 + hash(seed + 8.1) * 1.0],
+      [cx + 7.5 + (hash(seed + 9.1) - .5) * 2, 9.8 + (hash(seed + 10.1) - .5) * 1.2, 5.4 + hash(seed + 11.1) * 1.4, 4.2 + hash(seed + 12.1) * 1.0],
+      [cx - 13.8 + (hash(seed + 13.1) - .5) * 2, 11.2 + (hash(seed + 14.1) - .5) * 1.0, 4.2 + hash(seed + 15.1) * 1.2, 3.0 + hash(seed + 16.1) * .8],
+      [cx + 13.8 + (hash(seed + 17.1) - .5) * 2, 11.2 + (hash(seed + 18.1) - .5) * 1.0, 4.2 + hash(seed + 19.1) * 1.2, 3.0 + hash(seed + 20.1) * .8],
+    ];
+    const ins = (x, y) => y <= 13 && puffs.some(([px, py, rx, ry]) => ((x - px) / rx) ** 2 + ((y - py) / ry) ** 2 < 1);
+    const pal = lit ? ["#362956", "#58448a", "#8972c4", "#d6c4ff"] : ["#1d1626", "#312648", "#4f4070", "#7c6ba6"];
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       if (!ins(x, y)) continue;
       let t = 1;
-      if (!ins(x, y - 2)) t = 3; else if (!ins(x, y - 4)) t = 2; else if (!ins(x, y + 2)) t = 0;
-      if (t === 1 && ((x + y) & 1) && !ins(x - 3, y - 3)) t = 2;
+      if (lit) {
+        const glow = ((x - cx) / 7.5) ** 2 + ((y - 10.5) / 2.3) ** 2;
+        if (glow < 1 && ins(x, y - 1)) t = 3;
+        else if (glow < 2.2 || !ins(x, y - 2) || !ins(x - 1, y - 1)) t = 2;
+        else if (!ins(x, y + 1)) t = 0;
+      } else {
+        if (!ins(x, y - 1) || !ins(x - 1, y - 1)) t = 3;
+        else if (!ins(x, y - 3) || !ins(x - 2, y - 2)) t = 2;
+        else if (!ins(x, y + 2)) t = 0;
+        if (t === 1 && ((x + y) & 1) && !ins(x - 3, y - 3)) t = 2;
+      }
       g.fillStyle = pal[t]; g.fillRect(x, y, 1, 1);
     }
   });
 }
 // a lightning bolt: jagged trunk with one fork, violet glow under a white core, all on the pixel grid
 function bolt(x0, y0, x1, y1, seed) {
-  const steps = Math.max(4, Math.round((y1 - y0) / (4 * P))), pts = [];
-  for (let i = 0; i <= steps; i++) { const t = i / steps, j = i && i < steps ? (hash(seed * 13 + i) - .5) * 18 : 0; pts.push([x0 + (x1 - x0) * t + j, y0 + (y1 - y0) * t]); }
-  const b = 2 + Math.floor(hash(seed * 3) * (steps - 3)), fork = [pts[b]];
-  for (let i = 1; i <= 3; i++) fork.push([pts[b][0] + (hash(seed + 9) < .5 ? -1 : 1) * i * 7, pts[b][1] + i * 9]);
+  const dist = Math.hypot(x1 - x0, y1 - y0), steps = Math.max(4, Math.round(dist / (5 * P))), pts = [];
+  for (let i = 0; i <= steps; i++) { const t = i / steps, j = i && i < steps ? (hash(seed * 13 + i) - .5) * 16 : 0; pts.push([x0 + (x1 - x0) * t + j, y0 + (y1 - y0) * t]); }
+  const b = Math.min(steps - 1, Math.max(1, 1 + Math.floor(hash(seed * 3) * (steps - 2)))), fork = [pts[b]];
+  const fdir = hash(seed + 9) < .5 ? -1 : 1, fdy = y1 >= y0 ? 1 : -1;
+  for (let i = 1; i <= 3; i++) fork.push([pts[b][0] + fdir * i * 6, pts[b][1] + fdy * i * 7]);
   const line = (pp, w, col) => { ctx.fillStyle = col;
     for (let i = 0; i < pp.length - 1; i++) { const [ax, ay] = pp[i], [bx, by] = pp[i + 1], m = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / P));
       for (let s = 0; s <= m; s++) ctx.fillRect(snap(ax + (bx - ax) * s / m) - (w - 1) * P / 2, snap(ay + (by - ay) * s / m), w * P, P); } };
   line(pts, 3, "#b07ef0"); line(fork, 2, "#b07ef0"); line(pts, 1, "#ffffff"); line(fork, 1, "#ecd8ff");
 }
 function drawStorm(f, layer) {
-  if (f.seed === undefined) { f.seed = Math.random() * 999; f.cloud = stormCloud(f.r, f.seed, 0); f.cloudLit = stormCloud(f.r, f.seed, 1); }
-  const age = f.dur - f.life, fade = Math.min(1, f.life / .4, age / .25), r = f.r, cy = f.y - r * .45 - 40;
-  if (layer === 0) { // on the ground, under the units: the cloud's shadow and a dashed ring that marks the zone
-    ctx.globalAlpha = .24 * fade; ctx.fillStyle = "#140c24"; ctx.beginPath(); ctx.arc(f.x, f.y, r, 0, 6.283); ctx.fill();
+  if (f.seed === undefined) { f.seed = Math.random() * 999; f.zone = stormZone(f.r); f.cloud = stormCloud(f.r, f.seed, 0); f.cloudLit = stormCloud(f.r, f.seed, 1); }
+  const age = f.dur - f.life, fade = Math.min(1, f.life / .4, age / .25), r = f.r, cy = f.y - r * .62;
+  if (layer === 0) { // on the ground, under the units: pixel-snapped storm shadow and a dashed electric ring
+    const zw = f.zone.width * P;
+    ctx.globalAlpha = .19 * fade; ctx.drawImage(f.zone, snap(f.x - zw / 2), snap(f.y - zw / 2), zw, zw);
     ctx.globalAlpha = .85 * fade;
-    for (let k = 0; k < 36; k++) { if (k % 3 === 2) continue; const q = k / 36 * 6.283 + age * .35; ctx.fillStyle = k % 3 ? "#8f7cc0" : "#ecd8ff"; ctx.fillRect(snap(f.x + Math.cos(q) * r) - P, snap(f.y + Math.sin(q) * r) - P, 2 * P, 2 * P); }
+    for (let k = 0; k < 36; k++) {
+      if (k % 3 === 2) continue;
+      const q = k / 36 * 6.283 + age * .35;
+      ctx.fillStyle = k % 3 ? "#8f7cc0" : "#ecd8ff";
+      ctx.fillRect(snap(f.x + Math.cos(q) * r) - P, snap(f.y + Math.sin(q) * r) - P, 2 * P, 2 * P);
+    }
     return;
   }
+  const n = Math.floor(age / .2), ph = age - n * .2, striking = ph < .12 && f.life > .15;
+  const drift = Math.sin(age * .8) * 4;
   // slanted rain falling through the zone
-  ctx.globalAlpha = .6 * fade; ctx.fillStyle = "#c9d6ff";
-  for (let k = 0; k < 30; k++) {
+  ctx.globalAlpha = .52 * fade; ctx.fillStyle = "#c9d6ff";
+  for (let k = 0; k < 26; k++) {
     const sx = (hash(f.seed + k) - .5) * 2 * r, sy = -r + ((age * 1.8 + hash(f.seed + k * 7)) % 1) * 2 * r;
     if (sx * sx + sy * sy > r * r) continue;
     for (let j = 0; j < 3; j++) ctx.fillRect(snap(f.x + sx - j * P), snap(f.y + sy - j * 2 * P), P, P);
   }
-  // casting: a bolt from the staff up into the gathering cloud
-  if (age < .3 && f.sx !== undefined) { ctx.globalAlpha = 1 - age / .3; bolt(f.sx + 10, f.sy - 34, f.x + (f.sx - f.x) * .2, cy + 14, f.seed - 1); }
-  // strikes: one every .2 s, each held for .12 s at a seeded spot, with a scorch flash and sparks where it lands
-  const n = Math.floor(age / .2), ph = age - n * .2, striking = ph < .12 && f.life > .15;
+  // compact translucent thundercloud inside the upper zone; brightens from inside while a bolt is out
+  const img = striking ? f.cloudLit : f.cloud, ww = img.width * P, hh = img.height * P;
+  ctx.globalAlpha = (striking ? .58 : .38) * fade;
+  ctx.drawImage(img, snap(f.x - ww / 2 + drift), snap(cy - hh / 2), ww, hh);
+  // tiny ambient static crackles inside the zone so the storm reads as charged even between bolts
+  ctx.globalAlpha = .8 * fade;
+  for (let k = 0; k < 4; k++) {
+    const step = Math.floor(age * 6 + hash(f.seed + k * 17) * 10);
+    if ((age * 6 + hash(f.seed + k * 17) * 10) % 1 > .42) continue;
+    const qa = hash(f.seed + step * 3.7 + k) * 6.283, qd = Math.sqrt(hash(f.seed + step * 5.3 + k * 2)) * r * .78;
+    const sx = snap(f.x + Math.cos(qa) * qd), sy = snap(f.y + Math.sin(qa) * qd);
+    const dir = hash(step + k) < .5 ? 1 : -1;
+    ctx.fillStyle = "#b07ef0"; ctx.fillRect(sx - P, sy, 3 * P, P);
+    ctx.fillStyle = "#ecd8ff"; ctx.fillRect(sx, sy, P, P); ctx.fillRect(sx + dir * P, sy - P, P, P);
+  }
+  // casting: a bolt from the staff up into the gathering cloudlet
+  if (age < .3 && f.sx !== undefined) { ctx.globalAlpha = 1 - age / .3; bolt(f.sx + 10, f.sy - 34, f.x + drift + (f.sx - f.x) * .15, cy + 8, f.seed - 1); }
+  // strikes: one every .2 s, each held for .12 s at a seeded spot, with origin flash, ground flash and sparks
   if (striking) {
-    const a = hash(f.seed + n * 3.1) * 6.283, d = Math.sqrt(hash(f.seed + n * 5.7)) * r * .85, gx = f.x + Math.cos(a) * d, gy = f.y + Math.sin(a) * d;
-    ctx.globalAlpha = fade; bolt(gx + (hash(n + f.seed) - .5) * 30, cy + 18, gx, gy, f.seed + n);
-    const k = ph / .12;
+    const a = hash(f.seed + n * 3.1) * 6.283, d = Math.sqrt(hash(f.seed + n * 5.7)) * r * .82;
+    const gx = f.x + Math.cos(a) * d, gy = Math.max(cy + 26, f.y + Math.sin(a) * d);
+    const halfW = ww * .28, bx0 = f.x + drift + Math.max(-halfW, Math.min(halfW, (gx - f.x) * .55 + (hash(n + f.seed) - .5) * 14)), by0 = cy + 8;
+    const k = ph / .12, ba = k < .68 ? 1 : 1 - (k - .68) / .32 * .45;
+    ctx.globalAlpha = fade * ba;
+    bolt(bx0, by0, gx, gy, f.seed + n);
+    // origin spark under the cloudlet belly
+    ctx.fillStyle = "#fff6c8"; ctx.fillRect(snap(bx0) - P, snap(by0) - P, 3 * P, 2 * P);
+    ctx.fillStyle = "#ecd8ff"; ctx.fillRect(snap(bx0) - 2 * P, snap(by0), 5 * P, P);
+    // ground scorch flash and sparks
     ctx.fillStyle = "#fff6c8"; ctx.fillRect(snap(gx) - 2 * P, snap(gy) - P, 4 * P, 2 * P);
     ctx.fillStyle = "#ecd8ff";
     for (let j = 0; j < 8; j++) { const q = j / 8 * 6.283, dd = 6 + k * 16; ctx.fillRect(snap(gx + Math.cos(q) * dd), snap(gy + Math.sin(q) * dd * .6), P, P); }
   }
-  // the cloud itself, lit from inside while a bolt is out
-  const img = striking ? f.cloudLit : f.cloud, ww = img.width * P, hh = img.height * P;
-  ctx.globalAlpha = .92 * fade; ctx.drawImage(img, snap(f.x - ww / 2 + Math.sin(age * .8) * 6), snap(cy - hh / 2), ww, hh);
 }
 // frost: an ice sheet creeps out over the ground, crystals push up through it, snow drifts down; it all shatters at the end
 function frostSheet(r, seed) {
