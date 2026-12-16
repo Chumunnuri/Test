@@ -113,7 +113,7 @@ const N = COLORS.length, STEP = Math.PI * 2 / N;
 const TYPES = {
   basic: { shape: "circle",   r: 6,  hp: 30,  dmg: 6,  cd: 0.8, range: 0,   speed: 78, cost: 0,  reward: 1,  baseMul: 1, proj: false },
   tri:   { shape: "triangle", r: 10, hp: 60,  dmg: 11, cd: 1.0, range: 130, speed: 62, cost: 30, reward: 8,  baseMul: 1, proj: true },
-  sq:    { shape: "square",   r: 20, hp: 260, dmg: 16, cd: 1.0, range: 0,   speed: 54, cost: 65, reward: 15, baseMul: 1, proj: false, taunt: 70, aoeRes: .5 },
+  sq:    { shape: "square",   r: 20, hp: 260, dmg: 16, cd: 1.0, range: 0,   speed: 66, cost: 65, reward: 15, baseMul: 1, proj: false, taunt: 70, aoeRes: .5 },
   dia:   { shape: "diamond",  r: 13, hp: 110, dmg: 18, cd: 1.6, range: 200, speed: 42, cost: 80, reward: 15, baseMul: 6, proj: true },
   // counter unit: very long range, huge bonus damage vs strategic units
   snipe: { shape: "reticle",  r: 10, hp: 80,  dmg: 18, cd: 2.0, range: 290, speed: 50, cost: 100, reward: 40, baseMul: .5, proj: true, vsStrat: 7, limit: 3 },
@@ -1143,7 +1143,7 @@ function draw() {
 // ---------- HUD ----------
 const moneyEl = document.getElementById("money"), targetEl = document.getElementById("target");
 const btns = [...document.querySelectorAll(".buy")];
-const TIPS = { tri: "활을 쏘는 원거리 병사. 사거리 길고 빠름", sq: "큰 방패를 든 기사. 체력이 높고 덩치가 커서 부대를 넓게 벌려 줌. 근처 적이 기사를 먼저 노리고, 폭풍·투석기 같은 광역 피해는 절반만 받음", dia: "성벽 부수는 투석기: 성에 6배 피해, 사거리 김, 돌이 터지며 주변 유닛에도 피해. 성은 장갑이 있어 일반 유닛 피해는 35%만 들어감",
+const TIPS = { tri: "활을 쏘는 원거리 병사. 사거리 길고 빠름", sq: "큰 방패를 든 기사. 병사 다음으로 빠르고, 체력이 높고 덩치가 커서 부대를 넓게 벌려 줌. 근처 적이 기사를 먼저 노리고, 폭풍·투석기 같은 광역 피해는 절반만 받음", dia: "성벽 부수는 투석기: 성에 6배 피해, 사거리 김, 돌이 터지며 주변 유닛에도 피해. 성은 장갑이 있어 일반 유닛 피해는 35%만 들어감",
   snipe: "정예 석궁 저격수: 사거리 290으로 폭풍 시전 거리보다 길고, 전략 유닛에게 7배 피해 (전략 유닛 우선 조준, 팀당 최대 3)",
   star: "전략 · 폭풍술사: 사거리 270 안에서 적이 가장 몰린 곳에 4초간 번개 폭풍(반경 80, 초당 30 피해). 쿨타임 6초 (팀당 최대 2)",
   hex: "전략 · 서리마녀: 적이 몰린 곳에 5초간 서리장. 안의 적은 이동속도 -50%, 받는 피해 +50% (전략 유닛은 면역, 팀당 최대 2)",
