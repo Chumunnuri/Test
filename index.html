@@ -812,13 +812,31 @@ function paint(rows, color, flip, white) {
 }
 // atlas[team][type] = { f: [[right A, right B], [left A, left B]], white: same, w, h }
 let atlas = null;
+// a 1-art-pixel halo around a sprite, so special units pop out of a crowd of soldiers
+function rim(src, col) {
+  const w = src.width + 2, h = src.height + 2, c = document.createElement("canvas"); c.width = w; c.height = h;
+  const g = c.getContext("2d"); g.drawImage(src, 1, 1);
+  const d = g.getImageData(0, 0, w, h).data, o = g.createImageData(w, h), od = o.data, v = hex2(col);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    if (d[(y * w + x) * 4 + 3]) continue;
+    let n = false;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const X = x + dx, Y = y + dy; if (X >= 0 && Y >= 0 && X < w && Y < h && d[(Y * w + X) * 4 + 3]) n = true; }
+    if (n) { const i = (y * w + x) * 4; od[i] = v[0]; od[i + 1] = v[1]; od[i + 2] = v[2]; od[i + 3] = 255; }
+  }
+  g.putImageData(o, 0, 0); g.drawImage(src, 1, 1);
+  return c;
+}
+// basic soldiers stay small; bought units are drawn bigger, and strategic ones bigger still
+const SCALE = k => k === "basic" ? 1 : TYPES[k].strat ? 1.75 : 1.45;
 function buildAtlas() {
   atlas = COLORS.map(col => {
     const o = {};
     for (const k in SPR) {
       const s = SPR[k], fr = s.legs.map(l => s.rows.concat(l));
-      o[k] = { f: [0, 1].map(fl => fr.map(r => paint(r, col, fl))), wf: [0, 1].map(fl => fr.map(r => paint(r, col, fl, true))),
-        w: fr[0][0].length, h: fr[0].length };
+      const halo = k === "basic" ? null : TYPES[k].strat ? "#f7cd4a" : "#fff8e6";
+      const mk = (r, fl, wh) => { const c = paint(r, col, fl, wh); return halo ? rim(c, wh ? "#ffffff" : halo) : c; };
+      o[k] = { f: [0, 1].map(fl => fr.map(r => mk(r, fl))), wf: [0, 1].map(fl => fr.map(r => mk(r, fl, true))),
+        w: fr[0][0].length + (halo ? 2 : 0), h: fr[0].length + (halo ? 2 : 0), sc: SCALE(k) };
     }
     return o;
   });
@@ -970,7 +988,7 @@ function label(text, x, y, size, color = "#fff") {
 // a sprite stands with its feet at (x, y + r): soft pixel shadow, then the figure
 function sprite(u, x, y) {
   const a = atlas[u.team][u.type], fl = u.face < 0 ? 1 : 0, fr = u.mv ? ((time * 7 + u.jx) | 0) & 1 : 0;
-  const w = a.w * P, h = a.h * P, top = y + u.t.r - h;
+  const w = a.w * P * a.sc, h = a.h * P * a.sc, top = y + u.t.r - h;
   ctx.drawImage(a.f[fl][fr], x - w / 2, top, w, h);
   if (u.flashT && time - u.flashT < .07) { ctx.globalAlpha = .8; ctx.drawImage(a.wf[fl][fr], x - w / 2, top, w, h); ctx.globalAlpha = 1; }
   return top;
