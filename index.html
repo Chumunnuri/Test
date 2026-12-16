@@ -2,7 +2,10 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#2c5f9e">
 <title>블러드 아일 (Blood Isle)</title>
 <meta name="claude:search" content="A top-down browser strategy game where six pixel-art castles ring a grassy island and endlessly spawn little soldiers. The player sends their army to attack enemy bases or the center plaza, earns coins per kill, and buys archers, knights, catapults, crossbowmen, clerics, and storm-mage and frost-witch strategic units, plus attack and defense upgrades. Last castle standing wins; retro 16-bit pixel art with knights, archers, mages, catapults and clerics, like a classic SNES strategy game.">
 <style>
@@ -67,17 +70,75 @@
   #tip .lv i.on { background: var(--gold); }
   #tip .lv i.nx { background: repeating-linear-gradient(90deg, var(--gold) 0 2px, var(--wood2) 2px 4px); }
   @media (hover: none) { #tip { display: none !important; } }
-  #overlay { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(20,14,26,.6); }
-  #overlay .card { padding: 26px 40px; text-align: center; }
-  #overlay h1 { margin: 0 0 18px; font: 700 36px/1.1 var(--px); text-shadow: 3px 3px 0 var(--ink); }
-  #overlay button { font: 700 18px/1 var(--px); padding: 12px 26px; min-height: 44px; cursor: pointer; background: var(--gold); color: var(--ink);
-    border: 3px solid var(--ink); box-shadow: inset -3px -3px 0 #d9a92f, inset 3px 3px 0 #fff2c4, 0 4px 0 var(--ink); }
+  /* ---------- menu: title, new game, options, controls, pause, result ---------- */
+  #menu { position: fixed; inset: 0; z-index: 5; display: none; align-items: center; justify-content: center; background: rgba(20,14,26,.62); }
+  #menu.show { display: flex; }
+  #menu > .card { padding: 20px 30px 22px; text-align: center; width: min(400px, calc(100vw - 24px)); max-height: calc(100vh - 16px); overflow-y: auto; }
+  #menu .pg { display: none; flex-direction: column; gap: 9px; align-items: stretch; }
+  #menu .pg.on { display: flex; }
+  #menu h1 { margin: 0; font: 700 40px/1.1 var(--px); color: var(--gold); text-shadow: 3px 3px 0 var(--ink), -1px -1px 0 var(--ink); }
+  #menu h1.res { font-size: 32px; }
+  #menu h2 { margin: 0 0 4px; font: 700 22px/1.1 var(--px); color: var(--gold); text-shadow: 2px 2px 0 var(--ink); }
+  #menu .sub { margin: -2px 0 8px; font-size: 12px; color: var(--parch2); }
+  #menu .lbl { margin-top: 4px; font: 700 13px/1 var(--px); color: var(--parch); text-align: left; }
+  #menu .desc { min-height: 2.6em; font-size: 12px; line-height: 1.3; color: var(--parch2); text-align: left; }
+  #menu .big { font: 700 18px/1 var(--px); padding: 11px 20px; min-height: 44px; cursor: pointer; background: var(--parch); color: var(--ink);
+    border: 3px solid var(--ink); box-shadow: inset -3px -3px 0 var(--parch2), inset 3px 3px 0 #fff6dc, 0 4px 0 var(--ink); }
+  #menu .big.go { background: var(--gold); box-shadow: inset -3px -3px 0 #d9a92f, inset 3px 3px 0 #fff2c4, 0 4px 0 var(--ink); }
+  #menu .big:active { transform: translateY(3px); box-shadow: inset 3px 3px 0 var(--parch2); }
+  #menu .row { display: flex; gap: 8px; } #menu .row > * { flex: 1; }
+  #menu .seg { display: flex; gap: 4px; }
+  #menu .seg button { flex: 1; font: 700 13px/1 var(--px); padding: 8px 2px; min-height: 36px; cursor: pointer; background: var(--wood2); color: var(--parch);
+    border: 3px solid var(--ink); box-shadow: inset 2px 2px 0 var(--wood3); }
+  #menu .seg button.on { background: var(--gold); color: var(--ink); box-shadow: inset -2px -2px 0 #d9a92f, inset 2px 2px 0 #fff2c4; }
+  #menu .keys { margin: 0; padding: 0; list-style: none; text-align: left; font-size: 12px; line-height: 1.55; color: var(--parch); }
+  #menu .keys b { color: var(--gold); font-weight: 700; }
+  #menu .stat { font-size: 13px; color: var(--parch); }
+  #menu button:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+  #menuBtn { font: 700 16px/1 var(--px); width: 34px; height: 34px; cursor: pointer; background: var(--wood2); color: var(--parch); border: 3px solid var(--ink); box-shadow: inset 2px 2px 0 var(--wood3); }
+  body.nohelp #help { display: none; }
+  body.m #cam { grid-template-columns: auto 1fr 1fr !important; } body.m #menuBtn { width: 30px; height: auto; }
+  body.m #menu > .card { padding: 12px 20px 14px; } body.m #menu h1 { font-size: 28px; } body.m #menu .pg { gap: 6px; }
+  body.m #menu .big { min-height: 38px; padding: 8px 14px; font-size: 15px; }
+  /* ---------- phones in landscape: shop on the left rail, scoreboard + upgrades + camera on the right, map in between ---------- */
+  #railL, #railR, #rotate, #cam { display: none; }
+  button { touch-action: manipulation; }
+  body.m #hud, body.m #help, body.m #tip { display: none !important; }
+  body.m #railL { display: grid; grid-template-columns: 1fr 1fr; align-content: start; gap: 5px; position: fixed; z-index: 2;
+    left: calc(env(safe-area-inset-left) + 6px); top: 6px; bottom: 6px; width: 118px; padding: 6px; overflow-y: auto; user-select: none; }
+  body.m #railL { grid-template-columns: repeat(2, minmax(0, 1fr)); width: 124px; overflow-x: hidden; }
+  body.m #railL .buy { min-width: 0; width: 100%; }
+  body.m #railL .buy span { white-space: normal !important; text-align: center; line-height: 1.15; }
+  body.m #railL #money { grid-column: span 2; justify-content: center; min-width: 0; padding: 2px 0 4px; font-size: 17px; gap: 6px; }
+  body.m #railR { display: flex; flex-direction: column; gap: 5px; position: fixed; z-index: 2;
+    right: calc(env(safe-area-inset-right) + 6px); top: 6px; bottom: 6px; width: 118px; user-select: none; }
+  body.m .buy kbd { display: none; }
+  body.m #railL .buy { grid-template-columns: 1fr; grid-template-rows: auto auto; justify-items: center; row-gap: 1px; padding: 3px 2px 2px; min-height: 0; }
+  body.m #railL .buy > i { grid-row: auto; }
+  body.m #railL .buy > i img { width: 30px; height: 30px; }
+  body.m #railL .buy b { display: none; }
+  body.m #railL .buy span { font-size: 10px; white-space: nowrap; }
+  body.m #score { position: static; width: auto; padding: 5px 7px; }
+  body.m #score h2 { font-size: 11px; margin-bottom: 2px; } body.m #score h2 small { font-size: 9px; }
+  body.m #score .r { font-size: 10px; padding: 0; gap: 5px; } body.m #score .r b { font-size: 10px; } body.m #score .r i { width: 8px; height: 8px; }
+  body.m #upgBox { display: flex; flex-direction: column; gap: 4px; padding: 5px; flex: 1; min-height: 0; overflow-y: auto; }
+  body.m #upgBox .buy { padding: 2px 5px 2px 2px; min-height: 0; column-gap: 4px; }
+  body.m #upgBox .buy > i img { width: 22px; height: 22px; }
+  body.m #upgBox .buy b { font-size: 11px; } body.m #upgBox .buy span { font-size: 9px; white-space: nowrap; }
+  body.m #cam { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+  #cam button { font: 700 11px/1 var(--px); padding: 7px 0; background: var(--wood2); color: var(--parch); border: 3px solid var(--ink); box-shadow: inset 2px 2px 0 var(--wood3); }
+  /* a phone held upright: ask for landscape instead of squeezing the battlefield */
+  @media (pointer: coarse) and (orientation: portrait) and (max-width: 600px) {
+    #rotate { display: flex; position: fixed; inset: 0; z-index: 9; align-items: center; justify-content: center; flex-direction: column; gap: 14px;
+      background: #2c5f9e; font: 700 18px/1.4 var(--px); text-align: center; text-shadow: 2px 2px 0 var(--ink); }
+    #rotate i { font-style: normal; font-size: 44px; } }
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
 <div id="hud" class="card">
   <button id="fold" title="패널 접기/펴기 (Tab)">▲</button>
+  <button id="menuBtn" title="메뉴 (Esc)">☰</button>
   <span id="money"></span>
   <button class="buy" data-type="tri"><i></i><b>궁수</b><span></span><kbd>1</kbd></button>
   <button class="buy" data-type="sq"><i></i><b>기사</b><span></span><kbd>2</kbd></button>
@@ -94,9 +155,59 @@
   <span id="target"></span>
 </div>
 <div id="score" class="card"></div>
+<div id="railL" class="card"></div>
+<div id="railR"><div id="upgBox" class="card"></div><div id="cam"><button id="camHome">내 성</button><button id="camAll">전체</button></div></div>
+<div id="rotate"><i>⟳</i>휴대폰을 가로로 돌려 주세요</div>
 <div id="tip" class="card"></div>
 <div id="help">좌클릭(모바일은 탭) = 그곳으로 이동, 가는 길엔 붙은 적만 상대 · 적 유닛 좌클릭 = 집중 공격 · 적 성 좌클릭 = 공격 (수호탑 2개를 먼저 부숴야 성이 맞음) · 내 성 좌클릭 = 방어 · 옆 성은 숲에 막혀 중앙을 돌아감 · 우클릭 드래그 = 화면 이동 · 휠/핀치 = 확대 · 0 = 전체 보기 · P = 일시정지</div>
-<div id="overlay"><div class="card"><h1 id="result"></h1><button id="restart">다시 하기</button></div></div>
+<div id="menu" class="show"><div class="card">
+  <div class="pg on" id="pgMain">
+    <h1>블러드 아일</h1><p class="sub">피로 물든 섬, 마지막까지 서 있는 성이 주인이 된다</p>
+    <button class="big go" data-go="new">게임 시작</button>
+    <button class="big" data-go="opt">옵션</button>
+    <button class="big" data-go="keys">조작법</button>
+  </div>
+  <div class="pg" id="pgNew">
+    <h2>새 게임</h2>
+    <div class="lbl">게임 모드</div><div class="seg" data-set="mode"><button data-v="ffa">6인 난투</button><button data-v="tri">3파전</button><button data-v="duel">1:1 결투</button></div>
+    <div class="desc" id="modeDesc"></div>
+    <div class="lbl">난이도</div><div class="seg" data-set="diff"><button data-v="easy">쉬움</button><button data-v="normal">보통</button><button data-v="hard">어려움</button></div>
+    <div class="desc" id="diffDesc"></div>
+    <div class="row"><button class="big" data-go="back">뒤로</button><button class="big go" id="startBtn">출전</button></div>
+  </div>
+  <div class="pg" id="pgOpt">
+    <h2>옵션</h2>
+    <div class="lbl">게임 속도</div><div class="seg" data-set="speed"><button data-v="1">1배</button><button data-v="1.5">1.5배</button><button data-v="2">2배</button></div>
+    <div class="lbl">화면 흔들림</div><div class="seg" data-set="shake"><button data-v="1">켜기</button><button data-v="0">끄기</button></div>
+    <div class="lbl">하단 도움말</div><div class="seg" data-set="help"><button data-v="1">표시</button><button data-v="0">숨김</button></div>
+    <button class="big" data-go="back">뒤로</button>
+  </div>
+  <div class="pg" id="pgKeys">
+    <h2>조작법</h2>
+    <ul class="keys">
+      <li><b>좌클릭 / 탭</b> 그곳으로 진군 · 적 유닛은 집중 공격 · 적 성은 공격 · 내 성은 방어</li>
+      <li><b>우클릭 드래그 / 손가락 드래그</b> 화면 이동</li>
+      <li><b>휠 / 핀치</b> 확대 · <b>0</b> 전체 보기</li>
+      <li><b>1~7</b> 유닛 구매 · <b>Q~T</b> 업그레이드</li>
+      <li><b>P</b> 일시정지 · <b>Esc</b> 메뉴 · <b>Tab</b> 패널 접기</li>
+      <li>적 성은 수호탑 2개를 먼저 부숴야 맞아요. 옆 성과는 숲이 막고 있어 중앙 광장을 지나가요.</li>
+    </ul>
+    <button class="big" data-go="back">뒤로</button>
+  </div>
+  <div class="pg" id="pgPause">
+    <h2>일시정지</h2>
+    <button class="big go" id="resumeBtn">계속하기</button>
+    <button class="big" id="restartBtn">다시 하기</button>
+    <button class="big" data-go="opt">옵션</button>
+    <button class="big" data-go="main">메인 메뉴</button>
+  </div>
+  <div class="pg" id="pgOver">
+    <h1 class="res" id="result"></h1>
+    <div class="stat" id="resultStat"></div>
+    <button class="big go" id="againBtn">다시 하기</button>
+    <button class="big" data-go="main">메인 메뉴</button>
+  </div>
+</div></div>
 
 <script>
 "use strict";
@@ -119,7 +230,7 @@ const TYPES = {
   snipe: { shape: "reticle",  r: 10, hp: 80,  dmg: 18, cd: 2.0, range: 290, speed: 50, cost: 150, reward: 40, baseMul: .5, proj: true, vsStrat: 7, limit: 3 },
   // strategic weapons: expensive, max 2 each per team, special abilities
   star:  { shape: "star",     r: 20, hp: 900, dmg: 10, cd: 0.9, range: 250,  speed: 40, cost: 250, reward: 60, baseMul: 1, proj: true, strat: true, limit: 2,
-           ability: "storm", abCd: 6, abR: 80, castR: 270, dps: 30, dur: 4 },
+           ability: "storm", abCd: 6, abR: 80, castR: 240, dps: 30, dur: 4 },
   hex:   { shape: "hexagon",  r: 18, hp: 600, dmg: 20, cd: 1.0, range: 110, speed: 44, cost: 220, reward: 50, baseMul: 1, proj: true, strat: true, limit: 2,
            ability: "stasis", abCd: 6, abR: 120, castR: 220, dur: 5 },
   // support: no attack, keeps nearby wounded allies alive
@@ -132,8 +243,10 @@ for (const k in TYPES) if (TYPES[k].cost) TYPES[k].reward = Math.round(TYPES[k].
 const FORT = { basic: .35, tri: .35, sq: .5, snipe: .25, star: .4, hex: .4, heal: 0, dia: 6 };
 for (const k in FORT) TYPES[k].baseMul = FORT[k];
 let CLUMP_STEP = .05, CLUMP_MAX = 1;      // nova: +5% damage per enemy caught, up to double
-let SPLASH_R = 45, SPLASH_MUL = .5;
-let FROST_ATK = 0, FROST_DPS = 0;                        // frost field: damage dealt by weakened units is cut by this share       // siege shell splash vs units
+let SPLASH_R = 45, SPLASH_MUL = .5;      // siege shell splash vs units
+let FROST_ATK = 0, FROST_DPS = 0;       // frost field: damage dealt by weakened units is cut by this share
+// storm telegraph: the strike zone is marked this long before it starts hurting, so armies can step out of it
+const STORM_WARN = .5;
 const BASE_REGEN = 8; // hp/s while no enemy is near
 // guard towers: two per base at its wedge entrance; the base is shielded until both fall
 const TOWER_HP = 1500, TOWER_R = 20, TOWER_DIST = 555, TOWER_SPREAD = .12, TOWER_REWARD = 60;
@@ -172,7 +285,17 @@ function route(x, y, tx, ty) {
   return Math.hypot(wx - x, wy - y) < 40 ? [tx, ty] : [wx, wy];
 }
 const TURRET_R = 190, TURRET_CD = 1.0, TURRET = { dmg: 9, baseMul: 1 };
-const GRACE = 60; // seconds before AI starts attacking bases
+// ---------- settings (saved) and game modes ----------
+const MODES = { ffa: { teams: [0, 1, 2, 3, 4, 5], desc: "섬의 성 6개가 모두 싸워요. 기본 모드." },
+  tri: { teams: [0, 2, 4], desc: "한 칸씩 건너 성 3개. 사이 땅은 폐허라 숨 돌릴 틈이 있어요." },
+  duel: { teams: [0, 3], desc: "맞은편 성 하나와 정면 승부. 빠르고 치열해요." } };
+const DIFFS = { easy: { inc: .8, grace: 90, desc: "AI 수입 80%, 첫 공격까지 90초." },
+  normal: { inc: 1, grace: 60, desc: "AI 수입 100%, 첫 공격까지 60초." },
+  hard: { inc: 1.3, grace: 45, desc: "AI 수입 130%, 첫 공격까지 45초." } };
+const OPT = Object.assign({ mode: "ffa", diff: "normal", speed: "1", shake: "1", help: "1" },
+  (() => { try { return JSON.parse(localStorage.getItem("bloodisle.v1")) || {}; } catch (e) { return {}; } })());
+const saveOpt = () => { try { localStorage.setItem("bloodisle.v1", JSON.stringify(OPT)); } catch (e) {} };
+let GRACE = 60, AI_INC = 1; // seconds before AI starts attacking bases; AI income multiplier (set per game)
 
 // ---------- state ----------
 let teams, units, projs, fx, paused, over, lastT, time, shake = 0;
@@ -194,9 +317,13 @@ function init() {
         hp: TOWER_HP, alive: true, isBase: true, isTower: true, tcd: 0, color: tm.color });
     }
   });
+  // modes leave some castles empty: those wedges start as ruins
+  const mode = MODES[OPT.mode] || MODES.ffa, diff = DIFFS[OPT.diff] || DIFFS.normal;
+  for (const t of teams) if (!mode.teams.includes(t.id)) { t.alive = false; t.out = true; t.hp = 0; }
+  for (const w of towers) if (teams[w.team].out) { w.alive = false; w.hp = 0; }
+  GRACE = diff.grace; AI_INC = diff.inc;
   teams[PLAYER].money = 60;
   paused = false; over = false;
-  document.getElementById("overlay").style.display = "none";
 }
 
 function spawn(team, type) {
@@ -311,7 +438,9 @@ function end(win) {
   over = true;
   document.getElementById("result").textContent = win ? "섬을 차지했어요" : "성이 무너졌어요";
   document.getElementById("result").style.color = win ? "#f7cd4a" : "#ff7a6a";
-  document.getElementById("overlay").style.display = "flex";
+  const m = Math.floor(time / 60), sec = String(Math.floor(time % 60)).padStart(2, "0");
+  document.getElementById("resultStat").textContent = `${MODES[OPT.mode] ? document.querySelector(`[data-set=mode] [data-v=${OPT.mode}]`).textContent : ""} · ${document.querySelector(`[data-set=diff] [data-v=${OPT.diff}]`).textContent} · ${m}:${sec} · 처치 ${teams[PLAYER].kills || 0}`;
+  openMenu("over");
 }
 
 // ---------- AI ----------
@@ -379,8 +508,8 @@ function ability(u, dt) {
       if (n > cn) { cn = n; c = e; }
     }
     u.ab = t.abCd;
-    fields.push({ team: u.team, x: c.x, y: c.y, r: t.abR, dps: t.dps, life: t.dur, src: { team: u.team, type: "star", t } });
-    fx.push({ kind: "storm", x: c.x, y: c.y, life: t.dur, dur: t.dur, r: t.abR, color: teams[u.team].color, sx: u.x, sy: u.y });
+    fields.push({ team: u.team, x: c.x, y: c.y, r: t.abR, dps: t.dps, life: t.dur, warn: STORM_WARN, src: { team: u.team, type: "star", t } });
+    fx.push({ kind: "storm", x: c.x, y: c.y, life: t.dur, dur: t.dur, warn: STORM_WARN, r: t.abR, color: teams[u.team].color, sx: u.x, sy: u.y });
   } else if (t.ability === "heal") {
     const hurt = [];
     near(u.x, u.y, t.abR, o => { if (o.team === u.team && o.alive && o !== u && o.hp < o.t.hp && Math.hypot(o.x - u.x, o.y - u.y) < t.abR
@@ -423,7 +552,7 @@ function update(dt) {
       // the cap only counts free basic units, so buying an army never stops the stream
       if (units.filter(u => u.alive && u.team === t.id && u.type === "basic").length < UNIT_CAP) spawn(t, "basic");
     }
-    t.inc = (t.inc || 0) + (INCOME + t.eco) * dt;
+    t.inc = (t.inc || 0) + (INCOME + t.eco) * dt * (t.id === PLAYER ? 1 : AI_INC);
     if (t.inc >= 1) { t.money += Math.floor(t.inc); t.inc -= Math.floor(t.inc); }
     if (t.id !== PLAYER) aiThink(t, dt);
   }
@@ -549,6 +678,11 @@ function update(dt) {
         if (wd > t.abR * .7) [tx, ty] = route(u.x, u.y, w.x, w.y); else tx = ty = null;
       }
     }
+    if (u.team !== PLAYER) for (const f of fields) {
+      if (f.team === u.team || f.src.type !== "star" || f.warn > STORM_WARN - .12) continue; // ~0.1 s to react
+      const dx = u.x - f.x, dy = u.y - f.y, d = Math.hypot(dx, dy) || 1;
+      if (d < f.r + t.r + 6) { tx = f.x + dx / d * (f.r + t.r + 26); ty = f.y + dy / d * (f.r + t.r + 26); break; }
+    }
     let vx = 0, vy = 0;
     if (tx !== null) {
       const d = Math.hypot(tx - u.x, ty - u.y) || 1;
@@ -601,32 +735,61 @@ function update(dt) {
   });
   // burning fields: damage every enemy unit standing inside (structures are not affected)
   for (const f of fields) {
+    if (f.warn > 0) { f.warn -= dt; continue; } // telegraph: marked, not burning yet
     f.life -= dt;
     near(f.x, f.y, f.r, o => { if (o.alive && o.team !== f.team && Math.hypot(o.x - f.x, o.y - f.y) < f.r + o.t.r * .5) hit(f.src, o, f.dps * dt * (o.t.aoeRes || 1), true); });
   }
   fields = fields.filter(f => f.life > 0);
-  shake *= Math.pow(.02, dt);
-  for (const f of fx) { f.life -= dt; if (f.kind === "coin") f.y -= 30 * dt; }
+  shake *= Math.pow(.02, dt); if (OPT.shake === "0") shake = 0;
+  for (const f of fx) { if (f.warn > 0) { f.warn -= dt; continue; } f.life -= dt; if (f.kind === "coin") f.y -= 30 * dt; }
   fx = fx.filter(f => f.life > 0);
 }
 
 // ---------- render ----------
 const cv = document.getElementById("c"), ctx = cv.getContext("2d");
 let scale = 1, ox = 0, oy = 0, dpr = 1;
+// phones in landscape get the rail layout: same buttons, moved into side rails so the map keeps the middle
+const isPhone = () => matchMedia("(pointer: coarse)").matches && Math.min(innerWidth, innerHeight) <= 600;
+let hudOrder = null;
+function applyLayout() {
+  const m = isPhone() && innerWidth > innerHeight, hudEl = document.getElementById("hud"), railL = document.getElementById("railL");
+  const money = document.getElementById("money"), score = document.getElementById("score");
+  if (!hudOrder) hudOrder = [...hudEl.children];
+  if (m === document.body.classList.contains("m")) return;
+  document.body.classList.toggle("m", m);
+  const units = hudOrder.filter(b => b.dataset && b.dataset.type), upg = hudOrder.filter(b => b.dataset && b.dataset.upg);
+  if (m) { document.getElementById("cam").prepend(document.getElementById("menuBtn")); railL.append(money, ...units); document.getElementById("upgBox").append(...upg); document.getElementById("railR").prepend(score); }
+  else { hudEl.append(...hudOrder); document.body.insertBefore(score, railL); }
+}
 function resize() {
-  dpr = window.devicePixelRatio || 1;
+  applyLayout();
+  // keep looking at the same spot through rotations and fullscreen changes
+  const keep = cv.width ? { z: zoom, x: (cv.width / 2 - ox) / scale, y: (cv.height / 2 - oy) / scale } : null;
+  dpr = Math.min(2, window.devicePixelRatio || 1); // phones report 3+; 2 is plenty for pixel art and much cheaper
   cv.width = innerWidth * dpr; cv.height = innerHeight * dpr;
   cv.style.width = innerWidth + "px"; cv.style.height = innerHeight + "px";
-  const top = document.getElementById("hud").getBoundingClientRect().bottom + 8, bottom = document.body.classList.contains("min") ? 8 : 40;
-  fitScale = Math.min(innerWidth / 1560, (innerHeight - top - bottom) / 1560) * dpr;
+  let left = 0, right = 0, top, bottom;
+  if (document.body.classList.contains("m")) {
+    left = document.getElementById("railL").getBoundingClientRect().right + 4;
+    right = innerWidth - document.getElementById("railR").getBoundingClientRect().left + 4; top = bottom = 4;
+  } else { top = document.getElementById("hud").getBoundingClientRect().bottom + 8; bottom = document.body.classList.contains("min") || document.body.classList.contains("nohelp") ? 8 : 40; }
+  const aw = innerWidth - left - right, ah = innerHeight - top - bottom;
+  fitScale = Math.min(aw / 1560, ah / 1560) * dpr;
   scale = fitScale; zoom = 1;
-  ox = (cv.width - W * scale) / 2; oy = top * dpr + ((innerHeight - top - bottom) * dpr - H * scale) / 2;
+  ox = left * dpr + (aw * dpr - W * scale) / 2; oy = top * dpr + (ah * dpr - H * scale) / 2;
   fitOx = ox; fitOy = oy;
+  if (keep && keep.z > 1.001) { zoom = keep.z; scale = fitScale * zoom; ox = cv.width / 2 - keep.x * scale; oy = cv.height / 2 - keep.y * scale; clampCam(); }
+}
+// centre the camera on the player's castle, close enough to read the units
+function focusHome(z = 2.6) {
+  const me = teams[PLAYER]; zoom = 1; scale = fitScale; ox = fitOx; oy = fitOy;
+  zoomAt(me.x * scale + ox, me.y * scale + oy, z);
+  pan(cv.width / 2 - (me.x * scale + ox), cv.height / 2 - ((me.y - 120) * scale + oy));
 }
 // ---------- camera: zoom around a screen point (device px), pan by delta ----------
 let fitScale = 1, fitOx = 0, fitOy = 0, zoom = 1;
 function zoomAt(sx, sy, factor) {
-  const nz = Math.max(1, Math.min(4, zoom * factor));
+  const nz = Math.max(1, Math.min(document.body.classList.contains("m") ? 7 : 4, zoom * factor));
   const wx = (sx - ox) / scale, wy = (sy - oy) / scale;
   zoom = nz; scale = fitScale * zoom;
   ox = sx - wx * scale; oy = sy - wy * scale;
@@ -1362,6 +1525,148 @@ function bolt(x0, y0, x1, y1, seed) {
   line(pts, 3, "#b07ef0"); line(fork, 2, "#b07ef0"); line(pts, 1, "#ffffff"); line(fork, 1, "#ecd8ff");
 }
 function drawStorm(f, layer) {
+  if (f.warn > 0) { // telegraph: pixel-crisp arcane lightning zone building up over STORM_WARN
+    if (f.seed === undefined) { f.seed = Math.random() * 999; f.zone = stormZone(f.r); f.cloud = stormCloud(f.r, f.seed, 0); f.cloudLit = stormCloud(f.r, f.seed, 1); }
+    const k = Math.max(0, Math.min(1, 1 - f.warn / STORM_WARN)), r = f.r, cy = f.y - r * .62;
+    const step = Math.floor(k * 12), hot = k > .66;
+    if (layer === 0) {
+      if (!f.warnRing) {
+        const R = Math.round(r / P), w = R * 2 + 6, m = w / 2;
+        const BAY = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+        const BOLT = [
+          ".....kkk...", "....kwwk...", "...kwyyk...", "..kwyyk....", ".kwyykkkkk.",
+          ".kwyyyyyyk.", ".kkkkwyyyk.", "....kwyyk..", "...kwyyk...", "..kwyyk....",
+          "..kwyk.....", "..kwk......", "..kk......."
+        ];
+        f.warnRing = blob(w, w, g => {
+          for (let y = 0; y < w; y++) for (let x = 0; x < w; x++) {
+            const dx = x - m, dy = y - m, d = Math.hypot(dx, dy);
+            if (d > R + .8) continue;
+            const ang = Math.atan2(dy, dx);
+            const oct = Math.abs(((ang + Math.PI) / (Math.PI / 4) + .5) % 1 - .5);
+            if (d > R - .5) { g.fillStyle = "#1d1626"; g.fillRect(x, y, 1, 1); continue; }
+            if (d > R - 2.6) {
+              const seg = ((ang + Math.PI) / 6.283185 * 16) % 1;
+              if (oct < .11) g.fillStyle = d > R - 1.5 ? "#ffd85a" : "#fff6c8";
+              else if (seg < .07 && d < R - 1.4) g.fillStyle = "#4a2a7a";
+              else g.fillStyle = d > R - 1.5 ? "#b07ef0" : "#ecd8ff";
+              g.fillRect(x, y, 1, 1); continue;
+            }
+            if (d > R - 6.2 && oct < .055) { g.fillStyle = d > R - 4.2 ? "#fff6c8" : "#ffd85a"; g.fillRect(x, y, 1, 1); continue; }
+            if (d > R - 6.2 && oct < .095) { g.fillStyle = "#1d1626"; g.fillRect(x, y, 1, 1); continue; }
+            if (d > R - 7.5 && BAY[(y & 3) * 4 + (x & 3)] / 16 < .26) { g.fillStyle = "#7a4ac0"; g.fillRect(x, y, 1, 1); }
+          }
+          const bx0 = Math.round(m - BOLT[0].length / 2), by0 = Math.round(m - BOLT.length / 2);
+          BOLT.forEach((row, ry) => {
+            for (let rx = 0; rx < row.length; rx++) {
+              const ch = row[rx]; if (ch === ".") continue;
+              g.fillStyle = ch === "k" ? "#1d1626" : ch === "w" ? "#ffffff" : "#ffd85a";
+              g.fillRect(bx0 + rx, by0 + ry, 1, 1);
+            }
+          });
+        });
+      }
+      // 1) darkening indigo storm shadow (ramps smoothly into active storm's 0.19)
+      const zw = f.zone.width * P;
+      ctx.globalAlpha = .07 + .13 * k;
+      ctx.drawImage(f.zone, snap(f.x - zw / 2), snap(f.y - zw / 2), zw, zw);
+      // 2) cached exact-radius pixel ring + compass notches + center bolt rune
+      const rw = f.warnRing.width * P;
+      ctx.globalAlpha = .68 + .32 * k;
+      ctx.drawImage(f.warnRing, snap(f.x - rw / 2), snap(f.y - rw / 2), rw, rw);
+      // 3) crisp pixel-snapped Bresenham expanding charge wave (0.20*r -> r) showing exact countdown
+      const ir = r * (.2 + .8 * k), cx0 = snap(f.x), cy0 = snap(f.y);
+      const drawRing = (rad, outer, core) => {
+        let x = Math.max(2, Math.round(rad / P)), y = 0, err = 1 - x;
+        const pts = [];
+        while (x >= y) {
+          const ox = x * P, oy = y * P;
+          pts.push([cx0 + ox, cy0 + oy], [cx0 - ox, cy0 + oy], [cx0 + ox, cy0 - oy], [cx0 - ox, cy0 - oy],
+                   [cx0 + oy, cy0 + ox], [cx0 - oy, cy0 + ox], [cx0 + oy, cy0 - ox], [cx0 - oy, cy0 - ox]);
+          y++;
+          if (err < 0) err += 2 * y + 1; else { x--; err += 2 * (y - x + 1); }
+        }
+        ctx.fillStyle = outer; for (const [px, py] of pts) ctx.fillRect(px - P, py - P, 2 * P, 2 * P);
+        ctx.fillStyle = core; for (const [px, py] of pts) ctx.fillRect(px, py, P, P);
+      };
+      ctx.globalAlpha = .72 + .28 * k;
+      drawRing(ir, hot ? "#ffd85a" : "#b07ef0", hot ? "#ffffff" : "#ecd8ff");
+      // 4) crackling jagged electric arcs snapping between charge wave and exact boundary
+      const nArc = 2 + Math.floor(k * 5);
+      ctx.globalAlpha = .75 + .25 * k;
+      for (let i = 0; i < nArc; i++) {
+        const a0 = hash(f.seed + step * 5.7 + i * 11.3) * 6.283;
+        const span = (.2 + hash(f.seed + i * 3.7 + step) * .26) * (i % 2 ? 1 : -1);
+        const ax = f.x + Math.cos(a0) * r, ay = f.y + Math.sin(a0) * r;
+        const bx = f.x + Math.cos(a0 + span) * (i % 2 ? r : ir), by = f.y + Math.sin(a0 + span) * (i % 2 ? r : ir);
+        const mx = (ax + bx) / 2 + (hash(f.seed + step * 9 + i) - .5) * 14;
+        const my = (ay + by) / 2 + (hash(f.seed + step * 13 + i) - .5) * 14;
+        for (const [x0, y0, x1, y1] of [[ax, ay, mx, my], [mx, my, bx, by]]) {
+          const m = Math.max(2, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / (2 * P)));
+          for (let s = 0; s <= m; s++) {
+            const tx = snap(x0 + (x1 - x0) * s / m), ty = snap(y0 + (y1 - y0) * s / m);
+            ctx.fillStyle = hot ? "#ffd85a" : "#b07ef0"; ctx.fillRect(tx - P, ty - P, 2 * P, 2 * P);
+            ctx.fillStyle = "#ffffff"; ctx.fillRect(tx, ty, P, P);
+          }
+        }
+      }
+      // 5) final imminent surge: blazing white-gold rim lock right before impact
+      if (k > .72) {
+        const p = (k - .72) / .28, blink = Math.floor(f.warn / .045) % 2;
+        ctx.globalAlpha = (.6 + .4 * p) * (blink ? 1 : .75);
+        drawRing(r - P, "#ffd85a", "#ffffff");
+      }
+      ctx.globalAlpha = 1; return;
+    }
+    // layer 1 (above units): gathering thunderhead & pre-strike ionization cues (lightweight, clear of units)
+    const img = k > .7 ? f.cloudLit : f.cloud, ww = img.width * P, hh = img.height * P;
+    const drop = Math.round((1 - k) * 4) * P;
+    ctx.globalAlpha = .2 + .24 * k;
+    ctx.drawImage(img, snap(f.x - ww / 2), snap(cy - hh / 2 - drop), ww, hh);
+    // rising static ionization sparks inside the zone
+    const nSp = 3 + Math.floor(k * 6);
+    ctx.globalAlpha = .7 + .3 * k;
+    for (let i = 0; i < nSp; i++) {
+      const a = hash(f.seed + i * 7.1) * 6.283, d = (.2 + .72 * Math.sqrt(hash(f.seed + i * 4.3))) * r;
+      const lift = ((k * 1.5 + hash(f.seed + i * 2.9)) % 1) * 26;
+      const sx = snap(f.x + Math.cos(a) * d), sy = snap(f.y + Math.sin(a) * d - lift);
+      ctx.fillStyle = "#b07ef0"; ctx.fillRect(sx, sy + P, P, P);
+      ctx.fillStyle = i % 2 ? "#fff6c8" : "#ecd8ff"; ctx.fillRect(sx, sy, P, P);
+    }
+    // cast motes streaming from Storm Mage's staff up to the gathering cloud
+    if (f.sx !== undefined && k < .85) {
+      ctx.globalAlpha = Math.min(1, (1 - k / .85) * 1.5);
+      for (let i = 0; i < 7; i++) {
+        const t = (k * 1.6 + i / 7) % 1;
+        const mx = snap(f.sx + 10 + (f.x - f.sx - 10) * t), my = snap(f.sy - 34 + (cy + 8 - (f.sy - 34)) * t - Math.sin(t * Math.PI) * 16);
+        ctx.fillStyle = "#b07ef0"; ctx.fillRect(mx - P, my - P, 2 * P, 2 * P);
+        ctx.fillStyle = "#fff6c8"; ctx.fillRect(mx, my, P, P);
+      }
+    }
+    // cloud-belly electric charge spark + downward pre-strike leader crackle
+    if (k > .2) {
+      const p = (k - .2) / .8, bx = snap(f.x), by = snap(cy + 8 - drop);
+      ctx.globalAlpha = .65 + .35 * p;
+      ctx.fillStyle = "#b07ef0"; ctx.fillRect(bx - 2 * P, by - P, 5 * P, 3 * P);
+      ctx.fillStyle = "#ffd85a"; ctx.fillRect(bx - P, by - P, 3 * P, 2 * P);
+      ctx.fillStyle = "#ffffff"; ctx.fillRect(bx, by, P, P);
+      if (k > .58) {
+        const lp = (k - .58) / .42, len = 14 + lp * 36;
+        let lx = f.x, ly = cy + 10 - drop;
+        for (let s = 1; s <= 4; s++) {
+          const nx = f.x + (hash(f.seed + step * 11 + s * 3) - .5) * 18, ny = cy + 10 - drop + len * s / 4;
+          const m = Math.max(2, Math.ceil(Math.hypot(nx - lx, ny - ly) / P));
+          for (let j = 0; j <= m; j++) {
+            const px = snap(lx + (nx - lx) * j / m), py = snap(ly + (ny - ly) * j / m);
+            ctx.fillStyle = hot ? "#b07ef0" : "#7a4ac0"; ctx.fillRect(px - P, py, 3 * P, P);
+            ctx.fillStyle = hot ? "#fff6c8" : "#ecd8ff"; ctx.fillRect(px, py, P, P);
+          }
+          lx = nx; ly = ny;
+        }
+      }
+    }
+    ctx.globalAlpha = 1; return;
+  }
   if (f.seed === undefined) { f.seed = Math.random() * 999; f.zone = stormZone(f.r); f.cloud = stormCloud(f.r, f.seed, 0); f.cloudLit = stormCloud(f.r, f.seed, 1); }
   const age = f.dur - f.life, fade = Math.min(1, f.life / .4, age / .25), r = f.r, cy = f.y - r * .62;
   if (layer === 0) { // on the ground, under the units: pixel-snapped storm shadow and a dashed electric ring
@@ -1616,7 +1921,7 @@ const moneyEl = document.getElementById("money"), targetEl = document.getElement
 const btns = [...document.querySelectorAll(".buy")];
 const TIPS = { tri: "활을 쏘는 원거리 병사. 사거리 길고 빠름", sq: "큰 방패를 든 기사. 병사 다음으로 빠르고, 체력이 높고 덩치가 커서 부대를 넓게 벌려 줌. 근처 적이 기사를 먼저 노리고, 폭풍·투석기 같은 광역 피해는 절반만 받음", dia: "성벽 부수는 투석기: 성에 6배 피해, 사거리 김, 돌이 터지며 주변 유닛에도 피해. 성은 장갑이 있어 일반 유닛 피해는 35%만 들어감",
   snipe: "정예 석궁 저격수: 사거리 290으로 폭풍 시전 거리보다 길고, 전략 유닛에게 7배 피해 (전략 유닛 우선 조준, 팀당 최대 3)",
-  star: "전략 · 폭풍술사: 사거리 270 안에서 적이 가장 몰린 곳에 4초간 번개 폭풍(반경 80, 초당 30 피해). 쿨타임 6초 (팀당 최대 2)",
+  star: "전략 · 폭풍술사: 사거리 240 안에서 적이 가장 몰린 곳에 4초간 번개 폭풍(반경 80, 초당 30 피해). 쿨타임 6초 (팀당 최대 2)",
   hex: "전략 · 서리마녀: 적이 몰린 곳에 5초간 서리장. 안의 적은 이동속도 -50%, 받는 피해 +50% (전략 유닛은 면역, 팀당 최대 2)",
   heal: "사제: 공격은 못 하지만 주변 아군 2기를 초당 6씩 회복 (사제끼리도 회복 가능)",
   atk: "모든 유닛 공격력 +15% (최대 5단계)", def: "모든 유닛 받는 피해 -10%, 기지 -8% (최대 5단계)",
@@ -1678,7 +1983,7 @@ btns.forEach(b => {
 const scoreEl = document.getElementById("score");
 let scoreKey = "";
 function renderScore() {
-  const rows = [...teams].sort((a, b) => (b.alive - a.alive) || ((b.kills || 0) - (a.kills || 0)));
+  const rows = teams.filter(t => !t.out).sort((a, b) => (b.alive - a.alive) || ((b.kills || 0) - (a.kills || 0)));
   const key = rows.map(t => t.id + ":" + (t.kills || 0) + t.alive).join();
   if (key === scoreKey) return; // only touch the DOM when something changed
   scoreKey = key;
@@ -1770,6 +2075,7 @@ function clickAt(e) {
   fx.push({ kind: "order", x, y, life: .5, color: foc ? "#ff5a5a" : me.color });
 }
 addEventListener("keydown", e => {
+  if (e.key !== "Escape" && menuPage) return;
   if (e.key === "1") buy(teams[PLAYER], "tri");
   if (e.key === "2") buy(teams[PLAYER], "sq");
   if (e.key === "3") buy(teams[PLAYER], "dia");
@@ -1782,13 +2088,47 @@ addEventListener("keydown", e => {
   if (e.key === "e" || e.key === "E") upgrade(teams[PLAYER], "spd");
   if (e.key === "r" || e.key === "R") upgrade(teams[PLAYER], "mov");
   if (e.key === "t" || e.key === "T") upgrade(teams[PLAYER], "eco");
+  if (e.key === "Escape") { if (menuPage === "pause") closeMenu(); else if (!menuPage) openMenu("pause"); else if (menuPage !== "main" && menuPage !== "over") menuBack(); return; }
+  if (menuPage) return; // no buying behind the menu
   if (e.key === "p" || e.key === "P") paused = !paused;
   if (e.key === "Tab") { e.preventDefault(); toggleHud(); }
   if (e.key === "+" || e.key === "=") zoomAt(cv.width / 2, cv.height / 2, 1.25);
   if (e.key === "-" || e.key === "_") zoomAt(cv.width / 2, cv.height / 2, 0.8);
   if (e.key === "0") clampCam(zoom = 1);
 });
-document.getElementById("restart").onclick = init;
+// ---------- menu ----------
+let menuPage = "main", menuFrom = "main";
+const PAGES = { main: "pgMain", new: "pgNew", opt: "pgOpt", keys: "pgKeys", pause: "pgPause", over: "pgOver" };
+function openMenu(pg) {
+  if (pg === "opt" || pg === "keys" || pg === "new") menuFrom = menuPage || "main";
+  menuPage = pg;
+  for (const [k, id] of Object.entries(PAGES)) document.getElementById(id).classList.toggle("on", k === pg);
+  document.getElementById("menu").classList.add("show");
+  const first = document.querySelector("#" + PAGES[pg] + " .big.go, #" + PAGES[pg] + " .big"); if (first && matchMedia("(hover: hover)").matches) first.focus();
+}
+function closeMenu() { menuPage = null; document.getElementById("menu").classList.remove("show"); }
+function menuBack() { openMenu(menuFrom === "new" ? "main" : menuFrom); }
+function startGame() { init(); closeMenu(); if (document.body.classList.contains("m")) focusHome(); else clampCam(zoom = 1); }
+function syncSegs() {
+  for (const seg of document.querySelectorAll("#menu .seg")) for (const b of seg.children) b.classList.toggle("on", b.dataset.v === OPT[seg.dataset.set]);
+  document.getElementById("modeDesc").textContent = (MODES[OPT.mode] || MODES.ffa).desc;
+  document.getElementById("diffDesc").textContent = (DIFFS[OPT.diff] || DIFFS.normal).desc;
+  const nh = OPT.help === "0"; if (document.body.classList.contains("nohelp") !== nh) { document.body.classList.toggle("nohelp", nh); resize(); }
+}
+document.getElementById("menu").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  const seg = b.parentElement.dataset.set;
+  if (seg) { OPT[seg] = b.dataset.v; saveOpt(); syncSegs(); return; }
+  const go = b.dataset.go;
+  if (go === "back") menuBack(); else if (go === "main") { menuFrom = "main"; openMenu("main"); } else if (go) openMenu(go);
+});
+document.getElementById("startBtn").onclick = startGame;
+document.getElementById("againBtn").onclick = startGame;
+document.getElementById("restartBtn").onclick = startGame;
+document.getElementById("resumeBtn").onclick = closeMenu;
+document.getElementById("menuBtn").onclick = () => { if (!over) openMenu("pause"); };
+// leaving the tab pauses the game
+document.addEventListener("visibilitychange", () => { if (document.hidden && !menuPage && !over) openMenu("pause"); });
 function toggleHud() {
   const min = document.getElementById("hud").classList.toggle("min");
   document.body.classList.toggle("min", min);
@@ -1800,12 +2140,21 @@ document.getElementById("fold").onclick = toggleHud;
 // ---------- loop ----------
 function frame(now) {
   const dt = Math.min(.05, (now - lastT) / 1000 || 0); lastT = now;
-  if (!paused && !over) update(dt);
+  if (!paused && !over && !menuPage) update(dt * +OPT.speed);
   draw(); hud();
   requestAnimationFrame(frame);
 }
 init();
 resize();
+syncSegs();
+openMenu("main");
+document.getElementById("camHome").onclick = () => focusHome();
+document.getElementById("camAll").onclick = () => clampCam(zoom = 1);
+addEventListener("pointerdown", () => {
+  if (!isPhone() || document.fullscreenElement || !document.documentElement.requestFullscreen) return;
+  document.documentElement.requestFullscreen({ navigationUI: "hide" }).then(() => screen.orientation && screen.orientation.lock && screen.orientation.lock("landscape").catch(() => {})).catch(() => {});
+}, { once: true });
+addEventListener("orientationchange", () => setTimeout(resize, 200));
 requestAnimationFrame(t => { lastT = t; frame(t); });
 </script>
 </body>
