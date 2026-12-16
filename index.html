@@ -875,8 +875,30 @@ function buildTerrain() {
     return Math.hypot(px - ax - bx * t, py - ay - by * t); };
   const GRASS = ["#4c8a3c", "#579846", "#62a64f", "#6fb257"], DIRT = ["#a77a46", "#b88a53", "#c69a60"], SAND = ["#dcbd78", "#e6cb8a", "#efd89c"];
   const SHAL = ["#3f84c2", "#4a92cc"], STONE = ["#9e978a", "#aea698", "#bdb5a6"];
-  const wallD = (x, y) => { let m = 1e9; for (let i = 0; i < N; i++) { const a = Math.PI / 2 + STEP * i + STEP / 2, c = Math.cos(a), s = Math.sin(a), px = x - cx, py = y - cy, t = px * c + py * s;
-    if (t < WALL_IN / P - 6 || t > WALL_OUT / P + 14) continue; m = Math.min(m, Math.abs(-px * s + py * c)); } return m; };
+  // forests: each one meanders around its (straight) gameplay wall, with a ragged, swelling outline and side clumps.
+  // forest(x, y) > 0 inside the wood; the centre wobble is kept smaller than the half-width so the real wall is always covered
+  const blobs = [];
+  for (let i = 0; i < N; i++) for (let k = 0; k < 5; k++) {
+    const a = Math.PI / 2 + STEP * i + STEP / 2, t = (WALL_IN + rnd() * (WALL_OUT - WALL_IN)) / P, side = (rnd() < .5 ? -1 : 1) * (8 + rnd() * 10);
+    blobs.push([cx + Math.cos(a) * t - Math.sin(a) * side, cy + Math.sin(a) * t + Math.cos(a) * side, 7 + rnd() * 9]);
+  }
+  const forest = (x, y) => {
+    let best = -1e9;
+    for (let i = 0; i < N; i++) {
+      const a = Math.PI / 2 + STEP * i + STEP / 2, c = Math.cos(a), s = Math.sin(a), px = x - cx, py = y - cy, t = px * c + py * s, q = -px * s + py * c;
+      const t0 = WALL_IN / P - 10, t1 = WALL_OUT / P + 20;
+      if (t < t0 - 30 || t > t1) continue;
+      const u = (t - t0) / (t1 - t0);
+      const hw = 10 + vn(t * 2 + i * 97, 3, 10) * 9 + u * 6;               // half-width swells and pinches along the wood
+      const mid = (vn(t * 1.5 + i * 53, 11, 16) - .5) * 2 * (hw - 6);       // meandering centre line
+      let f = hw - Math.abs(q - mid) + (vn(x, y, 5) - .5) * 7;              // ragged edge
+      if (t < t0) f -= (t0 - t) * .9;                                       // rounded inner tip
+      best = Math.max(best, f);
+    }
+    for (const [bx, by, br] of blobs) best = Math.max(best, br - Math.hypot(x - bx, y - by) + (vn(x, y, 5) - .5) * 6);
+    return best;
+  };
+  const wallD = (x, y) => -forest(x, y) + 13; // kept for the open-ground test below
   for (let y = 0; y < TW; y++) for (let x = 0; x < TW; x++) {
     const r = Math.hypot(x - cx, y - cy), v = vn(x, y, 30) * .7 + vn(x + 400, y + 400, 9) * .3;
     const edge = fr + (vn(x, y, 14) - .5) * 6; // a wobbly coastline
@@ -888,7 +910,7 @@ function buildTerrain() {
     else {
       c = dith(v, x, y, GRASS);
       const wd = wallD(x, y);
-      if (wd < 17) c = dith(v * .6, x, y, ["#2a5a2c", "#336a31", "#3c7836"]);      // forest floor
+      if (wd < 15) c = dith(v * .6, x, y, ["#2a5a2c", "#336a31", "#3c7836"]);      // forest floor
       const rw = Math.min(...roads.map(a => distSeg(x, y, a))) + (vn(x, y, 7) - .5) * 4,
         cl = Math.min(...roads.map(([ax, ay]) => Math.hypot(x - ax, y - ay))) + (vn(x + 99, y, 8) - .5) * 6;
       if (rw < 11 || cl < 46) c = dith(vn(x, y, 5), x, y, DIRT);
@@ -912,16 +934,11 @@ function buildTerrain() {
   // props, sorted top to bottom so lower ones overlap: forest walls, then bushes, tufts and flowers on open grass
   const props = [];
   const tree = tpaint(TREE), pine = tpaint(PINE), bush = tpaint(BUSH);
-  for (let i = 0; i < N; i++) {
-    const a = Math.PI / 2 + STEP * i + STEP / 2, c = Math.cos(a), s = Math.sin(a);
-    for (let r = WALL_IN / P - 4; r <= WALL_OUT / P + 4; r += 4.5) for (const off of [-11, -5.5, 0, 5.5, 11]) {
-      // a ragged forest edge: the outer rows only grow where the noise says so, and the wood thickens toward the coast
-      const thick = .35 + vn(r * 3 + i * 50, 7, 6) * .5 + (r - WALL_IN / P) / ((WALL_OUT - WALL_IN) / P) * .35;
-      if (Math.abs(off) > 6 && rnd() > thick) continue;
-      const j = off + (rnd() - .5) * 5, rr = r + (rnd() - .5) * 3, x = cx + c * rr - s * j, y = cy + s * rr + c * j;
-      if (Math.hypot(x - cx, y - cy) > fr - 4 || (Math.abs(off) < 6 && rnd() < .06)) continue;
-      props.push([x, y, rnd() < .35 ? pine : tree]);
-    }
+  // trees fill the forest shape on a jittered grid; a few strays stand just outside it
+  for (let y = 0; y < TW; y += 4.5) for (let x = (y / 4.5 % 2) * 2.5; x < TW; x += 5) {
+    const jx = x + (rnd() - .5) * 3, jy = y + (rnd() - .5) * 3, f = forest(jx, jy);
+    if (Math.hypot(jx - cx, jy - cy) > fr - 6) continue;
+    if (f > 0 || (f > -9 && rnd() < .05)) props.push([jx, jy, rnd() < .33 ? pine : tree]);
   }
   const open = (x, y) => { const r = Math.hypot(x - cx, y - cy); if (r > fr - 14 || r < pr + 12 || wallD(x, y) < 18) return false;
     return Math.min(...roads.map(a => distSeg(x, y, a))) > 18 && Math.min(...roads.map(([ax, ay]) => Math.hypot(x - ax, y - ay))) > 55; };
