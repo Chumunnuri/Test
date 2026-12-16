@@ -233,7 +233,7 @@ const TYPES = {
   // strategic weapons: expensive, max 2 each per team, special abilities
   star:  { shape: "star",     r: 20, hp: 550, dmg: 10, cd: 0.9, range: 250,  speed: 40, cost: 250, reward: 60, baseMul: 1, proj: true, strat: true, limit: 2,
            ability: "storm", abCd: 6, abR: 80, castR: 240, dps: 30, dur: 4 },
-  hex:   { shape: "hexagon",  r: 18, hp: 380, dmg: 20, cd: 1.0, range: 200, speed: 44, cost: 220, reward: 50, baseMul: 1, proj: true, strat: true, limit: 2,
+  hex:   { shape: "hexagon",  r: 18, hp: 300, dmg: 20, cd: 1.0, range: 200, speed: 44, cost: 220, reward: 50, baseMul: 1, proj: true, strat: true, limit: 2,
            ability: "stasis", abCd: 6, abR: 120, castR: 220, dur: 5 },
   // berserker: the fastest thing on the field, melee cleave that shreds packed backlines; folds to knights and frost
   zerk:  { shape: "axe",      r: 14, hp: 340, dmg: 22, cd: 1.1, range: 0,   speed: 95, cost: 120, reward: 0, baseMul: 1, proj: false, limit: 3, cleaveR: 30, cleave: .6 },
@@ -249,7 +249,7 @@ const FORT = { basic: .35, tri: .35, sq: .5, zerk: .35, snipe: .25, star: .4, he
 for (const k in FORT) TYPES[k].baseMul = FORT[k];
 let CLUMP_STEP = .05, CLUMP_MAX = 1;      // nova: +5% damage per enemy caught, up to double
 let SPLASH_R = 45, SPLASH_MUL = .5;      // siege shell splash vs units
-let FROST_ATK = .4, FROST_DPS = 0;       // frost field: damage dealt by weakened units is cut by this share
+let FROST_ATK = .4, FROST_DPS = 0, WEAK_TAKE = 1.5;       // frost field: damage dealt by weakened units is cut by this share
 // storm telegraph: the strike zone is marked this long before it starts hurting, so armies can step out of it
 const STORM_WARN = .75;
 const BASE_REWARD = 100; // paid to every surviving castle when a castle falls
@@ -414,7 +414,7 @@ function hit(attacker, victim, dmg, dot) {
     return;
   }
   if (victim.t.strat && attacker.t.vsStrat) dmg *= attacker.t.vsStrat;
-  if (victim.weak > time) dmg *= 1.5; // weakened units take extra damage
+  if (victim.weak > time) dmg *= WEAK_TAKE; // weakened units take extra damage
   const home = teams[victim.team], atHome = home.alive && Math.hypot(victim.x - home.x, victim.y - home.y) < TURRET_R;
   if (atHome) dmg *= 1 - HOME_DEF;
   victim.hp -= dmg * (1 - .1 * home.def);
