@@ -47,3 +47,5 @@ World scale: one art pixel = `P` (2) world pixels. Always snap to `P` and keep `
 
 - Projectiles all look like arrows: storm mage bolts, sniper bolts and skeleton arrows could each get their own look (`p.from.type` tells them apart).
 - The berserker's wider cleave (research) reuses the same `"cleave"` fx with a bigger `r`.
+
+- **Knight size (Dec 17):** `cav` body radius 18 → 21 and sprite drawn at 1.15× via `SPR_SC.cav`; the charge tramples anything within `CHARGE_REACH` (10) of the horse's body.

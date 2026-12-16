@@ -316,7 +316,7 @@ const TYPES = {
            ability: "shield", abCd: 8, abR: 120, targets: 2 },
   // knight (cavalry): strategic shock unit; every 10 s charges in a straight line at a key enemy 80-260 away,
   // 10 to everything it rides through, 60 to the target. a shield bearer in the way stops the charge and takes the blow
-  cav:   { shape: "square",   r: 18, hp: 400, dmg: 17, cd: 1.0, range: 0,   speed: 120, cost: 240, reward: 0, baseMul: 1, proj: false, strat: true,
+  cav:   { shape: "square",   r: 21, hp: 400, dmg: 17, cd: 1.0, range: 0,   speed: 120, cost: 240, reward: 0, baseMul: 1, proj: false, strat: true,
            ability: "charge", abCd: 10, castR: 260, flat: 5 },
 };
 // risk: the pricier the unit, the bigger the bounty for whoever kills it (40% of its price)
@@ -345,7 +345,8 @@ let SPLASH_R = 55, SPLASH_MUL = .6;
 // catapult: 1 s windup, then a slow lobbed stone at a fixed ground point (marked until it lands); everything inside is hit
 const CATA_QUICK = .5, FIRE_DUR = 5, FIRE_DPS = 3, FIRE_R = 50, PLATE = 3;
 let CATA_AIM = 1, CATA_R = 65, SHELL_SPD = 140, CATA_FALL = .5; // damage falls to 50% at the rim
-const SPR_SC = { dia: 1.35 };
+const SPR_SC = { dia: 1.35, cav: 1.15 };
+const CHARGE_REACH = 10; // the charge tramples anything within this of the horse's body (was 4)
 const CHARGE_BACKUP = 140, CHARGE_MIN = 80, CHARGE_SPD = 520, CHARGE_PATH = 15, CHARGE_HIT = 70, CHARGE_W = 14;
 const POWER_DMG = 15, TRAMPLE_PUSH = 34, LANCE_RANGE = 80, RALLY_R = 130, RALLY_DUR = 3, RALLY_SPD = .6;
 // what a knight charges first: the backline that wins fights
@@ -459,7 +460,7 @@ const UNIT_UPG = {
         { id: "range", name: "장궁", cost: 140, desc: "사거리 +30" },
         { id: "rapid", name: "속사", cost: 160, desc: "궁수 공격 속도 +30%." }],
   sq:  [{ id: "thorns", name: "가시 갑옷", cost: 140, desc: "근접 공격한 적에게 피해 3 반사." },
-        { id: "regen", name: "재생", cost: 140, desc: "매초 최대 체력의 2% 회복." },
+        { id: "regen", name: "재생", cost: 140, desc: "전투가 끝나고 3초 뒤부터 매초 최대 체력의 8% 회복." },
         { id: "aura", name: "방어 오라", cost: 200, desc: "주변 아군 받는 피해 -1. 중첩됨." }],
   heal: [{ id: "triage", name: "다중 치유", cost: 140, desc: "치유 대상 2 → 4기." },
         { id: "power", name: "치유 강화", cost: 110, desc: "회복량 +33%." },
@@ -499,7 +500,7 @@ const hasUU = (team, type, id) => !!team.uu[type + "." + id];
 const ARCHER_RANGE = 30, THORNS = 3, AURA_R = 60, ARCHER_RAPID = 1.3;
 const HEAL_POWER = 1.33; // cleric research: +33% heal amount
 const SMITH_MORE_CD = 2; // blacksmith research "more": shield every 6 s instead of 8
-const REGEN = .02; // shield bearer research: heals 2% of max hp every second
+const REGEN = .08, REGEN_CALM = 3; // shield bearer research: 8% of max hp a second once out of combat for 3 s
 function researchUnit(team, type, id) {
   const u = UNIT_UPG[type].find(x => x.id === id);
   if (!team.alive || hasUU(team, type, id) || team.money < u.cost) return false;
@@ -573,6 +574,7 @@ function hit(attacker, victim, dmg, dot, skill) { // skill: ability damage ignor
   if (basicAtk) dmg *= 1 + ATK_STEP * teams[attacker.team].atk; // shared attack upgrade: every unit, basic attacks only
   if (attacker.weak > time) dmg *= 1 - FROST_ATK; // frozen attackers hit softer
   if (!dot) victim.flashT = time;
+  victim.hurtT = time;
   if (victim.isTower) {
     victim.hp -= dmg * attacker.t.baseMul * (1 - .08 * teams[victim.team].def);
     if (victim.hp <= 0) {
@@ -681,7 +683,7 @@ function chargeStep(u, dt) {
   const bonus = hasUU(tm, "cav", "power") ? POWER_DMG : 0;
   let block = null;
   near(u.x, u.y, u.t.r + CHARGE_W + 20, o => {
-    if (!o.alive || o.team === u.team || c.hit.has(o) || Math.hypot(o.x - u.x, o.y - u.y) > u.t.r + o.t.r + 4) return;
+    if (!o.alive || o.team === u.team || c.hit.has(o) || Math.hypot(o.x - u.x, o.y - u.y) > u.t.r + o.t.r + CHARGE_REACH) return;
     if (o.t.taunt && !block) { block = o; return; }
     c.hit.add(o); hit(u, o, CHARGE_PATH + bonus, false, true);
     // trampled: thrown aside, away from the line
@@ -1016,7 +1018,8 @@ function update(dt) {
     u.cd -= dt;
     if (u.charge) { chargeStep(u, dt); continue; }
     if (u.stunT > time || u.iceT > time) { u.mv = false; continue; } // stunned or frozen in its own ice: does nothing
-    if (u.type === "sq" && u.hp < t.hp && hasUU(team, "sq", "regen")) u.hp = Math.min(t.hp, u.hp + t.hp * REGEN * dt);
+    // regen (research): out of combat (no damage taken and no swing for 3 s) a shield bearer heals 8% of max hp a second
+    if (u.type === "sq" && u.hp < t.hp && hasUU(team, "sq", "regen") && time - (u.hurtT ?? -99) > REGEN_CALM && time - (u.fightT ?? -99) > REGEN_CALM) u.hp = Math.min(t.hp, u.hp + t.hp * REGEN * dt);
     // a fresh move order makes units ignore fights until they arrive
     const [rx, ry] = targetPoint(team, u);
     // pulled too far from the rally point (or the order changed): march back
@@ -1090,6 +1093,7 @@ function update(dt) {
       [tx, ty] = route(u.x, u.y, best.x, best.y);
       if (bd <= reach) {
         if (u.cd <= 0) {
+          u.fightT = time;
           u.cd = t.cd / (u.type === "tri" && hasUU(team, "tri", "rapid") ? ARCHER_RAPID : 1);
           const victim = best;
           if (t.proj) projs.push({ x: u.x, y: u.y, tgt: victim, from: u, dmg: t.dmg, color: team.color, big: u.type === "dia" });
