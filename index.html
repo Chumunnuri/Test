@@ -95,7 +95,7 @@
 </div>
 <div id="score" class="card"></div>
 <div id="tip" class="card"></div>
-<div id="help">우클릭(모바일은 탭) = 그곳으로 이동, 가는 길엔 붙은 적만 상대 · 적 유닛 우클릭 = 집중 공격 · 적 성 우클릭 = 공격 (수호탑 2개를 먼저 부숴야 성이 맞음) · 내 성 우클릭 = 방어 · 옆 성은 숲에 막혀 중앙을 돌아감 · 좌클릭 드래그 = 화면 이동 · 휠/핀치 = 확대 · 0 = 전체 보기 · P = 일시정지</div>
+<div id="help">좌클릭(모바일은 탭) = 그곳으로 이동, 가는 길엔 붙은 적만 상대 · 적 유닛 좌클릭 = 집중 공격 · 적 성 좌클릭 = 공격 (수호탑 2개를 먼저 부숴야 성이 맞음) · 내 성 좌클릭 = 방어 · 옆 성은 숲에 막혀 중앙을 돌아감 · 우클릭 드래그 = 화면 이동 · 휠/핀치 = 확대 · 0 = 전체 보기 · P = 일시정지</div>
 <div id="overlay"><div class="card"><h1 id="result"></h1><button id="restart">다시 하기</button></div></div>
 
 <script>
@@ -1373,9 +1373,9 @@ cv.addEventListener("wheel", e => {
 }, { passive: false });
 cv.addEventListener("contextmenu", e => e.preventDefault());
 cv.addEventListener("pointerdown", e => {
-  // mouse: right button gives orders, left button only drags the view; touch: tap gives orders
-  if (e.pointerType === "mouse" && e.button === 2) { clickAt(e); return; }
-  if (e.pointerType === "mouse" && e.button !== 0) return;
+  // mouse: left button gives orders, right button only drags the view; touch: tap gives orders
+  if (e.pointerType === "mouse" && e.button === 0) { clickAt(e); return; }
+  if (e.pointerType === "mouse" && e.button !== 2) return;
   cv.setPointerCapture(e.pointerId);
   ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (ptrs.size === 1) dragMoved = 0;
