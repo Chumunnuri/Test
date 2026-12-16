@@ -142,12 +142,12 @@
   <span id="money"></span>
   <button class="buy" data-type="tri"><i></i><b>궁수</b><span></span><kbd>1</kbd></button>
   <button class="buy" data-type="sq"><i></i><b>기사</b><span></span><kbd>2</kbd></button>
-  <button class="buy" data-type="dia"><i></i><b>투석기</b><span></span><kbd>3</kbd></button>
-  <button class="buy" data-type="snipe"><i></i><b>저격수</b><span></span><kbd>4</kbd></button>
-  <button class="buy" data-type="heal"><i></i><b>사제</b><span></span><kbd>7</kbd></button>
-  <button class="buy" data-type="zerk"><i></i><b>광전사</b><span></span><kbd>8</kbd></button>
-  <button class="buy strat" data-type="star"><i></i><b>폭풍술사</b><span></span><kbd>5</kbd></button>
-  <button class="buy strat" data-type="hex"><i></i><b>서리마녀</b><span></span><kbd>6</kbd></button>
+  <button class="buy" data-type="heal"><i></i><b>사제</b><span></span><kbd>3</kbd></button>
+  <button class="buy" data-type="dia"><i></i><b>투석기</b><span></span><kbd>4</kbd></button>
+  <button class="buy" data-type="zerk"><i></i><b>광전사</b><span></span><kbd>5</kbd></button>
+  <button class="buy" data-type="snipe"><i></i><b>저격수</b><span></span><kbd>6</kbd></button>
+  <button class="buy strat" data-type="hex"><i></i><b>서리마녀</b><span></span><kbd>7</kbd></button>
+  <button class="buy strat" data-type="star"><i></i><b>폭풍술사</b><span></span><kbd>8</kbd></button>
   <button class="buy up" data-upg="atk"><i></i><b>공격</b><span></span><kbd>Q</kbd></button>
   <button class="buy up" data-upg="def"><i></i><b>방어</b><span></span><kbd>W</kbd></button>
   <button class="buy up" data-upg="spd"><i></i><b>생산</b><span></span><kbd>E</kbd></button>
@@ -190,7 +190,7 @@
       <li><b>좌클릭 / 탭</b> 그곳으로 진군 · 적 유닛은 집중 공격 · 적 성은 공격 · 내 성은 방어</li>
       <li><b>우클릭 드래그 / 손가락 드래그</b> 화면 이동</li>
       <li><b>휠 / 핀치</b> 확대 · <b>0</b> 전체 보기</li>
-      <li><b>1~7</b> 유닛 구매 · <b>Q~T</b> 업그레이드</li>
+      <li><b>1~8</b> 유닛 구매 (가격순) · <b>Q~T</b> 업그레이드</li>
       <li><b>P</b> 일시정지 · <b>Esc</b> 메뉴 · <b>Tab</b> 패널 접기</li>
       <li>적 성은 수호탑 2개를 먼저 부숴야 맞아요. 옆 성과는 숲이 막고 있어 중앙 광장을 지나가요.</li>
     </ul>
@@ -2303,12 +2303,12 @@ addEventListener("keydown", e => {
   if (e.key !== "Escape" && menuPage) return;
   if (e.key === "1") buy(teams[PLAYER], "tri");
   if (e.key === "2") buy(teams[PLAYER], "sq");
-  if (e.key === "3") buy(teams[PLAYER], "dia");
-  if (e.key === "4") buy(teams[PLAYER], "snipe");
-  if (e.key === "5") buy(teams[PLAYER], "star");
-  if (e.key === "6") buy(teams[PLAYER], "hex");
-  if (e.key === "7") buy(teams[PLAYER], "heal");
-  if (e.key === "8") buy(teams[PLAYER], "zerk");
+  if (e.key === "3") buy(teams[PLAYER], "heal");
+  if (e.key === "4") buy(teams[PLAYER], "dia");
+  if (e.key === "5") buy(teams[PLAYER], "zerk");
+  if (e.key === "6") buy(teams[PLAYER], "snipe");
+  if (e.key === "7") buy(teams[PLAYER], "hex");
+  if (e.key === "8") buy(teams[PLAYER], "star");
   if (e.key === "q" || e.key === "Q") upgrade(teams[PLAYER], "atk");
   if (e.key === "w" || e.key === "W") upgrade(teams[PLAYER], "def");
   if (e.key === "e" || e.key === "E") upgrade(teams[PLAYER], "spd");
