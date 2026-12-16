@@ -274,9 +274,9 @@ const N = COLORS.length, STEP = Math.PI * 2 / N;
 // shape, radius, hp, damage, attack cooldown (s), range, speed (px/s), cost, kill reward, base damage multiplier, projectile?
 const TYPES = {
   basic: { shape: "circle",   r: 6,  hp: 30,  dmg: 6,  cd: 0.8, range: 0,   speed: 78, cost: 0,  reward: 1,  baseMul: 1, proj: false },
-  tri:   { shape: "triangle", r: 10, hp: 70,  dmg: 13, cd: 1.0, range: 130, speed: 62, cost: 30, reward: 8,  baseMul: 1, proj: true },
+  tri:   { shape: "triangle", r: 10, hp: 70,  dmg: 13, cd: 1.0, range: 150, speed: 62, cost: 30, reward: 8,  baseMul: 1, proj: true },
   sq:    { shape: "square",   r: 24, hp: 380, dmg: 18, cd: 1.0, range: 0,   speed: 73, cost: 60, reward: 15, baseMul: 1, proj: false, taunt: 70, aoeRes: .3 },
-  dia:   { shape: "diamond",  r: 13, hp: 110, dmg: 18, cd: 1.6, range: 200, speed: 42, cost: 80, reward: 15, baseMul: 6, proj: true },
+  dia:   { shape: "diamond",  r: 13, hp: 110, dmg: 20, cd: 1.6, range: 240, speed: 42, cost: 80, reward: 15, baseMul: 4.5, proj: true },
   // counter unit: very long range, huge bonus damage vs strategic units
   snipe: { shape: "reticle",  r: 10, hp: 80,  dmg: 18, cd: 2.0, range: 261, speed: 50, cost: 150, reward: 40, baseMul: .5, proj: true, prefStrat: true },
   // strategic weapons: expensive, max 2 each per team, special abilities
@@ -313,7 +313,7 @@ const ATK = { snipe: "pierce", dia: "siege" };
 const DMG_TABLE = {
   normal: { normal: 1, light: 1, heavy: 1,  struct: .35 },
   pierce: { normal: 1, light: 3, heavy: .5, struct: .25 },
-  siege:  { normal: 1, light: 1, heavy: 1,  struct: 6 },
+  siege:  { normal: 1, light: 1, heavy: 1,  struct: 4.5 },
 };
 const ARMOR_K = { normal: "일반", light: "경장", heavy: "중장", struct: "구조물" }, ATK_K = { normal: "일반", pierce: "관통", siege: "공성" };
 for (const k in TYPES) { TYPES[k].armor = ARMOR[k]; TYPES[k].atk = ATK[k] || "normal"; TYPES[k].baseMul = TYPES[k].dmg ? DMG_TABLE[TYPES[k].atk].struct : 0; }
@@ -322,7 +322,7 @@ const TOUGH_SMITH = { ...TYPES.smith, hp: Math.round(TYPES.smith.hp * 1.33) }; /
 const bought = o => !!(o.t && o.t.cost);
 const atkMul = (a, v) => DMG_TABLE[(a.t && a.t.atk) || "normal"][v.t.armor || "normal"];
 let CLUMP_STEP = .05, CLUMP_MAX = 1;      // nova: +5% damage per enemy caught, up to double
-let SPLASH_R = 45, SPLASH_MUL = .5;      // siege shell splash vs units
+let SPLASH_R = 55, SPLASH_MUL = .6;      // siege shell splash vs units
 let FROST_ATK = .4, FROST_DPS = 0, WEAK_TAKE = 1.5;       // frost field: damage dealt by weakened units is cut by this share
 // storm telegraph: the strike zone is marked this long before it starts hurting, so armies can step out of it
 const STORM_WARN = .75;
@@ -2931,7 +2931,7 @@ const popEl = document.getElementById("pop"), moneyEl = document.getElementById(
 const btns = [...document.querySelectorAll(".buy")];
 const TIPS = { tri: "기본 원거리 유닛.",
   sq: "탱커. 근처 적이 먼저 노림. 광역 피해 70% 감소.",
-  dia: "공성 유닛. 건물에 6배 피해, 착탄 지점 주변에 광역 피해.",
+  dia: "장거리 포격. 착탄 지점 주변(반경 55)에 60% 광역 피해. 건물에 4.5배 피해.",
   snipe: "전략 유닛을 우선 조준. 쏘기 전 0.5초 멈춰 조준.",
   star: "적이 몰린 곳에 번개 폭풍 (4초, 반경 80, 초당 30). 쿨타임 6초. 중첩 안 됨.",
   hex: "적이 몰린 곳에 서리장 (5초). 이속 -50%, 받는 피해 +50%, 주는 피해 -40%. 전략 유닛은 면역.",
