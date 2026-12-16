@@ -274,7 +274,7 @@ const N = COLORS.length, STEP = Math.PI * 2 / N;
 const TYPES = {
   basic: { shape: "circle",   r: 6,  hp: 30,  dmg: 6,  cd: 0.8, range: 0,   speed: 78, cost: 0,  reward: 1,  baseMul: 1, proj: false },
   tri:   { shape: "triangle", r: 10, hp: 70,  dmg: 13, cd: 1.0, range: 130, speed: 62, cost: 30, reward: 8,  baseMul: 1, proj: true },
-  sq:    { shape: "square",   r: 24, hp: 380, dmg: 18, cd: 1.0, range: 0,   speed: 66, cost: 60, reward: 15, baseMul: 1, proj: false, taunt: 70, aoeRes: .3 },
+  sq:    { shape: "square",   r: 24, hp: 380, dmg: 18, cd: 1.0, range: 0,   speed: 73, cost: 60, reward: 15, baseMul: 1, proj: false, taunt: 70, aoeRes: .3 },
   dia:   { shape: "diamond",  r: 13, hp: 110, dmg: 18, cd: 1.6, range: 200, speed: 42, cost: 80, reward: 15, baseMul: 6, proj: true },
   // counter unit: very long range, huge bonus damage vs strategic units
   snipe: { shape: "reticle",  r: 10, hp: 80,  dmg: 18, cd: 2.0, range: 290, speed: 50, cost: 150, reward: 40, baseMul: .5, proj: true, prefStrat: true },
@@ -417,16 +417,20 @@ const UNIT_UPG = {
         { id: "range", name: "장궁", cost: 150, desc: "궁수 사거리 +30 (130 → 160)" },
         { id: "weak", name: "약화 화살", cost: 220, desc: "궁수에게 맞을 때마다 받는 피해 +3% (최대 +60%), 10초 지속" }],
   sq:  [{ id: "thorns", name: "가시 갑옷", cost: 150, desc: "기사를 근접 공격한 적이 고정 피해 3을 돌려받음 (원거리 공격은 반사 안 됨)" },
-        { id: "swift", name: "경량 갑주", cost: 150, desc: "기사 이동속도 +25% (66 → 약 83)" },
+        { id: "regen", name: "재생", cost: 150, desc: "기사가 매초 최대 체력의 1%를 회복 (380 → 초당 3.8)" },
         { id: "aura", name: "방어 오라", cost: 220, desc: "주변 아군이 받는 피해 -1 (기사마다 중첩)" }],
   heal: [{ id: "triage", name: "다중 치유", cost: 150, desc: "한 번에 치유하는 아군 2 → 3기" },
         { id: "self", name: "자기 치유", cost: 120, desc: "아군을 치유할 때 사제 자신도 같은 양만큼 회복" },
         { id: "soul", name: "영혼 잔류", cost: 200, desc: "사제가 죽으면 영혼이 10초간 그 자리에 남아 계속 치유 (움직이지 못하고, 공격받지 않음)" }],
+  star: [{ id: "chain", name: "연쇄 번개", cost: 220, desc: "기본 공격이 주변 적에게 5번 더 튕기는 연쇄 번개로 바뀜 (튕길 때마다 피해 -10%)" },
+        { id: "follow", name: "추적 폭풍", cost: 200, desc: "번개 폭풍이 천천히 적이 몰린 쪽으로 따라 움직임" },
+        { id: "quick", name: "폭풍 가속", cost: 250, desc: "번개 폭풍 쿨타임 -25% (6초 → 4.5초)" }],
 };
+const CHAIN_N = 5, CHAIN_FALL = .9, CHAIN_R = 90, FOLLOW_SPD = 28, QUICK_CD = .75;
 const SOUL_LIFE = 10;
 const hasUU = (team, type, id) => !!team.uu[type + "." + id];
 const ARCHER_RANGE = 30, THORNS = 3, AURA_R = 60, WEAK_STEP = .03, WEAK_MAX = .6, WEAK_DUR = 10;
-const SWIFT = .25; // knight research: +25% move speed
+const REGEN = .01; // knight research: heals 1% of max hp every second
 function researchUnit(team, type, id) {
   const u = UNIT_UPG[type].find(x => x.id === id);
   if (!team.alive || hasUU(team, type, id) || team.money < u.cost) return false;
@@ -693,9 +697,12 @@ function ability(u, dt) {
       for (const o of foes) if (Math.hypot(o.x - e.x, o.y - e.y) < t.abR) n++;
       if (n > cn) { cn = n; c = e; }
     }
-    u.ab = t.abCd; u.stackOk = undefined;
-    fields.push({ team: u.team, x: c.x, y: c.y, r: t.abR, dps: t.dps, life: t.dur, warn: STORM_WARN, src: { team: u.team, type: "star", t } });
-    fx.push({ kind: "storm", x: c.x, y: c.y, life: t.dur, dur: t.dur, warn: STORM_WARN, r: t.abR, color: teams[u.team].color, sx: u.x, sy: u.y });
+    const tm = teams[u.team];
+    u.ab = t.abCd * (hasUU(tm, "star", "quick") ? QUICK_CD : 1); u.stackOk = undefined;
+    const sfx = { kind: "storm", x: c.x, y: c.y, life: t.dur, dur: t.dur, warn: STORM_WARN, r: t.abR, color: tm.color, sx: u.x, sy: u.y };
+    fields.push({ team: u.team, x: c.x, y: c.y, r: t.abR, dps: t.dps, life: t.dur, warn: STORM_WARN, src: { team: u.team, type: "star", t },
+      follow: hasUU(tm, "star", "follow"), fx: sfx });
+    fx.push(sfx);
   } else if (t.ability === "heal") {
     const hurt = [];
     near(u.x, u.y, t.abR, o => { if (o.team === u.team && o.alive && o !== u && o.hp < o.t.hp && Math.hypot(o.x - u.x, o.y - u.y) < t.abR
@@ -793,6 +800,7 @@ function update(dt) {
     if (u.dieT && time > u.dieT) { u.alive = false; fx.push({ kind: "pop", x: u.x, y: u.y, life: .35, color: "#e8dfc6", r: u.t.r }); continue; } // skeletons crumble
     const team = teams[u.team], t = u.t;
     u.cd -= dt;
+    if (u.type === "sq" && u.hp < t.hp && hasUU(team, "sq", "regen")) u.hp = Math.min(t.hp, u.hp + t.hp * REGEN * dt);
     // a fresh move order makes units ignore fights until they arrive
     const [rx, ry] = targetPoint(team, u);
     // pulled too far from the rally point (or the order changed): march back
@@ -898,7 +906,7 @@ function update(dt) {
     let vx = 0, vy = 0;
     if (tx !== null) {
       const d = Math.hypot(tx - u.x, ty - u.y) || 1;
-      const sp = t.speed * (1 + .15 * team.mov) * (u.weak > time ? .5 : 1) * (u.type === "sq" && hasUU(team, "sq", "swift") ? 1 + SWIFT : 1);
+      const sp = t.speed * (1 + .15 * team.mov) * (u.weak > time ? .5 : 1);
       vx = (tx - u.x) / d * sp; vy = (ty - u.y) / d * sp;
     }
     // separation
@@ -929,6 +937,17 @@ function update(dt) {
     const hitR = tg.isTower ? TOWER_R : tg.isBase ? BASE_R : tg.t.r;
     if (d < sp + hitR * .5) {
       hit(p.from, tg, p.dmg); p.done = true;
+      // chain lightning (storm mage research): the bolt jumps on to nearby enemy units, 10% weaker each jump
+      if (p.from.type === "star" && hasUU(teams[p.from.team], "star", "chain")) {
+        const seen = new Set([tg]); let cur = tg, dmg = p.dmg; const pts = [[tg.x, tg.y]];
+        for (let k = 0; k < CHAIN_N; k++) {
+          let nx = null, nd = CHAIN_R;
+          near(cur.x, cur.y, CHAIN_R, o => { if (o.alive && !seen.has(o) && o.team !== p.from.team && !o.isBase && !o.isTower) { const d = Math.hypot(o.x - cur.x, o.y - cur.y); if (d < nd) { nd = d; nx = o; } } });
+          if (!nx) break;
+          dmg *= CHAIN_FALL; seen.add(nx); hit(p.from, nx, dmg); cur = nx; pts.push([nx.x, nx.y]);
+        }
+        if (pts.length > 1 && fx.length < 400) fx.push({ kind: "chain", pts, life: .3, color: p.color, seed: Math.random() * 99 });
+      }
       // siege shells burst: splash on enemy units around the impact point
       if (p.from.type === "dia") {
         near(p.x, p.y, SPLASH_R, o => {
@@ -957,6 +976,13 @@ function update(dt) {
   for (const f of fields) {
     if (f.warn > 0) { f.warn -= dt; continue; } // telegraph: marked, not burning yet
     f.life -= dt;
+    // tracking storm (research): drifts slowly toward the middle of the enemies around it
+    if (f.follow) {
+      let sx = 0, sy = 0, n = 0;
+      near(f.x, f.y, f.r * 1.8, o => { if (o.alive && o.team !== f.team && !o.isBase && !o.isTower && Math.hypot(o.x - f.x, o.y - f.y) < f.r * 1.8) { sx += o.x; sy += o.y; n++; } });
+      if (n) { const dx = sx / n - f.x, dy = sy / n - f.y, d = Math.hypot(dx, dy), st = Math.min(d, FOLLOW_SPD * dt);
+        if (d > 1) { f.x += dx / d * st; f.y += dy / d * st; if (f.fx) { f.fx.x = f.x; f.fx.y = f.y; } } }
+    }
     near(f.x, f.y, f.r, o => { if (o.alive && o.team !== f.team && Math.hypot(o.x - f.x, o.y - f.y) < f.r + o.t.r * .5) {
       if (f.src.type === "star") { if (o.stormT === time) return; o.stormT = time; } // overlapping storms don't stack: one burn per tick
       hit(f.src, o, f.dps * dt * (o.t.aoeRes || 1), true); } });
@@ -2667,6 +2693,7 @@ function draw() {
         ctx.fillStyle = j % 3 === 0 ? "#ffffff" : j % 3 === 1 ? "#ffd85a" : "#e86a50";
         ctx.fillRect(sx, sy, P, P);
       }
+    } else if (f.kind === "chain") { drawChain(f);
     } else if (f.kind === "thorn") { drawThorn(f);
     } else if (f.kind === "raise") { drawRaise(f);
     } else if (f.kind === "stasis") { drawFrost(f, 1);
@@ -2694,6 +2721,28 @@ function draw() {
 
   if (paused && !over) {
     label("일시정지", CX, CY + 18, 48);
+  }
+}
+
+// chain lightning: jagged pixel bolt through every unit it jumped to, white core with a team-coloured edge
+function drawChain(f) {
+  ctx.globalAlpha = Math.min(1, f.life / .2);
+  let r = f.seed;
+  const rnd = () => (r = (r * 9301 + 49297) % 233280) / 233280;
+  for (let i = 1; i < f.pts.length; i++) {
+    const [ax, ay] = f.pts[i - 1], [bx, by] = f.pts[i], d = Math.hypot(bx - ax, by - ay), n = Math.max(2, Math.round(d / 10));
+    let px = ax, py = ay;
+    for (let j = 1; j <= n; j++) {
+      const k = j / n, jit = j === n ? 0 : (rnd() - .5) * 12;
+      const qx = ax + (bx - ax) * k + (-(by - ay) / d) * jit, qy = ay + (by - ay) * k + ((bx - ax) / d) * jit;
+      const m = Math.max(1, Math.round(Math.hypot(qx - px, qy - py) / P));
+      for (let s2 = 0; s2 <= m; s2++) {
+        const x = Math.round((px + (qx - px) * s2 / m) / P) * P, y = Math.round((py + (qy - py) * s2 / m) / P) * P;
+        ctx.fillStyle = f.color; ctx.fillRect(x - P, y - P, 3 * P, 3 * P);
+        ctx.fillStyle = "#ffffff"; ctx.fillRect(x, y, P, P);
+      }
+      px = qx; py = qy;
+    }
   }
 }
 
