@@ -660,127 +660,6 @@ function shapePath(shape, x, y, r) {
 // pixel sprites, facing right. two walk frames: A uses `legs[0]`, B uses `legs[1]` (replaces the last rows)
 const PAL = { k: "#1d1626", T: null, t: null, L: null, s: "#f2c79f", S: "#c98b67", m: "#e3e8ee", M: "#97a3b3", n: "#5b6474",
   w: "#a86a35", W: "#6d4522", h: "#3b2a22", y: "#f7cd4a", Y: "#b7852a", e: "#f6f2e8", b: "#8fe0ff", B: "#3aa2d8", p: "#f0dcff", P: "#a36ae0", r: "#d94848", g: "#7bc96f" };
-const SPR = {
-  basic: { rows: [
-    "...kkkk...",
-    "..kLTTTk..",
-    ".kTTTTTTk.",
-    ".kkkkkkkk.",
-    "..kssksk..",
-    "..kssssk..",
-    ".kkTTTTkk.",
-    "kskTLTtksk",
-    ".kkTTttkk.",
-    "..kkkkkk..",
-  ], legs: [[ "..kk..kk..", "..kk...kk." ], [ "...kk.kk..", "..kk..kk.." ]] },
-  tri: { rows: [ // archer: hood, bow
-    "....kkkk.....",
-    "...kTTTTk....",
-    "..kTLTTTTk...",
-    "..kTkssskk.kk",
-    "..kTksksk.kWk",
-    "...kssssk.kWk",
-    "..kkTTTTkkWk.",
-    ".kTkTLTTkskk.",
-    ".kskTTTtkWk..",
-    "..kkWWWWkWk..",
-    "...kTTTtkkWk.",
-    "...kkkkkk.kk.",
-  ], legs: [[ "...kk..kk....", "...kk...kk..." ], [ "....kk.kk....", "...kk..kk...." ]] },
-  sq: { rows: [ // knight with a big shield
-    "...kkkkkk....",
-    "..kmmmmMMk...",
-    "..kmkkkkMk...",
-    "..kmMMMMMk...",
-    "..kkmmmmkk...",
-    ".kTTkkkkTTk..",
-    "kTLTTTTTTkkk.",
-    "kTTkkkkkkLTTk",
-    "kTTkyyyyyTTTk",
-    ".kkkyTTTyLTTk",
-    "..kMkyTyyTTTk",
-    "..kMMkyyTTTk.",
-    "..kkkkkkkkk..",
-  ], legs: [[ "...kMk.kMk...", "...kkk.kkk..." ], [ "..kMk..kMk...", "..kkk...kkk.." ]] },
-  dia: { rows: [ // catapult cart
-    "..........kkk.",
-    ".........kWWk.",
-    "........kWkk..",
-    ".......kWk....",
-    "......kWk.....",
-    ".kk..kWk......",
-    "kssk.kWk......",
-    "kTTkkWWkkkkkk.",
-    "kkkWWWWWWWWWWk",
-    ".kTTTTTTLTTTk.",
-    ".ktttttttttk..",
-  ], legs: [[ ".knnk....knnk.", "..kk......kk.." ], [ ".kMnk....kMnk.", "..kk......kk.." ]] },
-  snipe: { rows: [ // crossbow ranger with a scope cape
-    "...kkkkk......",
-    "..kttTTTk.....",
-    "..ktkssskk....",
-    "..ktksksk.....",
-    "...kssssk.....",
-    "..kkTTTTkkkkkk",
-    ".kTkTLTkWWWWnk",
-    ".kskTTTkkWkkk.",
-    "..kkttTtk.k...",
-    "..ktttttk.....",
-    "...kTTTtk.....",
-    "...kkkkkk.....",
-  ], legs: [[ "...kk..kk.....", "...kk...kk...." ], [ "....kk.kk.....", "...kk..kk....." ]] },
-  heal: { rows: [ // cleric with a glowing staff
-    "..........kk.",
-    "...kkkk..kyyk",
-    "..keeeek.kyk.",
-    ".keeTeeek.k..",
-    ".kesssek.kWk.",
-    "..ksksk..kWk.",
-    "..kssssk.kWk.",
-    ".keeeeeekkWk.",
-    "keeeTeeeskk..",
-    "keeTTTeekWk..",
-    ".keeTeeekWk..",
-    ".keeeeeek.k..",
-    ".kkkkkkkk....",
-  ], legs: [[ "..kk..kk.....", "..kk...kk...." ], [ "...kk.kk.....", "..kk..kk....." ]] },
-  star: { rows: [ // storm mage: tall hat, staff with an orb, robe
-    ".....kk.........",
-    "....kTTk........",
-    "....kTLk....kkk.",
-    "...kTTTTk..kppPk",
-    "...kTyTTk..kpPPk",
-    "..kTTTTTTk..kkk.",
-    ".kkkkkkkkkk.kWk.",
-    "...ksskssk..kWk.",
-    "...kssssskkkkWk.",
-    "....kkhhkkTTkWk.",
-    "...kTTLTTTTskWk.",
-    "..kTTyTTTTTkkWk.",
-    "..kTTTyTTTTk.Wk.",
-    ".kTTTTyTTTTTkWk.",
-    ".kTTTTTyTTTTk.k.",
-    ".kkkkkkkkkkkk...",
-  ], legs: [[ "..kk....kk......" ], [ "...kk..kk......." ]] },
-  hex: { rows: [ // frost witch: wide hat, ice crystal
-    "......kk........",
-    ".....kTTk.......",
-    "....kTTTk.......",
-    "...kTTLTTk...kk.",
-    ".kkkkkkkkkkkkbbk",
-    "..kTTTTTTTk.kbBk",
-    "...kssksk....kk.",
-    "...kssssk...kWk.",
-    "...kbbbbkkkkkWk.",
-    "..kTTTTTTTkskWk.",
-    "..kTbTTTTtkkkWk.",
-    ".kTTTbTTTTtk.Wk.",
-    ".kTTTTbTTTTtkWk.",
-    "kTTTTTTbTTTTtWk.",
-    "kTTTTTTTTTTTTk..",
-    ".kkkkkkkkkkkk...",
-  ], legs: [[ "..kk.....kk....." ], [ "...kk...kk......" ]] },
-};
 const ICONS = {
   atk: ["........kk", ".......kmk", "......kmk.", ".....kmk..", "kk..kmk...", "kyk.kk....", ".kyk......", "..kWk.....", ".kWkyk....", "kWk..kk..."],
   def: [".kkkkkkkk.", "kTTTTLLLk", "kTTTTTLLk", "kTTyyTTLk", "kTyyyyTTk", "kTTyyTTTk", ".kTTTTTk.", "..kTTTk..", "...kTk...", "....k...."],
@@ -810,8 +689,6 @@ function paint(rows, color, flip, white) {
   }));
   return c;
 }
-// atlas[team][type] = { f: [[right A, right B], [left A, left B]], white: same, w, h }
-let atlas = null;
 // a 1-art-pixel halo around a sprite, so special units pop out of a crowd of soldiers
 function rim(src, col) {
   const w = src.width + 2, h = src.height + 2, c = document.createElement("canvas"); c.width = w; c.height = h;
@@ -826,20 +703,343 @@ function rim(src, col) {
   g.putImageData(o, 0, 0); g.drawImage(src, 1, 1);
   return c;
 }
-// basic soldiers stay small; bought units are drawn bigger, and strategic ones bigger still
-const SCALE = k => k === "basic" ? 1 : TYPES[k].strat ? 1.75 : 1.45;
+// ---------- characters: flat material maps, shaded by one light (upper left) like the forest ----------
+// every sprite is authored at its final size, so all units share one pixel grid (no scaled-up mixels)
+// letters are materials; the shader picks dark/base/lit tones per pixel from where the material's edges are.
+// fixed colours (no shading): k ink, o eye white, q bow string, c glow, x spark
+const RAMP = {
+  s: ["#8a5040", "#c98b67", "#f2c79f", "#ffe2c4"], // skin
+  h: ["#24170f", "#3b2a22", "#5c4030", "#7a583e"], // hair
+  a: ["#8c8a86", "#c9c4ba", "#efebe2", "#ffffff"], // beard
+  m: ["#3f4654", "#6f7a8c", "#a9b4c4", "#e6ecf3"], // steel
+  g: ["#7a5418", "#b7852a", "#f2c040", "#fff0a0"], // gold
+  w: ["#3e2412", "#6d4522", "#9a6634", "#c08a4e"], // wood
+  l: ["#2e1c12", "#4e3020", "#73472b", "#97633f"], // leather
+  e: ["#7e7468", "#b9b0a2", "#e8e2d4", "#fffaf0"], // white cloth
+  b: ["#1d5e8f", "#3aa2d8", "#8fe0ff", "#e6fbff"], // ice
+  p: ["#4a2a7a", "#7a4ac0", "#b07ef0", "#ecd8ff"], // arcane
+  n: ["#3b3a40", "#5f5d66", "#86848c", "#aeacb2"], // stone
+  r: ["#5a1414", "#8e2424", "#c23a2e", "#e86a50"], // red
+};
+const FIXED = { k: "#1d1626", o: "#fffaf0", q: "#e8dfc6", c: "#fff6c8", x: "#ffffff" };
+const teamRamp = c => [mix(c, "#1d1626", .62), mix(c, "#1d1626", .34), c, mix(c, "#ffffff", .38)];
+
+const SPR = {
+  basic: { rows: [ // footman: kettle helm, tabard, spear
+    "........m.",
+    "...TTT..m.",
+    "..TTTTT.w.",
+    ".mmmmmmmw.",
+    "..ssks..w.",
+    "..ssss..w.",
+    ".TTTTTTsw.",
+    "sTTTTTT.w.",
+    ".TTTTTT.w.",
+    ".llgll..w.",
+    ".TT.TT..w.",
+  ], legs: [[ ".ll..ll...", ".ll...ll.." ], [ "..ll.ll...", "..ll.ll..." ]] },
+  tri: { rows: [ // archer: deep hood, quiver, longbow
+    "....TTTT.....w..",
+    "...TTTTTT....ww.",
+    "..TTTTTTTT...qw.",
+    "..TTssskT...q.w.",
+    ".lTTssssss..q..w",
+    ".lwTsssss...q..w",
+    ".lw.TTTT....q..w",
+    ".lTTTTTTTTsssq.w",
+    ".lTTTTTTT...q..w",
+    "..TTTTTTT...q..w",
+    "..TTTTTTT...q.w.",
+    "..llllgll...qww.",
+    "..TTTTTTT...ww..",
+    "..TTT.TTT...w...",
+  ], legs: [[ "..ll...ll.......", ".lll...lll......" ], [ "...ll.ll........", "...ll.ll........" ]] },
+  sq: { rows: [ // knight: great helm with crest, plate, kite shield
+    "....TTT............",
+    "...TTTTT...........",
+    "....mmmmmm.........",
+    "...mmmmmmmm........",
+    "...mmmmkkkm........",
+    "...mmmmmmmm........",
+    "....mmmmmm..UUUUU..",
+    "..mmTTTTTmmUUUUUUU.",
+    ".mmmTTTTTTUUUUgUUUU",
+    ".mmTTTTTTTUUUgggUUU",
+    ".mmTTTTTTTUUUUgUUUU",
+    "..sTTTTTTTUUUUgUUUU",
+    "..llllgllTUUUUgUUU.",
+    "..mmmmmmm.UUUUUUUU.",
+    "..mmmmmmm..UUUUUU..",
+    "...mm..mm...UUUU...",
+  ], legs: [[ "..mmm..mmm....U....", ".mmmm..mmmm........" ], [ "...mmm.mmm....U....", "...mmmmmmm........." ]] },
+  dia: { rows: [ // catapult: A-frame, throwing arm, stone in the cup, painted sideboards
+    "................nnn.",
+    "...............nnnnn",
+    "..............www.n.",
+    ".............ww.....",
+    "............ww......",
+    "......w....ww.......",
+    ".....www..ww........",
+    "....ww.wwww.........",
+    "...ww..wwww.........",
+    "..ww..wwgw..........",
+    ".wwwwwwwwwwwwwwwww..",
+    ".UUUUUUUUUUUUUUUUU..",
+    ".UUUgUUUUUUUUgUUUU..",
+    ".wwwwwwwwwwwwwwwww..",
+  ], legs: [[ "..lll.......lll.....", ".lmmml.....lmmml....", "..lll.......lll....." ], [ "..lml.......lml.....", ".lmlml.....lmlml....", "..lml.......lml....." ]] },
+  snipe: { rows: [ // crossbowman: barbute helm, long cape, heavy crossbow levelled
+    "...mmmm.............",
+    "..mmmmmm............",
+    "..mmmkmmm...........",
+    "..mmsssm............",
+    "...ssss.............",
+    ".TTTTTTTww..........",
+    "TTmmTTwwwwwwwwwwwmm.",
+    "TTmmTTsswwwwwwwww...",
+    "TTTTTT..........m...",
+    "TTllgl..........m...",
+    "TTTTTTT.............",
+    "TTTTTTT.............",
+    ".TTT.TT.............",
+  ], legs: [[ ".ll...ll............", ".ll....ll..........." ], [ "..ll.ll.............", "..ll.ll............." ]] },
+  heal: { rows: [ // cleric: white cowl, team stole, lantern staff
+    "............ggg.",
+    "....eeee...gccg.",
+    "...eeeeee..gccg.",
+    "..eeeeeeee..gg..",
+    "..eessskee..w...",
+    "..eesssss...w...",
+    "...ssss.....w...",
+    "..eeTeeeee..w...",
+    ".eeeTeeeeesssw..",
+    ".eeeTeegeee.w...",
+    ".eeeTegggee.w...",
+    ".eeeTeegeee.w...",
+    ".eeeTeeeeee.w...",
+    ".eeeTeeeeee.w...",
+    ".eeeeeeeeee.w...",
+  ], legs: [[ "..ll...ll...w...", ".lll...lll......" ], [ "...ll.ll....w...", "...ll.ll........" ]] },
+  star: { rows: [ // storm mage: crooked tall hat, long beard, gold-trimmed robe, crackling orb staff
+    ".......TT...............",
+    "........TT..............",
+    ".......TTT..............",
+    "......TTTT.........x....",
+    "......TTTTT.......ppp...",
+    ".....TTTTTT......ppcpp..",
+    ".....TTTTTTT.....pcccp..",
+    "....TTTTTTTT.....ppcpp.x",
+    "...ggggggggggg....ppp...",
+    "..TTTTTTTTTTTTT....w....",
+    "......sssksss......w....",
+    "......sssssss......w....",
+    ".....aaasaaaa......w....",
+    "....TTaaaaaaTT.....w....",
+    "...TTTTaaaaTTTTssssw....",
+    "...TTTTTaaTTTTT....w....",
+    "..TTTTTTTgTTTTT....w....",
+    "..TTTTTTTgTTTTTT...w....",
+    "..TTTTTTTgTTTTTT...w....",
+    ".TTTTTTTTgTTTTTTT..w....",
+    ".TTTTTTTTgTTTTTTT..w....",
+    ".ggggggggggggggggg.w....",
+  ], legs: [[ "....ll......ll.....w....", "...lll......lll........." ], [ ".....ll....ll......w....", ".....ll....ll..........." ]] },
+  hex: { rows: [ // frost witch: broad hat, long pale hair, cape, ice crystal staff
+    "........TTT.............",
+    ".......TTTT.............",
+    "......TTTTT........bb...",
+    ".....TTTTTT.......bccb..",
+    ".....TTTTTTT.....bbccbb.",
+    "....TTTTbbTTT.....bccb..",
+    "TTTTTTTTTTTTTTTT...bb...",
+    ".TTTTTTTTTTTTTT....w....",
+    "....eessskss.......w....",
+    "...eeesssssse......w....",
+    "...eeessssse.......w....",
+    "...eee.sss.ee......w....",
+    "..eeeTTTTTTTee.....w....",
+    "..eeTTTTTTTTTTssssw.....",
+    "..eTTTTbTTTTTT.....w....",
+    "...TTTTTbTTTTTT....w....",
+    "..TTTTTTTbTTTTTT...w....",
+    "..TTTTTTTTbTTTTT...w....",
+    ".TTTTTTTTTTbTTTTT..w....",
+    ".TTTTTTTTTTTbTTTT..w....",
+    "TTTTTTTTTTTTTTTTTT.w....",
+    "bbbbbbbbbbbbbbbbbb.w....",
+  ], legs: [[ "....ll......ll.....w....", "...lll......lll........." ], [ ".....ll....ll......w....", ".....ll....ll..........." ]] },
+};
+// all units now share one pixel size; strategic units are simply drawn bigger by their art
+const SCALE = () => 1;
+
+// shade a material map: a pixel is lit where its material ends above or to the left, dark where it ends
+// below or to the right, darkest on the lower-right corner. ink outline all round, 1 px.
+function shade(rows, color, flip, white) {
+  const H = rows.length, Wd = Math.max(...rows.map(r => r.length));
+  const at = (x, y) => (y < 0 || y >= H || x < 0 || x >= Wd) ? "." : rows[y][x] || ".";
+  const c = document.createElement("canvas"); c.width = Wd + 2; c.height = H + 2;
+  const g = c.getContext("2d"), tr = teamRamp(color);
+  const ramp = ch => ch === "T" || ch === "U" ? tr : RAMP[ch];
+  const put = (x, y, col) => { g.fillStyle = white ? "#ffffff" : col; g.fillRect(flip ? Wd + 1 - x : x, y, 1, 1); };
+  for (let y = -1; y <= H; y++) for (let x = -1; x <= Wd; x++) {
+    const ch = at(x, y);
+    if (ch === ".") { // outline where any 4-neighbour is solid
+      if ([[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => at(x + dx, y + dy) !== ".")) put(x + 1, y + 1, FIXED.k);
+      continue;
+    }
+    if (FIXED[ch]) { put(x + 1, y + 1, FIXED[ch]); continue; }
+    const same = (dx, dy) => at(x + dx, y + dy) === ch;
+    let t = 2;
+    const up = !same(0, -1), left = !same(-1, 0), down = !same(0, 1), right = !same(1, 0);
+    if (down || right) t = 1;
+    if (down && right) t = 0;
+    if ((up || left) && !down && !right) t = 3;
+    // broad areas: a soft second band of shadow two pixels in from the lower right
+    if (t === 2 && (!same(1, 1) || !same(2, 0) || !same(0, 2)) && same(-1, -1)) t = 1;
+    put(x + 1, y + 1, ramp(ch)[t]);
+  }
+  return c;
+}
+let atlas = null;
 function buildAtlas() {
   atlas = COLORS.map(col => {
     const o = {};
     for (const k in SPR) {
       const s = SPR[k], fr = s.legs.map(l => s.rows.concat(l));
       const halo = k === "basic" ? null : TYPES[k].strat ? "#f7cd4a" : "#fff8e6";
-      const mk = (r, fl, wh) => { const c = paint(r, col, fl, wh); return halo ? rim(c, wh ? "#ffffff" : halo) : c; };
+      const mk = (r, fl, wh) => { const c = shade(r, col, fl, wh); return halo ? rim(c, wh ? "#ffffff" : halo) : c; };
       o[k] = { f: [0, 1].map(fl => fr.map(r => mk(r, fl))), wf: [0, 1].map(fl => fr.map(r => mk(r, fl, true))),
-        w: fr[0][0].length + (halo ? 2 : 0), h: fr[0].length + (halo ? 2 : 0), sc: SCALE(k) };
+        w: fr[0][0].length + 2 + (halo ? 2 : 0), h: fr[0].length + 2 + (halo ? 2 : 0), sc: 1 };
     }
     return o;
   });
+}
+
+// ---------- castles and guard towers: 3/4 view, lit from the upper left, stone drawn block by block ----------
+const STONE5 = ["#3e3a36", "#655e55", "#8f877a", "#b8ae9e", "#d8cfbe"];
+let castles = null, towerArt = null, castlesW = null, towerW = null;
+function canvasArt(w, h, fn) {
+  const c = document.createElement("canvas"); c.width = w; c.height = h; const g = c.getContext("2d");
+  let sd = 5; const rr = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+  const px = (x, y, col) => { g.fillStyle = col; g.fillRect(Math.round(x), Math.round(y), 1, 1); };
+  const rect = (x, y, ww, hh, col) => { g.fillStyle = col; g.fillRect(x, y, ww, hh); };
+  fn({ g, px, rect, rr });
+  // ink outline round the solid art (the soft ground shadow is left alone)
+  const d = g.getImageData(0, 0, w, h), o = g.createImageData(w, h), D = d.data, O = o.data, solid = i => D[i * 4 + 3] > 200;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x; if (solid(i)) continue;
+    if ((x > 0 && solid(i - 1)) || (x < w - 1 && solid(i + 1)) || (y > 0 && solid(i - w)) || (y < h - 1 && solid(i + w))) { O[i * 4] = 29; O[i * 4 + 1] = 22; O[i * 4 + 2] = 38; O[i * 4 + 3] = 255; }
+  }
+  const oc = document.createElement("canvas"); oc.width = w; oc.height = h; oc.getContext("2d").putImageData(o, 0, 0);
+  g.drawImage(oc, 0, 0);
+  return c;
+}
+function silhouette(src) { // pure white copy, for the hit flash
+  const c = document.createElement("canvas"); c.width = src.width; c.height = src.height; const g = c.getContext("2d");
+  g.drawImage(src, 0, 0); g.globalCompositeOperation = "source-in"; g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); return c;
+}
+// a stretch of ashlar: blocks in running bond, each block lit on its top edge, mortar dark; `side` darkens a face turned away
+function masonry(a, x0, y0, w, h, side = 0, bh = 3) {
+  for (let y = y0; y < y0 + h; y++) {
+    const row = Math.floor((y - y0) / bh), off = row % 2 ? 2 : 0, yy = (y - y0) % bh;
+    for (let x = x0; x < x0 + w; x++) {
+      const bx = Math.floor((x - x0 + off) / 5), xx = (x - x0 + off) % 5;
+      const seed = (bx * 7 + row * 13) % 5;
+      let t = 2 + (seed === 0 ? 1 : seed === 3 ? -1 : 0) * .5;
+      if (yy === bh - 1) t = 1; else if (xx === 4) t = 1.6; else if (yy === 0) t = 3;
+      t = Math.round(t - side);
+      a.px(x, y, STONE5[Math.max(0, Math.min(4, t))]);
+    }
+  }
+}
+// a round tower: masonry curved by darkening toward the right, lighter at the left third
+function drum(a, cx, y0, y1, r) {
+  for (let y = y0; y < y1; y++) for (let x = cx - r; x <= cx + r; x++) {
+    const u = (x - cx) / r, row = Math.floor((y - y0) / 3), yy = (y - y0) % 3, xx = (x - cx + r + (row % 2 ? 2 : 0)) % 4;
+    let t = u < -.45 ? 3 : u < .25 ? 2 : u < .7 ? 1.5 : 1;
+    if (yy === 2 || xx === 3) t -= 1;
+    a.px(x, y, STONE5[Math.max(0, Math.min(4, Math.round(t)))]);
+  }
+  for (let x = cx - r; x <= cx + r; x++) { a.px(x, y1 - 1, STONE5[0]); } // footing line
+}
+// conical roof in team colours: shingle rows, lit on the left, dark eave on the bottom
+function cone(a, cx, yTop, yBase, r, tr) {
+  for (let y = yTop; y <= yBase; y++) {
+    const f = (y - yTop) / (yBase - yTop), hw = Math.max(.5, r * f);
+    for (let x = Math.round(cx - hw); x <= Math.round(cx + hw); x++) {
+      const u = (x - cx) / (hw + .5);
+      let t = u < -.35 ? 3 : u < .3 ? 2 : 1;
+      if ((y - yTop) % 3 === 2 && (x + y) % 2 === 0) t -= 1;   // shingle seams
+      if (y === yBase) t = 0;
+      a.px(x, y, tr[Math.max(0, t)]);
+    }
+  }
+}
+function flag(a, x, y, tr) { // pole and a swallow-tailed pennant
+  for (let k = 0; k < 7; k++) a.px(x, y + k, "#2e2a28");
+  a.rect(x + 1, y, 5, 1, tr[3]); a.rect(x + 1, y + 1, 6, 1, tr[2]); a.rect(x + 1, y + 2, 5, 1, tr[1]); a.px(x + 6, y, tr[2]); a.px(x + 6, y + 2, tr[1]);
+}
+function merlons(a, x0, x1, y, h = 3) { // crenellation along the front edge of a wall top
+  for (let x = x0; x <= x1; x++) {
+    const m = ((x - x0) % 4) < 2;
+    if (m) { a.px(x, y, STONE5[4]); for (let k = 1; k < h; k++) a.px(x, y + k, STONE5[(x - x0) % 4 ? 2 : 3]); }
+    a.px(x, y + h, STONE5[1]);
+  }
+}
+function banner(a, x, y, tr) { // hanging cloth with a gold sigil and a notched hem
+  a.rect(x - 1, y - 1, 6, 1, "#2e2a28");
+  for (let yy = 0; yy < 10; yy++) for (let xx = 0; xx < 4; xx++) {
+    if (yy === 9 && (xx === 1 || xx === 2)) continue;
+    a.px(x + xx, y + yy, xx === 0 ? tr[3] : xx === 3 ? tr[1] : tr[2]);
+  }
+  a.px(x + 1, y + 3, "#f2c040"); a.px(x + 2, y + 3, "#f2c040"); a.px(x + 1, y + 4, "#b7852a"); a.px(x + 2, y + 2, "#fff0a0");
+}
+function buildCastles() {
+  castles = COLORS.map(col => { const tr = teamRamp(col); return canvasArt(56, 60, a => {
+    // ground shadow, falling to the lower right
+    a.g.fillStyle = "rgba(20,30,10,.35)"; a.g.beginPath(); a.g.ellipse(30, 56, 27, 4, 0, 0, 6.3); a.g.fill();
+    // keep behind the wall
+    masonry(a, 18, 14, 20, 20); masonry(a, 34, 14, 4, 20, 1);
+    a.rect(18, 13, 20, 1, STONE5[4]);
+    merlons(a, 17, 38, 10);
+    a.rect(26, 20, 3, 5, "#1d1626"); a.px(26, 20, STONE5[1]);                       // keep window
+    cone(a, 28, 0, 11, 10, tr); flag(a, 28, -1, tr);
+    // curtain wall: walkway top, then the front face
+    a.rect(9, 28, 38, 3, STONE5[3]); a.rect(9, 30, 38, 1, STONE5[2]);
+    merlons(a, 9, 46, 24);
+    masonry(a, 9, 31, 38, 22);
+    // gate: arch of voussoirs, dark passage, raised portcullis teeth, steps of light on the threshold
+    for (let y = 37; y < 53; y++) for (let x = 22; x < 34; x++) {
+      const dx = x - 27.5, arch = y < 42 ? Math.hypot(dx, (y - 42) * 1.25) : Math.abs(dx);
+      if (arch < 5) a.px(x, y, y < 44 ? "#1d1626" : "#2b2230");
+      else if (arch < 6.4) a.px(x, y, (x + y) % 3 ? STONE5[3] : STONE5[2]);
+    }
+    for (let x = 24; x <= 31; x += 2) { a.px(x, 37 + (x === 24 || x === 31 ? 3 : 0) + 1, "#6f7a8c"); a.px(x, 38 + (x === 24 || x === 31 ? 3 : 0) + 1, "#3f4654"); }
+    a.rect(23, 52, 10, 1, STONE5[3]);
+    banner(a, 15, 33, tr); banner(a, 37, 33, tr);
+    // corner drums with conical roofs
+    for (const cx of [7, 49]) {
+      drum(a, cx, 21, 54, 6);
+      a.rect(cx - 6, 20, 13, 1, STONE5[4]);
+      a.rect(cx - 1, 30, 2, 5, "#1d1626"); a.rect(cx - 1, 42, 2, 4, "#1d1626");      // arrow slits
+      cone(a, cx, 6, 21, 8, tr);
+    }
+    // moss and weeds at the foot of the wall
+    for (let k = 0; k < 40; k++) { const x = 2 + a.rr() * 52 | 0, y = 51 + a.rr() * 3 | 0; a.px(x, y, a.rr() < .5 ? "#3c6d2e" : "#57903a"); }
+  }); });
+  towerArt = COLORS.map(col => { const tr = teamRamp(col); return canvasArt(22, 34, a => {
+    a.g.fillStyle = "rgba(20,30,10,.35)"; a.g.beginPath(); a.g.ellipse(12, 31, 10, 2.5, 0, 0, 6.3); a.g.fill();
+    drum(a, 11, 9, 32, 7);
+    // open fighting top: a ring of merlons around a lit platform
+    a.rect(3, 6, 17, 3, STONE5[3]); a.rect(5, 7, 13, 1, STONE5[1]);
+    merlons(a, 3, 19, 4);
+    a.rect(10, 14, 2, 5, "#1d1626");                                                  // slit
+    a.rect(9, 25, 4, 7, "#1d1626"); a.rect(10, 25, 2, 1, STONE5[1]); a.rect(9, 26, 1, 6, "#4e3020"); // door
+    for (let yy = 0; yy < 6; yy++) for (let xx = 0; xx < 3; xx++) a.px(15 + xx, 13 + yy, xx === 0 ? tr[3] : xx === 2 ? tr[1] : tr[2]); // small banner
+    a.rect(14, 12, 5, 1, "#2e2a28"); a.px(16, 16, "#f2c040");
+    flag(a, 11, 0, tr);
+  }); });
+  castlesW = castles.map(silhouette); towerW = towerArt.map(silhouette);
 }
 
 // ---------- terrain: painted once at 1 px per art pixel, drawn scaled with smoothing off ----------
@@ -1075,34 +1275,6 @@ function buildTerrain() {
   }
 }
 
-// castle and guard tower art, per team, built from rectangles on the art-pixel grid
-let castles = null, towerArt = null;
-function art(w, h, fn) { const c = document.createElement("canvas"); c.width = w; c.height = h; const g = c.getContext("2d"); fn((x, y, ww, hh, col) => { g.fillStyle = col; g.fillRect(x, y, ww, hh); }); return c; }
-function buildCastles() {
-  castles = COLORS.map(col => { const sh = SHADE(col); return art(40, 44, r => {
-    r(3, 40, 36, 3, "rgba(20,30,10,.35)");                    // ground shadow
-    r(4, 16, 32, 25, INK); r(5, 17, 30, 23, "#c8c1b4");        // curtain wall
-    r(5, 33, 30, 7, "#a49c8f");
-    for (let y = 19; y < 39; y += 4) for (let x = 5 + (y % 8 ? 0 : 3); x < 34; x += 6) r(x, y, 4, 1, "#a49c8f");
-    for (let x = 4; x < 36; x += 4) { r(x, 13, 3, 4, INK); r(x + 1, 14, 1, 3, "#ddd7cb"); }  // battlements
-    r(16, 30, 8, 11, INK); r(17, 31, 6, 10, "#3b2a22"); r(19, 31, 2, 10, "#5a4032");         // gate
-    r(13, 8, 14, 10, INK); r(14, 9, 12, 9, "#d4cdc0"); r(14, 15, 12, 2, "#a49c8f");           // keep
-    r(18, 11, 4, 4, INK);
-    // pointed roof in team colour
-    for (let k = 0; k < 7; k++) { r(13 + k, 8 - k, 14 - k * 2, 1, INK); if (k < 6) { r(14 + k, 8 - k, 6 - k, 1, sh.L); r(20, 8 - k, 6 - k, 1, sh.T); r(25 - k, 8 - k, 1, 1, sh.t); } }
-    r(19, 0, 1, 2, INK); r(20, 0, 5, 2, sh.T); r(20, 2, 3, 1, sh.T);                          // flag
-    for (const x of [6, 29]) { r(x, 20, 5, 9, INK); r(x + 1, 20, 3, 8, sh.T); r(x + 1, 20, 1, 8, sh.L); r(x + 2, 26, 1, 2, sh.t); } // banners
-  }); });
-  towerArt = COLORS.map(col => { const sh = SHADE(col); return art(18, 24, r => {
-    r(2, 21, 15, 3, "rgba(20,30,10,.35)");
-    r(3, 7, 12, 16, INK); r(4, 8, 10, 14, "#c8c1b4"); r(4, 17, 10, 5, "#a49c8f");
-    for (let y = 10; y < 21; y += 3) r(4 + (y % 2) * 3, y, 3, 1, "#a49c8f");
-    for (let x = 2; x < 16; x += 4) { r(x, 4, 3, 4, INK); r(x + 1, 5, 1, 3, "#ddd7cb"); }
-    r(7, 12, 4, 5, INK); r(8, 13, 2, 4, sh.T);
-    r(8, 0, 1, 4, INK); r(9, 0, 4, 2, sh.T);
-  }); });
-}
-
 function pbar(x, y, w, f, h = 2) { // pixel hp bar, h in art pixels
   ctx.fillStyle = INK; ctx.fillRect(x - w / 2 - P, y - P, w + 2 * P, h * P + 2 * P);
   ctx.fillStyle = "#3b2a22"; ctx.fillRect(x - w / 2, y, w, h * P);
@@ -1162,7 +1334,7 @@ function draw() {
     if (!w.alive) { ctx.fillStyle = "#8b857a"; for (let k = 0; k < 6; k++) ctx.fillRect(w.x - 14 + (k * 7) % 26, w.y - 4 + (k * 5) % 12, 3 * P, 2 * P); continue; }
     const img = towerArt[w.team], ww = img.width * P, hh = img.height * P;
     ctx.drawImage(img, w.x - ww / 2, w.y + 14 - hh, ww, hh);
-    if (w.flashT && time - w.flashT < .08) { ctx.fillStyle = "rgba(255,255,255,.6)"; ctx.fillRect(w.x - ww / 2 + 3 * P, w.y + 14 - hh + 4 * P, 12 * P, 16 * P); }
+    if (w.flashT && time - w.flashT < .08) { ctx.globalAlpha = .6; ctx.drawImage(towerW[w.team], w.x - ww / 2, w.y + 14 - hh, ww, hh); ctx.globalAlpha = 1; }
     if (w.hp < TOWER_HP) pbar(w.x, w.y + 14 - hh - 4 * P, 40, w.hp / TOWER_HP);
   }
   // castles
@@ -1172,7 +1344,7 @@ function draw() {
     for (let k = 0; k < 48; k++) { const a = k / 48 * Math.PI * 2; ctx.fillRect(b.x + Math.cos(a) * TURRET_R - P / 2, b.y + Math.sin(a) * TURRET_R - P / 2, P, P); }
     const img = castles[b.id], ww = img.width * P, hh = img.height * P, top = b.y + 30 - hh;
     ctx.drawImage(img, b.x - ww / 2, top, ww, hh);
-    if (b.flashT && time - b.flashT < .08) { ctx.fillStyle = "rgba(255,255,255,.5)"; ctx.fillRect(b.x - 16 * P, b.y + 30 - hh + 8 * P, 32 * P, 33 * P); }
+    if (b.flashT && time - b.flashT < .08) { ctx.globalAlpha = .5; ctx.drawImage(castlesW[b.id], b.x - ww / 2, top, ww, hh); ctx.globalAlpha = 1; }
     if (towersUp(b.id)) { // shield: dotted pixel dome
       ctx.fillStyle = "rgba(170,230,255,.85)";
       for (let k = 0; k < 40; k++) { const a = k / 40 * Math.PI * 2 + performance.now() / 3000; ctx.fillRect(b.x + Math.cos(a) * (BASE_R + 16), b.y - 8 + Math.sin(a) * (BASE_R + 10), 2 * P, 2 * P); }
@@ -1294,7 +1466,7 @@ function pixImg(key, make, size) {
   if (!iconCache[key]) iconCache[key] = make().toDataURL();
   return `<img src="${iconCache[key]}" width="${size}" height="${size}" alt="" style="image-rendering:pixelated;object-fit:contain">`;
 }
-const unitImg = (k, size = 34) => pixImg("u" + k, () => { const s = SPR[k]; return paint(s.rows.concat(s.legs[0]), COLORS[PLAYER], 0); }, size);
+const unitImg = (k, size = 34) => pixImg("u" + k, () => { const s = SPR[k]; return shade(s.rows.concat(s.legs[0]), COLORS[PLAYER], 0); }, size);
 const upgImg = (k, size = 34) => pixImg("g" + k, () => paint(ICONS[k], COLORS[PLAYER], 0), size);
 const COIN_IMG = () => upgImg("eco", 22);
 function tipHtml(k) {
