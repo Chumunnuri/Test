@@ -277,11 +277,11 @@ const TYPES = {
   sq:    { shape: "square",   r: 24, hp: 380, dmg: 18, cd: 1.0, range: 0,   speed: 66, cost: 60, reward: 15, baseMul: 1, proj: false, taunt: 70, aoeRes: .3 },
   dia:   { shape: "diamond",  r: 13, hp: 110, dmg: 18, cd: 1.6, range: 200, speed: 42, cost: 80, reward: 15, baseMul: 6, proj: true },
   // counter unit: very long range, huge bonus damage vs strategic units
-  snipe: { shape: "reticle",  r: 10, hp: 80,  dmg: 18, cd: 2.0, range: 290, speed: 50, cost: 150, reward: 40, baseMul: .5, proj: true, vsStrat: 7 },
+  snipe: { shape: "reticle",  r: 10, hp: 80,  dmg: 18, cd: 2.0, range: 290, speed: 50, cost: 150, reward: 40, baseMul: .5, proj: true, prefStrat: true },
   // strategic weapons: expensive, max 2 each per team, special abilities
-  star:  { shape: "star",     r: 20, hp: 550, dmg: 10, cd: 0.9, range: 250,  speed: 40, cost: 250, reward: 60, baseMul: 1, proj: true, strat: true,
+  star:  { shape: "star",     r: 20, hp: 385, dmg: 10, cd: 0.9, range: 250,  speed: 40, cost: 250, reward: 60, baseMul: 1, proj: true, strat: true,
            ability: "storm", abCd: 6, abR: 80, castR: 240, dps: 30, dur: 4 },
-  hex:   { shape: "hexagon",  r: 18, hp: 300, dmg: 20, cd: 1.0, range: 200, speed: 44, cost: 220, reward: 50, baseMul: 1, proj: true, strat: true,
+  hex:   { shape: "hexagon",  r: 18, hp: 210, dmg: 20, cd: 1.0, range: 200, speed: 44, cost: 220, reward: 50, baseMul: 1, proj: true, strat: true,
            ability: "stasis", abCd: 6, abR: 120, castR: 220, dur: 5 },
   // berserker: the fastest thing on the field, melee cleave that shreds packed backlines; folds to knights and frost
   zerk:  { shape: "axe",      r: 14, hp: 340, dmg: 22, cd: 1.1, range: 0,   speed: 95, cost: 120, reward: 0, baseMul: 1, proj: false, cleaveR: 30, cleave: .6 },
@@ -296,10 +296,22 @@ const TYPES = {
 };
 // risk: the pricier the unit, the bigger the bounty for whoever kills it (40% of its price)
 // elite and strategic units (crossbowman, storm mage, frost witch) pay 30%: a single lucky kill shouldn't fund a comeback army
-for (const k in TYPES) if (TYPES[k].cost) TYPES[k].reward = Math.round(TYPES[k].cost * (TYPES[k].strat || TYPES[k].vsStrat ? .3 : .4));
+for (const k in TYPES) if (TYPES[k].cost) TYPES[k].reward = Math.round(TYPES[k].cost * (TYPES[k].strat || TYPES[k].prefStrat ? .3 : .4));
 // fortified bases: ordinary units barely scratch them, siege units are the real base-breakers
-const FORT = { basic: .35, tri: .35, sq: .5, zerk: .35, snipe: .25, star: .4, hex: .4, heal: 0, necro: 0, skel: .35, dia: 6 };
-for (const k in FORT) TYPES[k].baseMul = FORT[k];
+// ---------- attack / armour types ----------
+// armour: normal (footmen, skeletons, archers, berserkers, sniper), light (the caster family only: cleric, necromancer, storm mage, frost witch),
+// heavy (knights, catapults), struct (castles, towers)
+// attack: normal by default, pierce (crossbow sniper), siege (catapult, blood-mode castle cannon)
+const ARMOR = { basic: "normal", skel: "normal", tri: "normal", zerk: "normal", snipe: "normal", heal: "light", necro: "light", star: "light", hex: "light", sq: "heavy", dia: "heavy" };
+const ATK = { snipe: "pierce", dia: "siege" };
+const DMG_TABLE = {
+  normal: { normal: 1, light: 1, heavy: 1,  struct: .35 },
+  pierce: { normal: 1, light: 3, heavy: .5, struct: .25 },
+  siege:  { normal: 1, light: 1, heavy: 1,  struct: 6 },
+};
+const ARMOR_K = { normal: "일반", light: "경장", heavy: "중장", struct: "구조물" }, ATK_K = { normal: "일반", pierce: "관통", siege: "공성" };
+for (const k in TYPES) { TYPES[k].armor = ARMOR[k]; TYPES[k].atk = ATK[k] || "normal"; TYPES[k].baseMul = TYPES[k].dmg ? DMG_TABLE[TYPES[k].atk].struct : 0; }
+const atkMul = (a, v) => DMG_TABLE[(a.t && a.t.atk) || "normal"][v.t.armor || "normal"];
 let CLUMP_STEP = .05, CLUMP_MAX = 1;      // nova: +5% damage per enemy caught, up to double
 let SPLASH_R = 45, SPLASH_MUL = .5;      // siege shell splash vs units
 let FROST_ATK = .4, FROST_DPS = 0, WEAK_TAKE = 1.5;       // frost field: damage dealt by weakened units is cut by this share
@@ -344,7 +356,7 @@ function route(x, y, tx, ty) {
   const [wx, wy] = secPt(sd, INNER);                         // cross the middle, then go up the target wedge
   return Math.hypot(wx - x, wy - y) < 40 ? [tx, ty] : [wx, wy];
 }
-const TURRET_R = 190, TURRET_CD = 1.0, TURRET = { dmg: 9, baseMul: 1 };
+const TURRET_R = 190, TURRET_CD = 1.0, TURRET = { dmg: 9, baseMul: 1, atk: "normal" };
 // ---------- settings (saved) and game modes ----------
 const MODES = { siege: { desc: "수호탑을 부수고 적 성을 함락시키세요. 마지막까지 서 있는 성이 섬의 주인." },
   blood: { desc: "부술 건물이 없어요. 아무도 탈락하지 않고, 목표 처치 수에 먼저 닿거나, 10분 동안 가장 많이 처치한 진영이 우승. 적 본진 안에 들어가면 성에서 강력한 포탄이 날아와요." } };
@@ -359,7 +371,7 @@ const saveOpt = () => { try { localStorage.setItem("bloodisle.v1", JSON.stringif
 let BLOOD = false, TIMED = false, KILL_GOAL = 1000; // blood mode: nobody can be knocked out, first to KILL_GOAL kills wins
 // blood mode: each castle lobs a slow, near-lethal shell at intruders. it picks off campers one at a time,
 // so sitting in an enemy base costs you, but a big enough army can still push in for a while
-const BLOOD_R = 190, CANNON = { dmg: 450, baseMul: 0, cd: 2.4, splashR: 28, splash: .35, cannon: true };
+const BLOOD_R = 190, CANNON = { dmg: 450, baseMul: 0, atk: "siege", cd: 2.4, splashR: 28, splash: .35, cannon: true };
 let GRACE = 60, AI_INC = 1; // seconds before AI starts attacking bases; AI income multiplier (set per game)
 
 // ---------- state ----------
@@ -505,7 +517,7 @@ function hit(attacker, victim, dmg, dot) {
     if (victim.hp <= 0) destroyBase(victim, teams[attacker.team]);
     return;
   }
-  if (victim.t.strat && attacker.t.vsStrat) dmg *= attacker.t.vsStrat;
+  dmg *= atkMul(attacker, victim); // attack type vs armour type
   if (victim.weak > time) dmg *= WEAK_TAKE; // weakened units take extra damage
   // weakening arrows: every archer hit stacks +3% damage taken (max +60%) for 10 s
   if (victim.vulnT > time) dmg *= 1 + victim.vuln; else victim.vuln = 0;
@@ -798,7 +810,7 @@ function update(dt) {
       // leash: after arriving, only fight enemies near the rally point, then come back
       if (!u.moving && Math.hypot(o.x - rx, o.y - ry) > LEASH + range) return;
       const d = Math.hypot(o.x - u.x, o.y - u.y) - o.t.r;
-      const pd = d - (t.vsStrat && o.t.strat ? 250 : 0) - (o.t.taunt && !t.vsStrat ? o.t.taunt : 0);
+      const pd = d - (t.prefStrat && o.t.strat ? 250 : 0) - (o.t.taunt && !t.prefStrat ? o.t.taunt : 0);
       if (pd < bp) { bp = pd; bd = d; best = o; }
     });
     if (t.ability) ability(u, dt);
@@ -2689,7 +2701,7 @@ function draw() {
 const popEl = document.getElementById("pop"), moneyEl = document.getElementById("money"), targetEl = document.getElementById("target");
 const btns = [...document.querySelectorAll(".buy")];
 const TIPS = { tri: "활을 쏘는 원거리 병사. 사거리 길고 빠름", sq: "큰 방패를 든 기사. 병사 다음으로 빠르고, 체력이 높고 덩치가 커서 부대를 넓게 벌려 줌. 근처 적이 기사를 먼저 노리고, 폭풍·투석기·광전사 같은 광역 피해는 30%만 받음", dia: "성벽 부수는 투석기: 성에 6배 피해, 사거리 김, 돌이 터지며 주변 유닛에도 피해. 성은 장갑이 있어 일반 유닛 피해는 35%만 들어감",
-  snipe: "정예 석궁 저격수: 사거리 290으로 폭풍 시전 거리보다 길고, 전략 유닛에게 7배 피해 (전략 유닛 우선 조준)",
+  snipe: "정예 석궁 저격수: 사거리 290으로 폭풍 시전 거리보다 길고, 관통 공격이라 경장(마법사 계열)에게 3배 피해, 중장에게 50% (전략 유닛 우선 조준)",
   star: "전략 · 폭풍술사: 사거리 240 안에서 적이 가장 몰린 곳에 4초간 번개 폭풍(반경 80, 초당 30 피해). 쿨타임 6초. 폭풍끼리 겹쳐도 피해는 중첩되지 않음",
   hex: "전략 · 서리마녀: 적이 몰린 곳에 5초간 서리장. 안의 적은 이동속도 -50%, 받는 피해 +50%, 주는 피해 -40%. 사거리 200 (전략 유닛은 면역)",
   zerk: "광전사: 가장 빠른 근접 돌격병. 도끼질이 주변 반경 30의 적에게도 60% 피해를 줘서 뭉친 궁수·사제를 쓸어버림. 기사(광역 피해 30%만 받음)와 서리장(감속)에 약함",
@@ -2719,13 +2731,14 @@ function tipHtml(k) {
   if (TYPES[k]) {
     const t = TYPES[k], dps = t.dmg ? (t.dmg / t.cd).toFixed(1) : "-";
     const bar = (v, max) => `<span class="bar"><i style="width:${Math.min(100, v / max * 100)}%"></i></span>`;
-    return `<div class="hd">${unitImg(k)}<b>${NAMES_K[k]}</b><span class="tag${t.strat ? " s" : ""}">${t.strat ? "전략" : t.vsStrat ? "정예" : "유닛"} · 인구 ${POP[k]}</span></div>
+    return `<div class="hd">${unitImg(k)}<b>${NAMES_K[k]}</b><span class="tag${t.strat ? " s" : ""}">${t.strat ? "전략" : t.prefStrat ? "정예" : "유닛"} · 인구 ${POP[k]}</span></div>
       <div class="grid">
         <span>가격</span><span>${unitCost(me, k)}원${unitCost(me, k) > baseCost(me, k) ? " (기본 " + baseCost(me, k) + ", 유지비)" : ""} · 처치 시 상대 +${t.reward}원</span>
         <span>체력 ${t.hp}</span>${bar(t.hp, 900)}
         <span>초당 피해 ${dps}</span>${bar(t.dmg / t.cd || 0, 20)}
         <span>사거리 ${t.range || "근접"}</span>${bar(t.range || 10, 270)}
         <span>이동 ${t.speed}</span>${bar(t.speed, 80)}
+        <span>공격 / 방어</span><span>${t.dmg ? ATK_K[t.atk] : "없음"} / ${ARMOR_K[t.armor]}</span>
         <span>건물 피해</span><span>${t.baseMul >= 1 ? "×" + t.baseMul : Math.round(t.baseMul * 100) + "%"}</span>
       </div><p>${TIPS[k]}</p>`;
   }
