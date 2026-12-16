@@ -187,15 +187,16 @@
   <span id="money"></span>
   <span id="pop" title="구매한 유닛의 인구수. 20/40/60을 넘을 때마다 유닛 가격이 오르고 병사 생산이 느려져요"></span>
   <button class="buy" data-type="tri"><i></i><b>궁수</b><span></span><kbd>1</kbd></button>
-  <button class="buy" data-type="sq"><i></i><b>기사</b><span></span><kbd>2</kbd></button>
+  <button class="buy" data-type="sq"><i></i><b>방패병</b><span></span><kbd>2</kbd></button>
   <button class="buy" data-type="heal"><i></i><b>사제</b><span></span><kbd>3</kbd></button>
   <button class="buy" data-type="dia"><i></i><b>투석기</b><span></span><kbd>4</kbd></button>
   <button class="buy" data-type="zerk"><i></i><b>광전사</b><span></span><kbd>5</kbd></button>
   <button class="buy" data-type="smith"><i></i><b>대장장이</b><span></span><kbd>6</kbd></button>
   <button class="buy" data-type="necro"><i></i><b>강령술사</b><span></span><kbd>7</kbd></button>
   <button class="buy" data-type="snipe"><i></i><b>저격수</b><span></span><kbd>8</kbd></button>
-  <button class="buy strat" data-type="hex"><i></i><b>서리마녀</b><span></span><kbd>9</kbd></button>
-  <button class="buy strat" data-type="star"><i></i><b>폭풍술사</b><span></span><kbd>0</kbd></button>
+  <button class="buy strat" data-type="hex"><i></i><b>서리마녀</b><span></span><kbd>Z</kbd></button>
+  <button class="buy strat" data-type="cav"><i></i><b>기사</b><span></span><kbd>X</kbd></button>
+  <button class="buy strat" data-type="star"><i></i><b>폭풍술사</b><span></span><kbd>C</kbd></button>
   <button class="buy up" data-upg="atk"><i></i><b>공격</b><span></span><kbd>Q</kbd></button>
   <button class="buy up" data-upg="def"><i></i><b>방어</b><span></span><kbd>W</kbd></button>
   <button class="buy up" data-upg="spd"><i></i><b>생산</b><span></span><kbd>E</kbd></button>
@@ -239,7 +240,7 @@
       <li><b>좌클릭 / 탭</b> 그곳으로 진군 · 적 유닛은 집중 공격 · 적 성은 공격 · 내 성은 방어</li>
       <li><b>우클릭 드래그 / 손가락 드래그</b> 화면 이동</li>
       <li><b>휠 / 핀치</b> 확대 · <b>스페이스</b> 전체 보기</li>
-      <li><b>1~9, 0</b> 유닛 구매 (가격순) · <b>Q~T</b> 업그레이드</li>
+      <li><b>1~8</b> 유닛 구매 · <b>Z X C</b> 전략 유닛 (가격순) · <b>Q~T</b> 업그레이드</li>
       <li><b>P</b> 일시정지 · <b>Esc</b> 메뉴 · <b>Tab</b> 패널 접기</li>
       <li>적 성은 수호탑 2개를 먼저 부숴야 맞아요. 옆 성과는 숲이 막고 있어 중앙 광장을 지나가요.</li>
     </ul>
@@ -299,6 +300,10 @@ const TYPES = {
   // blacksmith: heavy-armoured support brawler; every 8 s hands 2 nearby allies a shield that blocks one hit
   smith: { shape: "square",   r: 13, hp: 180, dmg: 8,  cd: 1.2, range: 0,   speed: 66, cost: 120, reward: 0, baseMul: 1, proj: false,
            ability: "shield", abCd: 8, abR: 120, targets: 2 },
+  // knight (cavalry): strategic shock unit; every 10 s charges in a straight line at a key enemy 80-260 away,
+  // 10 to everything it rides through, 60 to the target. a shield bearer in the way stops the charge and takes the blow
+  cav:   { shape: "square",   r: 18, hp: 300, dmg: 14, cd: 1.0, range: 0,   speed: 120, cost: 240, reward: 0, baseMul: 1, proj: false, strat: true,
+           ability: "charge", abCd: 10, castR: 260 },
 };
 // risk: the pricier the unit, the bigger the bounty for whoever kills it (40% of its price)
 // elite and strategic units (crossbowman, storm mage, frost witch) pay 30%: a single lucky kill shouldn't fund a comeback army
@@ -308,7 +313,7 @@ for (const k in TYPES) if (TYPES[k].cost) TYPES[k].reward = Math.round(TYPES[k].
 // armour: normal (footmen, skeletons, archers, berserkers, sniper), light (the caster family only: cleric, necromancer, storm mage, frost witch),
 // heavy (knights, catapults), struct (castles, towers)
 // attack: normal by default, pierce (crossbow sniper), siege (catapult, blood-mode castle cannon)
-const ARMOR = { basic: "normal", skel: "normal", skelA: "normal", tri: "normal", zerk: "normal", snipe: "normal", heal: "light", necro: "light", star: "light", hex: "light", sq: "heavy", dia: "heavy", smith: "heavy" };
+const ARMOR = { basic: "normal", skel: "normal", skelA: "normal", tri: "normal", zerk: "normal", snipe: "normal", heal: "light", necro: "light", star: "light", hex: "light", sq: "heavy", dia: "heavy", smith: "heavy", cav: "heavy" };
 const ATK = { snipe: "pierce", dia: "siege" };
 const DMG_TABLE = {
   normal: { normal: 1, light: 1, heavy: 1,  struct: .35 },
@@ -326,7 +331,11 @@ let SPLASH_R = 55, SPLASH_MUL = .6;
 // catapult: 1 s windup, then a slow lobbed stone at a fixed ground point (marked until it lands); everything inside is hit
 const CATA_QUICK = .5, FIRE_DUR = 5, FIRE_DPS = 3, FIRE_R = 65, PLATE = 3;
 let CATA_AIM = 1, CATA_R = 95, SHELL_SPD = 260, CATA_FALL = .5; // damage falls to 50% at the rim
-const SPR_SC = { dia: 1.35 }; // sprites drawn bigger than their art      // siege shell splash vs units
+const SPR_SC = { dia: 1.35, cav: 1.3 };
+const CHARGE_BACKUP = 140, CHARGE_MIN = 80, CHARGE_SPD = 520, CHARGE_PATH = 10, CHARGE_HIT = 60, CHARGE_W = 14;
+const TRAMPLE_DMG = 5, TRAMPLE_PUSH = 34, LANCE_RANGE = 80, RALLY_R = 130, RALLY_DUR = 3, RALLY_SPD = .6;
+// what a knight charges first: the backline that wins fights
+const CHARGE_PRI = { star: 6, hex: 6, dia: 5, snipe: 5, heal: 4, necro: 4, smith: 3, cav: 3, tri: 2, zerk: 2, sq: 1 }; // sprites drawn bigger than their art      // siege shell splash vs units
 let FROST_ATK = .4, FROST_DPS = 0, WEAK_TAKE = 1.5;       // frost field: damage dealt by weakened units is cut by this share
 // storm telegraph: the strike zone is marked this long before it starts hurting, so armies can step out of it
 const STORM_WARN = .75;
@@ -421,7 +430,7 @@ function spawn(team, type) {
   const t = type === "smith" && hasUU(team, "smith", "tough") ? TOUGH_SMITH : TYPES[type];
   const a = Math.random() * Math.PI * 2;
   units.push({ team: team.id, type, t, x: team.x + Math.cos(a) * (BASE_R + 6), y: team.y + Math.sin(a) * (BASE_R + 6),
-    hp: t.hp, cd: Math.random() * t.cd, ab: t.abCd || 0, alive: true, moving: true, jx: (Math.random() - .5) * 80, jy: (Math.random() - .5) * 80,
+    hp: t.hp, cd: Math.random() * t.cd, ab: t.ability === "charge" ? 0 : t.abCd || 0, alive: true, moving: true, jx: (Math.random() - .5) * 80, jy: (Math.random() - .5) * 80,
     rb: type === "tri" && hasUU(team, "tri", "range") ? ARCHER_RANGE : 0 });
   team.count++;
 }
@@ -443,6 +452,9 @@ const UNIT_UPG = {
   snipe: [{ id: "light", name: "마법사 사냥", cost: 180, desc: "경장 대상 피해 +100%." },
         { id: "range", name: "긴 조준경", cost: 160, desc: "사거리 +25%." },
         { id: "move", name: "무빙샷", cost: 200, desc: "조준 정지 없이 이동 중 사격." }],
+  cav: [{ id: "trample", name: "짓밟기", cost: 180, desc: "돌격 경로의 적을 양옆으로 밀쳐냄. 경로 피해 +5." },
+        { id: "lance", name: "긴 돌격", cost: 160, desc: "돌격 사거리 260 → 340." },
+        { id: "rally", name: "돌격 나팔", cost: 200, desc: "돌격할 때 출발 지점 주변 아군 이동속도 +60%, 3초." }],
   dia: [{ id: "quick", name: "빠른 장전", cost: 140, desc: "장전 1 → 0.5초." },
         { id: "fire", name: "불구덩이", cost: 180, desc: "착탄 지점에 5초간 불구덩이, 매초 피해 3." },
         { id: "plate", name: "보강 목재", cost: 140, desc: "받는 피해 -3." }],
@@ -478,7 +490,7 @@ function researchUnit(team, type, id) {
 // ---------- supply and upkeep (warcraft-style) ----------
 // every bought unit takes supply; the auto-spawned footmen don't. past each step, new units cost more
 // and the free footman stream slows down, so a huge elite army is possible but increasingly expensive
-const POP = { tri: 1, sq: 2, heal: 2, dia: 3, zerk: 3, smith: 3, necro: 3, snipe: 3, hex: 4, star: 5 };
+const POP = { tri: 1, sq: 2, heal: 2, dia: 3, zerk: 3, smith: 3, necro: 3, snipe: 3, hex: 4, cav: 5, star: 5 };
 const POP_MAX = 80;
 const SKEL_TEAM_MAX = 40;
 let SKEL_AHEAD = 40;    // skeletons rise this far in front of their necromancer // skeletons per team, however many necromancers raise them
@@ -631,7 +643,30 @@ function end(win, by) {
 }
 
 // ---------- AI ----------
-// ---------- AI ----------
+// knight charge: ride straight down the locked line, trampling whatever is in the way; a shield bearer blocks it
+function chargeStep(u, dt) {
+  const c = u.charge, tg = c.tgt, step = Math.min(c.left, CHARGE_SPD * dt), tm = teams[u.team];
+  const nx = u.x + c.dx * step, ny = u.y + c.dy * step;
+  if (walled(u.x, u.y, nx, ny)) { u.charge = null; return; }
+  u.x = nx; u.y = ny; c.left -= step; u.mv = true; u.face = c.dx >= 0 ? 1 : -1;
+  if (fx.length < 400 && Math.random() < .6) fx.push({ kind: "dust", x: u.x - c.dx * 14, y: u.y + u.t.r - 4, life: .45 });
+  const trample = hasUU(tm, "cav", "trample");
+  let block = null;
+  near(u.x, u.y, u.t.r + CHARGE_W + 20, o => {
+    if (!o.alive || o.team === u.team || c.hit.has(o) || Math.hypot(o.x - u.x, o.y - u.y) > u.t.r + o.t.r + 4) return;
+    if (o.t.taunt && !block) { block = o; return; }
+    c.hit.add(o); hit(u, o, CHARGE_PATH + (trample ? TRAMPLE_DMG : 0));
+    // trample (research): thrown aside, away from the line
+    if (trample && o.alive) { const side = (o.x - u.x) * -c.dy + (o.y - u.y) * c.dx >= 0 ? 1 : -1;
+      const px = o.x - c.dy * side * TRAMPLE_PUSH, py = o.y + c.dx * side * TRAMPLE_PUSH; if (!walled(o.x, o.y, px, py)) { o.x = px; o.y = py; } }
+  });
+  const end = target => { hit(u, target, CHARGE_HIT); shake = Math.max(shake, 3);
+    fx.push({ kind: "pop", x: target.x, y: target.y, life: .35, color: tm.color, r: 22 }); u.charge = null; u.cd = .5; };
+  if (block) return end(block);
+  if (tg.alive && Math.hypot(tg.x - u.x, tg.y - u.y) < u.t.r + tg.t.r + 6) return end(tg);
+  if (c.left <= 0) { if (tg.alive && Math.hypot(tg.x - u.x, tg.y - u.y) < u.t.r + tg.t.r + 30) end(tg); else u.charge = null; }
+}
+
 // what an army is worth: bought units by price (scaled by remaining hp), footmen and skeletons a little each
 const uval = u => (u.t.cost || (u.type === "basic" ? 10 : 6)) * Math.max(.2, u.hp / u.t.hp);
 // a quick read of the battlefield, shared by every AI and refreshed every 2 s
@@ -667,7 +702,7 @@ function aiPick(team, S) {
     tri: 18 * (1 + share("zerk") * .0) , sq: 11 * (front < back * .35 ? 2.2 : 1) * (1 + ranged / 20),
     zerk: 7 * (1 + ranged / 12 + light / 6), dia: 7 * (BLOOD ? .6 : towersUp(team.target) ? 1.8 : 1) * (1 + heavy / 10),
     snipe: 4 * (1 + strat * 1.5 + light / 6), heal: 6 * (own("heal") * 5 > back + front ? .3 : 1.3),
-    necro: 5, smith: 5 * (1 + (own("star") + own("hex") + own("snipe") + own("dia")) / 6), star: 7 * (1 + mass / 60), hex: 6 * (1 + mass / 80 + heavy / 15),
+    necro: 5, smith: 5 * (1 + (own("star") + own("hex") + own("snipe") + own("dia")) / 6), cav: 5 * (1 + (share("star") + share("hex") + share("dia") + share("snipe") + share("heal")) / 4), star: 7 * (1 + mass / 60), hex: 6 * (1 + mass / 80 + heavy / 15),
   };
   // the army never stops wanting a bit of everything, but heavily repeated picks cool off
   for (const k in w) w[k] /= 1 + own(k) / 12;
@@ -812,6 +847,29 @@ function ability(u, dt) {
     fields.push({ team: u.team, x: c.x, y: c.y, r: t.abR, dps: t.dps, life: t.dur, warn: STORM_WARN, src: { team: u.team, type: "star", t },
       follow: hasUU(tm, "star", "follow"), fx: sfx });
     fx.push(sfx);
+  } else if (t.ability === "charge") {
+    if (u.charge) return;
+    const tm = teams[u.team], reachR = t.castR + (hasUU(tm, "cav", "lance") ? LANCE_RANGE : 0);
+    let tg = null, ts = -1e9;
+    near(u.x, u.y, reachR, o => {
+      if (!o.alive || o.team === u.team || !CHARGE_PRI[o.type]) return;
+      const d = Math.hypot(o.x - u.x, o.y - u.y);
+      if (d < CHARGE_MIN || d > reachR || walled(u.x, u.y, o.x, o.y)) return;
+      // only once the fight is on: some of our own units already close to the target, so the knight doesn't land alone
+      let mates = 0; near(o.x, o.y, CHARGE_BACKUP, q => { if (q.alive && q.team === u.team && q !== u && Math.hypot(q.x - o.x, q.y - o.y) < CHARGE_BACKUP) mates++; });
+      if (mates < 3) return;
+      const sc = CHARGE_PRI[o.type] * 100 - d * .2;
+      if (sc > ts) { ts = sc; tg = o; }
+    });
+    if (!tg) { u.ab = .3; return; } // nothing worth it: look again shortly
+    u.ab = t.abCd;
+    const d = Math.hypot(tg.x - u.x, tg.y - u.y);
+    u.charge = { tgt: tg, dx: (tg.x - u.x) / d, dy: (tg.y - u.y) / d, left: d + 30, hit: new Set([tg]) };
+    // war horn (research): allies around the start point surge forward
+    if (hasUU(tm, "cav", "rally")) {
+      near(u.x, u.y, RALLY_R, o => { if (o.alive && o.team === u.team && o !== u && Math.hypot(o.x - u.x, o.y - u.y) < RALLY_R) o.rallyT = time + RALLY_DUR; });
+      fx.push({ kind: "order", x: u.x, y: u.y, life: .5, color: tm.color });
+    }
   } else if (t.ability === "shield") {
     // forge a one-hit shield onto the two most valuable unshielded allies nearby (bought units first, the smith itself last)
     const cand = [];
@@ -920,6 +978,7 @@ function update(dt) {
     if (u.dieT && time > u.dieT) { u.alive = false; fx.push({ kind: "pop", x: u.x, y: u.y, life: .35, color: "#e8dfc6", r: u.t.r }); continue; } // skeletons crumble
     const team = teams[u.team], t = u.t;
     u.cd -= dt;
+    if (u.charge) { chargeStep(u, dt); continue; }
     if (u.type === "sq" && u.hp < t.hp && hasUU(team, "sq", "regen")) u.hp = Math.min(t.hp, u.hp + t.hp * REGEN * dt);
     // a fresh move order makes units ignore fights until they arrive
     const [rx, ry] = targetPoint(team, u);
@@ -1047,7 +1106,7 @@ function update(dt) {
     let vx = 0, vy = 0;
     if (tx !== null) {
       const d = Math.hypot(tx - u.x, ty - u.y) || 1;
-      const sp = t.speed * (bought(u) ? 1 : 1 + .15 * team.mov) * (u.weak > time ? .5 : 1) * (u.type === "zerk" && hasUU(team, "zerk", "rush") ? 1 + ZERK_RUSH : 1);
+      const sp = t.speed * (bought(u) ? 1 : 1 + .15 * team.mov) * (u.weak > time ? .5 : 1) * (u.type === "zerk" && hasUU(team, "zerk", "rush") ? 1 + ZERK_RUSH : 1) * (u.rallyT > time ? 1 + RALLY_SPD : 1);
       vx = (tx - u.x) / d * sp; vy = (ty - u.y) / d * sp;
     }
     // separation
@@ -1296,6 +1355,7 @@ const RAMP = {
   d: ["#252030", "#383248", "#4d4662", "#6c6484"], // dark obsidian robe
   B: ["#bfb6a0", "#dcd4be", "#f2ecdc", "#ffffff"], // bone / ivory
   f: ["#2aa85e", "#4ce082", "#8effb4", "#e4ffec"], // spectral green
+  H: ["#3a2012", "#64391f", "#8f5530", "#b87a4a"], // horse chestnut
 };
 const FIXED = { i: "#c8f2ff", k: "#1d1626", o: "#fffaf0", q: "#e8dfc6", c: "#fff6c8", x: "#ffffff", v: "#7affaa" };
 const teamRamp = c => [mix(c, "#1d1626", .62), mix(c, "#1d1626", .34), c, mix(c, "#ffffff", .38)];
@@ -1483,6 +1543,22 @@ const SPR = {
     ".ddTTTTdddd..w..",
     ".dTT.TTT.dd..w..",
   ], legs: [[ "..ll...ll....w..", ".lll...lll......" ], [ "...ll.ll.....w..", "...ll.ll........" ]] },
+  cav: { rows: [ // knight: armoured rider in a team-coloured tabard on a chestnut horse, couched lance
+    "........TT............",
+    ".......mmm............",
+    ".......mkm............",
+    ".......mmm..........mm",
+    "......TmmmT.......ww..",
+    ".....TTmmmmT....ww....",
+    "......mmmmmmwwww......",
+    "......TTmmTT......HH..",
+    "..H..TTTTTTTTT...HHHH.",
+    ".HH.HHHHHHHHHHHHHHHkH.",
+    "H..HHHHHHHHHHHHHHHHHHH",
+    "...HHHHHHHHHHHHHH...HH",
+    "...HHHHHHHHHHHHHH.....",
+    "....HHHHHHHHHHHH......",
+  ], legs: [[ "....HH.H.....H.HH.....", "....H..H.....H..H.....", "...ll..l.....l..ll...." ], [ "...H..HH.....HH..H....", "..H...H.......H...H...", ".ll...l.......l...ll.." ]] },
   smith: { rows: [ // blacksmith: stocky, team cap, big beard, leather apron, heavy hammer over the shoulder
     "...TTTT.....mmm.",
     "..TTTTTT...mmmmm",
@@ -2907,6 +2983,9 @@ function draw() {
         ctx.fillRect(sx, sy, P, P);
       }
     } else if (f.kind === "chain") { drawChain(f);
+    } else if (f.kind === "dust") { // hoof dust behind a charging knight
+      const k = 1 - f.life / .45; ctx.globalAlpha = .7 * (1 - k); ctx.fillStyle = "#c9a878";
+      for (let j = 0; j < 3; j++) ctx.fillRect(snap(f.x + (j - 1) * 3 * P), snap(f.y - k * 6 - j * P), 2 * P, 2 * P);
     } else if (f.kind === "forge") { // blacksmith: a few hot sparks fly from the hammer to the ally
       const k = 1 - f.life / .5;
       for (let j = 0; j < 4; j++) { const q = Math.min(1, k * 1.4 - j * .1); if (q <= 0) continue;
@@ -3009,6 +3088,7 @@ const TIPS = { tri: "기본 원거리 유닛.",
   necro: "공격 없음. 1.5초마다 해골 소환 (체력 20, 20초 유지, 1기당 8 · 진영당 40). 해골은 인구 0, 처치 보상 없음.",
   heal: "공격 없음. 주변 아군 2기를 초당 6 회복.",
   skelA: "강령술사가 소환하는 해골 궁수.",
+  cav: "말 탄 중장갑 돌격병. 10초마다 거리 80~260의 주요 유닛에게 일직선 돌격 (폭풍술사·서리마녀 > 투석기·저격수 > 사제·강령술사 순). 경로 피해 10, 대상 피해 60. 방패병이 막으면 방패병이 대신 맞음.",
   smith: "8초마다 주변 아군 2기에게 공격 1회를 막는 보호막. 지속 피해(폭풍 등)는 못 막음.",
   atk: "병사·해골 공격력 +15%. 구매 유닛은 제외. 최대 5단계.",
   def: "병사·해골 받는 피해 -10%, 성·수호탑 -8%. 구매 유닛은 제외. 최대 5단계.",
@@ -3017,7 +3097,7 @@ const TIPS = { tri: "기본 원거리 유닛.",
   eco: "수입 초당 +1원. 최대 3단계." };
 // ---------- rich tooltip card ----------
 const tipEl = document.getElementById("tip");
-const NAMES_K = { tri: "궁수", sq: "기사", dia: "투석기", snipe: "저격수", star: "폭풍술사", hex: "서리마녀", heal: "사제", zerk: "광전사", necro: "강령술사", smith: "대장장이",
+const NAMES_K = { tri: "궁수", sq: "방패병", cav: "기사", dia: "투석기", snipe: "저격수", star: "폭풍술사", hex: "서리마녀", heal: "사제", zerk: "광전사", necro: "강령술사", smith: "대장장이",
   atk: "공격 업그레이드", def: "방어 업그레이드", spd: "생산 업그레이드", mov: "이속 업그레이드", eco: "경제 업그레이드" };
 const UPG_EFFECT = { atk: lv => `공격력 +${lv * 15}%`, def: lv => `받는 피해 -${lv * 10}%`, spd: lv => `생산 속도 +${lv * 20}%`,
   mov: lv => `이동 속도 +${lv * 15}%`, eco: lv => `수입 +${lv}원/초` };
@@ -3216,8 +3296,9 @@ addEventListener("keydown", e => {
   if (e.key === "6") buy(teams[PLAYER], "smith");
   if (e.key === "7") buy(teams[PLAYER], "necro");
   if (e.key === "8") buy(teams[PLAYER], "snipe");
-  if (e.key === "9") buy(teams[PLAYER], "hex");
-  if (e.key === "0") buy(teams[PLAYER], "star");
+  if (e.key === "z" || e.key === "Z") buy(teams[PLAYER], "hex");
+  if (e.key === "x" || e.key === "X") buy(teams[PLAYER], "cav");
+  if (e.key === "c" || e.key === "C") buy(teams[PLAYER], "star");
   if (e.key === "q" || e.key === "Q") upgrade(teams[PLAYER], "atk");
   if (e.key === "w" || e.key === "W") upgrade(teams[PLAYER], "def");
   if (e.key === "e" || e.key === "E") upgrade(teams[PLAYER], "spd");

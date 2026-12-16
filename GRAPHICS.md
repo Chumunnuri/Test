@@ -36,6 +36,8 @@ World scale: one art pixel = `P` (2) world pixels. Always snap to `P` and keep `
 - **Blacksmith shield** (`drawShield`): ring of ink-outlined blue pixels that slowly turns around a shielded unit. Sparks fly from the smith when it gives one (fx kind `"forge"`) and shards burst when it breaks (fx kind `"shieldpop"`), both in `draw()`'s fx loop.
 - **Catapult** (`SPR_SC.dia = 1.35`): drawn 35% bigger than its art. `SPR_SC` scales any sprite. Its stones are `shells`, drawn in `draw()` as a lobbed stone with a ground shadow; the red impact circle with a closing yellow ring is drawn under the units (comment "catapult impact warning").
 - **Catapult fire pit** (`drawFirePit`, fx kind `"firepit"`): dark scorched ellipse with flickering pixel flames, drawn on the ground under units. Placeholder, could use a proper flame sprite.
+- **Knight / cavalry** (`SPR.cav`, new `RAMP.H` horse chestnut, `SPR_SC.cav = 1.3`): rider in steel with team tabard on a horse, lance forward. Rough placeholder: the rider is small and the team colour barely shows, so it needs a proper redraw. Charge dust is fx kind `"dust"` in `draw()`.
+- **Rename**: the old 기사 (`sq`) is now shown as 방패병; its sprite is unchanged.
 - **Corpse blast**: reuses the `"pop"` fx in the team colour with radius `BLAST_R`.
 
 ## Ideas left open
