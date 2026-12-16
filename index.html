@@ -277,7 +277,7 @@ const TYPES = {
   sq:    { shape: "square",   r: 24, hp: 380, dmg: 18, cd: 1.0, range: 0,   speed: 73, cost: 60, reward: 15, baseMul: 1, proj: false, taunt: 70, aoeRes: .3 },
   dia:   { shape: "diamond",  r: 13, hp: 110, dmg: 18, cd: 1.6, range: 200, speed: 42, cost: 80, reward: 15, baseMul: 6, proj: true },
   // counter unit: very long range, huge bonus damage vs strategic units
-  snipe: { shape: "reticle",  r: 10, hp: 80,  dmg: 18, cd: 2.0, range: 290, speed: 50, cost: 150, reward: 40, baseMul: .5, proj: true, prefStrat: true },
+  snipe: { shape: "reticle",  r: 10, hp: 80,  dmg: 18, cd: 2.0, range: 261, speed: 50, cost: 150, reward: 40, baseMul: .5, proj: true, prefStrat: true },
   // strategic weapons: expensive, max 2 each per team, special abilities
   star:  { shape: "star",     r: 20, hp: 385, dmg: 10, cd: 0.9, range: 250,  speed: 40, cost: 250, reward: 60, baseMul: 1, proj: true, strat: true,
            ability: "storm", abCd: 6, abR: 80, castR: 240, dps: 30, dur: 4 },
@@ -413,19 +413,23 @@ function spawn(team, type) {
 
 // ---------- unit upgrades: one-time research per unit type ----------
 const UNIT_UPG = {
-  tri: [{ id: "cheap", name: "보급 개선", cost: 120, desc: "궁수 가격 -10원" },
-        { id: "range", name: "장궁", cost: 150, desc: "궁수 사거리 +30 (130 → 160)" },
-        { id: "weak", name: "약화 화살", cost: 220, desc: "궁수에게 맞을 때마다 받는 피해 +3% (최대 +60%), 10초 지속" }],
-  sq:  [{ id: "thorns", name: "가시 갑옷", cost: 150, desc: "기사를 근접 공격한 적이 고정 피해 3을 돌려받음 (원거리 공격은 반사 안 됨)" },
-        { id: "regen", name: "재생", cost: 150, desc: "기사가 매초 최대 체력의 1%를 회복 (380 → 초당 3.8)" },
-        { id: "aura", name: "방어 오라", cost: 220, desc: "주변 아군이 받는 피해 -1 (기사마다 중첩)" }],
-  heal: [{ id: "triage", name: "다중 치유", cost: 150, desc: "한 번에 치유하는 아군 2 → 3기" },
-        { id: "self", name: "자기 치유", cost: 120, desc: "아군을 치유할 때 사제 자신도 같은 양만큼 회복" },
-        { id: "soul", name: "영혼 잔류", cost: 200, desc: "사제가 죽으면 영혼이 10초간 그 자리에 남아 계속 치유 (움직이지 못하고, 공격받지 않음)" }],
-  star: [{ id: "chain", name: "연쇄 번개", cost: 220, desc: "기본 공격이 주변 적에게 5번 더 튕기는 연쇄 번개로 바뀜 (튕길 때마다 피해 -10%)" },
-        { id: "follow", name: "추적 폭풍", cost: 200, desc: "번개 폭풍이 천천히 적이 몰린 쪽으로 따라 움직임" },
-        { id: "quick", name: "폭풍 가속", cost: 250, desc: "번개 폭풍 쿨타임 -25% (6초 → 4.5초)" }],
+  tri: [{ id: "cheap", name: "보급 개선", cost: 120, desc: "궁수 가격 -10원." },
+        { id: "range", name: "장궁", cost: 150, desc: "사거리 +30" },
+        { id: "weak", name: "약화 화살", cost: 220, desc: "맞은 적의 받는 피해 +3%, 최대 +60%. 10초 지속." }],
+  sq:  [{ id: "thorns", name: "가시 갑옷", cost: 150, desc: "근접 공격한 적에게 피해 3 반사." },
+        { id: "regen", name: "재생", cost: 150, desc: "매초 최대 체력의 1% 회복." },
+        { id: "aura", name: "방어 오라", cost: 220, desc: "주변 아군 받는 피해 -1. 중첩됨." }],
+  heal: [{ id: "triage", name: "다중 치유", cost: 150, desc: "치유 대상 2 → 3기." },
+        { id: "self", name: "자기 치유", cost: 120, desc: "치유한 만큼 자신도 회복." },
+        { id: "soul", name: "영혼 잔류", cost: 200, desc: "죽으면 10초간 영혼으로 남아 치유. 공격받지 않음." }],
+  star: [{ id: "chain", name: "연쇄 번개", cost: 220, desc: "기본 공격이 5번 튕김. 튕길 때마다 피해 -10%." },
+        { id: "follow", name: "추적 폭풍", cost: 200, desc: "폭풍이 적을 천천히 따라감." },
+        { id: "quick", name: "폭풍 가속", cost: 250, desc: "폭풍 쿨타임 -25%." }],
+  snipe: [{ id: "light", name: "마법사 사냥", cost: 200, desc: "경장 대상 피해 +100%." },
+        { id: "range", name: "긴 조준경", cost: 180, desc: "사거리 +25%." },
+        { id: "move", name: "무빙샷", cost: 220, desc: "조준 정지 없이 이동 중 사격." }],
 };
+const SNIPE_AIM = .5, SNIPE_RANGE = Math.round(261 * .25), SNIPE_LIGHT = 2;
 const CHAIN_N = 5, CHAIN_FALL = .9, CHAIN_R = 90, FOLLOW_SPD = 28, QUICK_CD = .75;
 const SOUL_LIFE = 10;
 const hasUU = (team, type, id) => !!team.uu[type + "." + id];
@@ -522,6 +526,7 @@ function hit(attacker, victim, dmg, dot) {
     return;
   }
   dmg *= atkMul(attacker, victim); // attack type vs armour type
+  if (attacker.type === "snipe" && victim.t.armor === "light" && hasUU(teams[attacker.team], "snipe", "light")) dmg *= SNIPE_LIGHT;
   if (victim.weak > time) dmg *= WEAK_TAKE; // weakened units take extra damage
   // weakening arrows: every archer hit stacks +3% damage taken (max +60%) for 10 s
   if (victim.vulnT > time) dmg *= 1 + victim.vuln; else victim.vuln = 0;
@@ -811,7 +816,7 @@ function update(dt) {
     }
     // find nearest enemy unit in aggro range
     // while moving, only fight what is right next to us (ranged units shoot on the move)
-    const range = t.range + (u.rb || 0), reach = (range || (t.r + 3));
+    const range = t.range + (u.rb || 0) + (u.type === "snipe" && hasUU(team, "snipe", "range") ? SNIPE_RANGE : 0), reach = (range || (t.r + 3));
     let best = null, bd = u.moving ? reach + 25 : AGGRO + range, bp = bd;
     near(u.x, u.y, bd, o => {
       if (o.team === u.team || !o.alive || walled(u.x, u.y, o.x, o.y)) return;
@@ -848,6 +853,16 @@ function update(dt) {
     const support = t.ability === "heal" || t.support;
     let threat = null, tdist = 0;
     if (support) { threat = best; tdist = bd; best = null; }
+    // sniper windup: stops for 0.5 s to aim before every shot (research "move" removes it)
+    let aiming = false;
+    if (u.type === "snipe" && !hasUU(team, "snipe", "move")) {
+      if (!u.aim && best && bd <= reach && u.cd <= 0) { u.cd = t.cd; u.aim = { tgt: best, t: SNIPE_AIM }; }
+      if (u.aim) {
+        const a = u.aim; a.t -= dt; aiming = true; best = null;
+        if (!a.tgt.alive || Math.hypot(a.tgt.x - u.x, a.tgt.y - u.y) > reach + 80) u.aim = null;
+        else if (a.t <= 0) { projs.push({ x: u.x, y: u.y, tgt: a.tgt, from: u, dmg: t.dmg, color: team.color, big: false }); u.aim = null; }
+      }
+    }
     if (u.moving && best && t.range) {
       // shoot while walking, but keep following the order
       if (bd <= reach && u.cd <= 0) { u.cd = t.cd; projs.push({ x: u.x, y: u.y, tgt: best, from: u, dmg: t.dmg, color: team.color, big: u.type === "dia" }); }
@@ -902,6 +917,7 @@ function update(dt) {
         if (wd > t.abR * .7) [tx, ty] = route(u.x, u.y, w.x, w.y); else tx = ty = null;
       }
     }
+    if (aiming) tx = ty = null;
     if (u.team !== PLAYER) stormDodge(u, t, tx, ty, v => { tx = v[0]; ty = v[1]; });
     let vx = 0, vy = 0;
     if (tx !== null) {
@@ -2595,6 +2611,13 @@ function draw() {
   // units, back to front so feet overlap correctly; knight defence auras sit under everyone, then dark foot ovals
   const vis = units.filter(u => u.alive).sort((a, b) => a.y - b.y);
   for (const u of vis) { if (u.type === "sq" && hasUU(teams[u.team], "sq", "aura")) drawKnightAura(u); }
+  // sniper aiming: a thin dotted sight line toward the target while it holds still
+  for (const u of vis) if (u.aim && u.aim.tgt.alive) {
+    const a = u.aim, k = 1 - a.t / SNIPE_AIM, dx = a.tgt.x - u.x, dy = a.tgt.y - u.y, d = Math.hypot(dx, dy) || 1, n = Math.floor(d / (4 * P));
+    ctx.globalAlpha = .35 + .5 * k; ctx.fillStyle = teams[u.team].color;
+    for (let i = 1; i < n; i++) ctx.fillRect(Math.round((u.x + dx * i / n) / P) * P, Math.round((u.y + dy * i / n) / P) * P, P, P);
+    ctx.globalAlpha = 1;
+  }
   ctx.globalAlpha = 1;
   ctx.fillStyle = "rgba(20,30,10,.35)";
   for (const u of vis) { const w = Math.max(3, Math.round(u.t.r * .9 / P)) * P; ctx.fillRect(u.x - w, u.y + u.t.r - P, w * 2, 2 * P); }
@@ -2749,17 +2772,20 @@ function drawChain(f) {
 // ---------- HUD ----------
 const popEl = document.getElementById("pop"), moneyEl = document.getElementById("money"), targetEl = document.getElementById("target");
 const btns = [...document.querySelectorAll(".buy")];
-const TIPS = { tri: "활을 쏘는 원거리 병사. 사거리 길고 빠름", sq: "큰 방패를 든 기사. 병사 다음으로 빠르고, 체력이 높고 덩치가 커서 부대를 넓게 벌려 줌. 근처 적이 기사를 먼저 노리고, 폭풍·투석기·광전사 같은 광역 피해는 30%만 받음", dia: "성벽 부수는 투석기: 성에 6배 피해, 사거리 김, 돌이 터지며 주변 유닛에도 피해. 성은 장갑이 있어 일반 유닛 피해는 35%만 들어감",
-  snipe: "정예 석궁 저격수: 사거리 290으로 폭풍 시전 거리보다 길고, 관통 공격이라 경장(마법사 계열)에게 3배 피해, 중장에게 50% (전략 유닛 우선 조준)",
-  star: "전략 · 폭풍술사: 사거리 240 안에서 적이 가장 몰린 곳에 4초간 번개 폭풍(반경 80, 초당 30 피해). 쿨타임 6초. 폭풍끼리 겹쳐도 피해는 중첩되지 않음",
-  hex: "전략 · 서리마녀: 적이 몰린 곳에 5초간 서리장. 안의 적은 이동속도 -50%, 받는 피해 +50%, 주는 피해 -40%. 사거리 200 (전략 유닛은 면역)",
-  zerk: "광전사: 가장 빠른 근접 돌격병. 도끼질이 주변 반경 30의 적에게도 60% 피해를 줘서 뭉친 궁수·사제를 쓸어버림. 기사(광역 피해 30%만 받음)와 서리장(감속)에 약함",
-  necro: "강령술사: 직접 공격은 못 하지만 1.5초마다 해골 병사(공격력은 일반 병사와 같고 체력 20, 몸집이 작고 이동속도 +40%)를 앞쪽에 일으킴. 빠른 해골이 부대 앞으로 먼저 나감. 1기당 최대 8마리(진영 전체 40마리), 해골은 20초 뒤 부서짐. 해골은 인구에 안 들어가고, 적이 잡아도 킬·골드가 없음",
-  heal: "사제: 공격은 못 하지만 주변 아군 2기를 초당 6씩 회복 (사제끼리도 회복 가능)",
-  atk: "모든 유닛 공격력 +15% (최대 5단계)", def: "모든 유닛 받는 피해 -10%, 기지 -8% (최대 5단계)",
-  spd: "기본 유닛 생산 속도 +20% (최대 5단계)",
-  mov: "모든 유닛 이동 속도 +15% (최대 5단계, 다른 업그레이드보다 저렴)",
-  eco: "기본 수입 초당 +1원 (최대 3단계: 180/360/600원)" };
+const TIPS = { tri: "기본 원거리 유닛.",
+  sq: "탱커. 근처 적이 먼저 노림. 광역 피해 70% 감소.",
+  dia: "공성 유닛. 건물에 6배 피해, 착탄 지점 주변에 광역 피해.",
+  snipe: "전략 유닛을 우선 조준. 쏘기 전 0.5초 멈춰 조준.",
+  star: "적이 몰린 곳에 번개 폭풍 (4초, 반경 80, 초당 30). 쿨타임 6초. 중첩 안 됨.",
+  hex: "적이 몰린 곳에 서리장 (5초). 이속 -50%, 받는 피해 +50%, 주는 피해 -40%. 전략 유닛은 면역.",
+  zerk: "빠른 근접 돌격병. 주변 적에게 60% 광역 피해.",
+  necro: "공격 없음. 1.5초마다 해골 소환 (체력 20, 20초 유지, 1기당 8 · 진영당 40). 해골은 인구 0, 처치 보상 없음.",
+  heal: "공격 없음. 주변 아군 2기를 초당 6 회복.",
+  atk: "모든 유닛 공격력 +15%. 최대 5단계.",
+  def: "받는 피해 -10%, 성 -8%. 최대 5단계.",
+  spd: "병사 생산 속도 +20%. 최대 5단계.",
+  mov: "이동 속도 +15%. 최대 5단계.",
+  eco: "수입 초당 +1원. 최대 3단계." };
 // ---------- rich tooltip card ----------
 const tipEl = document.getElementById("tip");
 const NAMES_K = { tri: "궁수", sq: "기사", dia: "투석기", snipe: "저격수", star: "폭풍술사", hex: "서리마녀", heal: "사제", zerk: "광전사", necro: "강령술사",
