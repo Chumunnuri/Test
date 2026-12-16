@@ -329,8 +329,8 @@ const atkMul = (a, v) => DMG_TABLE[(a.t && a.t.atk) || "normal"][v.t.armor || "n
 let CLUMP_STEP = .05, CLUMP_MAX = 1;      // nova: +5% damage per enemy caught, up to double
 let SPLASH_R = 55, SPLASH_MUL = .6;
 // catapult: 1 s windup, then a slow lobbed stone at a fixed ground point (marked until it lands); everything inside is hit
-const CATA_QUICK = .5, FIRE_DUR = 5, FIRE_DPS = 3, FIRE_R = 65, PLATE = 3;
-let CATA_AIM = 1, CATA_R = 95, SHELL_SPD = 260, CATA_FALL = .5; // damage falls to 50% at the rim
+const CATA_QUICK = .5, FIRE_DUR = 5, FIRE_DPS = 3, FIRE_R = 50, PLATE = 3;
+let CATA_AIM = 1, CATA_R = 65, SHELL_SPD = 140, CATA_FALL = .5; // damage falls to 50% at the rim
 const SPR_SC = { dia: 1.35 };
 const CHARGE_BACKUP = 140, CHARGE_MIN = 80, CHARGE_SPD = 520, CHARGE_PATH = 15, CHARGE_HIT = 60, CHARGE_W = 14;
 const POWER_DMG = 15, TRAMPLE_PUSH = 34, LANCE_RANGE = 80, RALLY_R = 130, RALLY_DUR = 3, RALLY_SPD = .6;
@@ -461,7 +461,7 @@ const UNIT_UPG = {
         { id: "lance", name: "긴 돌격", cost: 160, desc: "돌격 사거리 260 → 340." },
         { id: "rally", name: "돌격 나팔", cost: 200, desc: "돌격할 때 출발 지점 주변 아군 이동속도 +60%, 3초." }],
   dia: [{ id: "quick", name: "빠른 장전", cost: 140, desc: "장전 1 → 0.5초." },
-        { id: "fire", name: "불구덩이", cost: 180, desc: "착탄 지점에 5초간 불구덩이, 매초 피해 3." },
+        { id: "fire", name: "불구덩이", cost: 180, desc: "착탄 지점에 5초간 불구덩이 (반경 50), 매초 피해 3." },
         { id: "plate", name: "보강 목재", cost: 140, desc: "받는 피해 -3." }],
   zerk: [{ id: "reach", name: "넓은 휘두르기", cost: 140, desc: "광역 공격 범위 +25%." },
         { id: "drain", name: "피의 갈증", cost: 180, desc: "주 대상에게 준 피해의 30% 회복." },
@@ -1052,7 +1052,7 @@ function update(dt) {
         if (!tg.alive || Math.hypot(tg.x - u.x, tg.y - u.y) - tr > reach + 80) u.aim = null;
         else if (a.t <= 0) {
           if (u.type === "dia") { const d = Math.hypot(tg.x - u.x, tg.y - u.y);
-            shells.push({ x0: u.x, y0: u.y - 10, x: tg.x, y: tg.y, t: 0, T: Math.max(.4, d / SHELL_SPD), from: u, dmg: t.dmg, color: team.color, bld: tg.isBase || tg.isTower ? tg : null }); }
+            shells.push({ x0: u.x, y0: u.y - 10, x: tg.x, y: tg.y, t: 0, T: Math.max(.8, d / SHELL_SPD), from: u, dmg: t.dmg, color: team.color, bld: tg.isBase || tg.isTower ? tg : null }); }
           else projs.push({ x: u.x, y: u.y, tgt: tg, from: u, dmg: t.dmg, color: team.color, big: false });
           u.aim = null;
         }
@@ -2886,14 +2886,14 @@ function draw() {
   for (const sh of shells) {
     const k = Math.min(1, sh.t / sh.T), n = 36;
     ctx.globalAlpha = .12 + .14 * k; ctx.fillStyle = "#e0453a";
-    ctx.beginPath(); ctx.ellipse(sh.x, sh.y, CATA_R, CATA_R * .8, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(sh.x, sh.y, CATA_R, 0, Math.PI * 2); ctx.fill();
     ctx.globalAlpha = .85;
     for (let j = 0; j < n; j++) { if (j % 3 === 2) continue; const a = j / n * 6.283;
-      ctx.fillStyle = INK; ctx.fillRect(snap(sh.x + Math.cos(a) * CATA_R) - P, snap(sh.y + Math.sin(a) * CATA_R * .8) - P, 3 * P, 3 * P);
-      ctx.fillStyle = "#ff6a4a"; ctx.fillRect(snap(sh.x + Math.cos(a) * CATA_R), snap(sh.y + Math.sin(a) * CATA_R * .8), P, P); }
+      ctx.fillStyle = INK; ctx.fillRect(snap(sh.x + Math.cos(a) * CATA_R) - P, snap(sh.y + Math.sin(a) * CATA_R) - P, 3 * P, 3 * P);
+      ctx.fillStyle = "#ff6a4a"; ctx.fillRect(snap(sh.x + Math.cos(a) * CATA_R), snap(sh.y + Math.sin(a) * CATA_R), P, P); }
     const ri = CATA_R * (1 - k);
     ctx.fillStyle = "#ffd85a";
-    for (let j = 0; j < 24; j++) { const a = j / 24 * 6.283; ctx.fillRect(snap(sh.x + Math.cos(a) * ri), snap(sh.y + Math.sin(a) * ri * .8), P, P); }
+    for (let j = 0; j < 24; j++) { const a = j / 24 * 6.283; ctx.fillRect(snap(sh.x + Math.cos(a) * ri), snap(sh.y + Math.sin(a) * ri), P, P); }
     ctx.globalAlpha = 1;
   }
   // sniper aiming: a thin dotted sight line toward the target while it holds still
@@ -3060,11 +3060,11 @@ function draw() {
 function drawFirePit(f) {
   const fade = Math.min(1, f.life), n = 22;
   ctx.globalAlpha = .28 * fade; ctx.fillStyle = "#2a160c";
-  ctx.beginPath(); ctx.ellipse(f.x, f.y, f.r, f.r * .8, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2); ctx.fill();
   ctx.globalAlpha = .9 * fade;
   for (let j = 0; j < n; j++) {
     const a = hash(j + f.seed) * 6.283, d = Math.sqrt(hash(j * 3.1 + f.seed)) * f.r * .9;
-    const x = snap(f.x + Math.cos(a) * d), y = snap(f.y + Math.sin(a) * d * .8), fl = ((time * 9 + j * 1.7) | 0) % 3;
+    const x = snap(f.x + Math.cos(a) * d), y = snap(f.y + Math.sin(a) * d), fl = ((time * 9 + j * 1.7) | 0) % 3;
     ctx.fillStyle = "#c23a1e"; ctx.fillRect(x - P, y - P, 3 * P, 2 * P);
     ctx.fillStyle = "#ff8a3a"; ctx.fillRect(x, y - (2 + fl) * P, P, (2 + fl) * P);
     ctx.fillStyle = "#ffd85a"; ctx.fillRect(x, y - (1 + fl) * P, P, P);
@@ -3123,7 +3123,7 @@ const popEl = document.getElementById("pop"), moneyEl = document.getElementById(
 const btns = [...document.querySelectorAll(".buy")];
 const TIPS = { tri: "기본 원거리 유닛.",
   sq: "탱커. 근처 적이 먼저 노림. 광역 피해 70% 감소.",
-  dia: "1초 장전 후 지점 포격. 착탄 지점(반경 95, 경고 표시)의 모든 적에게 피해, 가장자리는 50%. 건물에 4.5배.",
+  dia: "1초 장전 후 지점 포격. 착탄 지점(반경 65, 경고 표시)의 모든 적에게 피해, 가장자리는 50%. 건물에 4.5배.",
   snipe: "전략 유닛을 우선 조준. 쏘기 전 0.5초 멈춰 조준.",
   star: "적이 몰린 곳에 번개 폭풍 (4초, 반경 80, 초당 30). 쿨타임 6초. 중첩 안 됨.",
   hex: "적이 몰린 곳에 서리장 (4초, 반경 105). 안의 적은 이속 -50%, 받는 피해 +50%, 주는 피해 -40%. 전략 유닛은 면역.",
