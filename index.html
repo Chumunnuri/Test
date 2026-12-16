@@ -331,7 +331,7 @@ let SPLASH_R = 55, SPLASH_MUL = .6;
 // catapult: 1 s windup, then a slow lobbed stone at a fixed ground point (marked until it lands); everything inside is hit
 const CATA_QUICK = .5, FIRE_DUR = 5, FIRE_DPS = 3, FIRE_R = 65, PLATE = 3;
 let CATA_AIM = 1, CATA_R = 95, SHELL_SPD = 260, CATA_FALL = .5; // damage falls to 50% at the rim
-const SPR_SC = { dia: 1.35, cav: 1.3 };
+const SPR_SC = { dia: 1.35 };
 const CHARGE_BACKUP = 140, CHARGE_MIN = 80, CHARGE_SPD = 520, CHARGE_PATH = 15, CHARGE_HIT = 60, CHARGE_W = 14;
 const POWER_DMG = 15, TRAMPLE_PUSH = 34, LANCE_RANGE = 80, RALLY_R = 130, RALLY_DUR = 3, RALLY_SPD = .6;
 // what a knight charges first: the backline that wins fights
@@ -1566,22 +1566,29 @@ const SPR = {
     ".ddTTTTdddd..w..",
     ".dTT.TTT.dd..w..",
   ], legs: [[ "..ll...ll....w..", ".lll...lll......" ], [ "...ll.ll.....w..", "...ll.ll........" ]] },
-  cav: { rows: [ // knight: armoured rider in a team-coloured tabard on a chestnut horse, couched lance
-    "........TT............",
-    ".......mmm............",
-    ".......mkm............",
-    ".......mmm..........mm",
-    "......TmmmT.......ww..",
-    ".....TTmmmmT....ww....",
-    "......mmmmmmwwww......",
-    "......TTmmTT......HH..",
-    "..H..TTTTTTTTT...HHHH.",
-    ".HH.HHHHHHHHHHHHHHHkH.",
-    "H..HHHHHHHHHHHHHHHHHHH",
-    "...HHHHHHHHHHHHHH...HH",
-    "...HHHHHHHHHHHHHH.....",
-    "....HHHHHHHHHHHH......",
-  ], legs: [[ "....HH.H.....H.HH.....", "....H..H.....H..H.....", "...ll..l.....l..ll...." ], [ "...H..HH.....HH..H....", "..H...H.......H...H...", ".ll...l.......l...ll.." ]] },
+  cav: { rows: [ // knight: plumed great helm, team tabard and kite shield, couched lance with pennant, chestnut horse in a team caparison with gold trim
+    "..............TT..................",
+    ".............TTT..................",
+    "............TTmmmm................",
+    "..............mmmmm..............m",
+    "..............mkkkk.............mm",
+    "..............mmmmm............wm.",
+    ".........UUU...mmm...........ww...",
+    "........UUUUU.mmmmmm.......ww.TT..",
+    "........UUgUUTTTTmmm.....ww...TTT.",
+    "........UgggUTTTTmmmm..ww..H.H....",
+    "........UUgUUTTTTm...ww...HHHHH...",
+    ".........UgUTTTTTmmww....hHHkHHH..",
+    ".........UUUTTTTTm......hhHHHHHHH.",
+    "..........UgggggTmm....hhHHHH.HHHk",
+    ".........HHHlllllmmHHHhhHHHH......",
+    ".......hHHHTTTTTTTTTTTTHHHHH......",
+    "......hhHHTTTTTTTTTTTTTTHHH.......",
+    "......h.HHTTTTTTTTTTTTTTHHH.......",
+    ".....hh.HHTTTTTTTTTTTTTTHH........",
+    ".....h...HgTTTTTTTTTTTTgHH........",
+    "..........gggggggggggggg..........",
+  ], legs: [[ ".........HH...........HH..........", "........HH.............HH.........", ".......HH...............HH........", "......kk.................kk......." ], [ "..........HH.........HH...........", "..........HH.........HH...........", "..........HH.........HH...........", "..........kk.........kk..........." ]] },
   smith: { rows: [ // blacksmith: stocky, team cap, big beard, leather apron, heavy hammer over the shoulder
     "...TTTT.....mmm.",
     "..TTTTTT...mmmmm",
