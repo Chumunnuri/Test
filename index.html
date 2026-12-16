@@ -276,7 +276,7 @@ const TYPES = {
   basic: { shape: "circle",   r: 6,  hp: 30,  dmg: 6,  cd: 0.8, range: 0,   speed: 78, cost: 0,  reward: 1,  baseMul: 1, proj: false },
   tri:   { shape: "triangle", r: 10, hp: 70,  dmg: 13, cd: 1.0, range: 150, speed: 62, cost: 30, reward: 8,  baseMul: 1, proj: true },
   sq:    { shape: "square",   r: 24, hp: 380, dmg: 18, cd: 1.0, range: 0,   speed: 73, cost: 60, reward: 15, baseMul: 1, proj: false, taunt: 70, aoeRes: .3 },
-  dia:   { shape: "diamond",  r: 13, hp: 110, dmg: 20, cd: 1.6, range: 240, speed: 42, cost: 80, reward: 15, baseMul: 4.5, proj: true },
+  dia:   { shape: "diamond",  r: 17, hp: 110, dmg: 20, cd: 1.6, range: 240, speed: 42, cost: 80, reward: 15, baseMul: 4.5, proj: true },
   // counter unit: very long range, huge bonus damage vs strategic units
   snipe: { shape: "reticle",  r: 10, hp: 80,  dmg: 18, cd: 2.0, range: 261, speed: 50, cost: 150, reward: 40, baseMul: .5, proj: true, prefStrat: true },
   // strategic weapons: expensive, max 2 each per team, special abilities
@@ -322,7 +322,10 @@ const TOUGH_SMITH = { ...TYPES.smith, hp: Math.round(TYPES.smith.hp * 1.33) }; /
 const bought = o => !!(o.t && o.t.cost);
 const atkMul = (a, v) => DMG_TABLE[(a.t && a.t.atk) || "normal"][v.t.armor || "normal"];
 let CLUMP_STEP = .05, CLUMP_MAX = 1;      // nova: +5% damage per enemy caught, up to double
-let SPLASH_R = 55, SPLASH_MUL = .6;      // siege shell splash vs units
+let SPLASH_R = 55, SPLASH_MUL = .6;
+// catapult: 1 s windup, then a slow lobbed stone at a fixed ground point (marked until it lands); everything inside is hit
+let CATA_AIM = 1, CATA_R = 95, SHELL_SPD = 260, CATA_FALL = .5; // damage falls to 50% at the rim
+const SPR_SC = { dia: 1.35 }; // sprites drawn bigger than their art      // siege shell splash vs units
 let FROST_ATK = .4, FROST_DPS = 0, WEAK_TAKE = 1.5;       // frost field: damage dealt by weakened units is cut by this share
 // storm telegraph: the strike zone is marked this long before it starts hurting, so armies can step out of it
 const STORM_WARN = .75;
@@ -385,6 +388,7 @@ const BLOOD_R = 190, CANNON = { dmg: 450, baseMul: 0, atk: "siege", cd: 2.4, spl
 let GRACE = 60, AI_INC = 1; // seconds before AI starts attacking bases; AI income multiplier (set per game)
 
 // ---------- state ----------
+let shells = [];
 let teams, units, projs, fx, paused, over, lastT, time, shake = 0;
 const PLAYER = 0;
 
@@ -395,7 +399,7 @@ function init() {
       hp: BASE_HP, alive: true, isBase: true, money: 0, spawnT: Math.random() * SPAWN_EVERY, count: 0,
       want: null, tcd: 0, target: "center", aiT: 8 + Math.random() * 10, atk: 0, def: 0, spd: 0, mov: 0, eco: 0, uu: {}, bought: {} };
   });
-  units = []; projs = []; fx = []; fields = []; souls = []; time = 0;
+  units = []; projs = []; shells = []; fx = []; fields = []; souls = []; time = 0;
   towers = [];
   teams.forEach((tm, i) => {
     for (const side of [-1, 1]) {
@@ -958,14 +962,20 @@ function update(dt) {
     const support = t.ability === "heal" || t.support;
     let threat = null, tdist = 0;
     if (support) { threat = best; tdist = bd; best = null; }
-    // sniper windup: stops for 0.5 s to aim before every shot (research "move" removes it)
+    // windup: snipers stop 0.5 s to aim (research "move" removes it), catapults 1 s to load and swing
     let aiming = false;
-    if (u.type === "snipe" && !hasUU(team, "snipe", "move")) {
-      if (!u.aim && best && bd <= reach && u.cd <= 0) { u.cd = t.cd; u.aim = { tgt: best, t: SNIPE_AIM }; }
+    const windup = u.type === "snipe" ? (hasUU(team, "snipe", "move") ? 0 : SNIPE_AIM) : u.type === "dia" ? CATA_AIM : 0;
+    if (windup) {
+      if (!u.aim && best && bd <= reach && u.cd <= 0) { u.cd = Math.max(t.cd, windup); u.aim = { tgt: best, t: windup }; }
       if (u.aim) {
-        const a = u.aim; a.t -= dt; aiming = true; best = null;
-        if (!a.tgt.alive || Math.hypot(a.tgt.x - u.x, a.tgt.y - u.y) > reach + 80) u.aim = null;
-        else if (a.t <= 0) { projs.push({ x: u.x, y: u.y, tgt: a.tgt, from: u, dmg: t.dmg, color: team.color, big: false }); u.aim = null; }
+        const a = u.aim, tg = a.tgt, tr = tg.isBase ? BASE_R : tg.isTower ? TOWER_R : 0; a.t -= dt; aiming = true; best = null;
+        if (!tg.alive || Math.hypot(tg.x - u.x, tg.y - u.y) - tr > reach + 80) u.aim = null;
+        else if (a.t <= 0) {
+          if (u.type === "dia") { const d = Math.hypot(tg.x - u.x, tg.y - u.y);
+            shells.push({ x0: u.x, y0: u.y - 10, x: tg.x, y: tg.y, t: 0, T: Math.max(.4, d / SHELL_SPD), from: u, dmg: t.dmg, color: team.color, bld: tg.isBase || tg.isTower ? tg : null }); }
+          else projs.push({ x: u.x, y: u.y, tgt: tg, from: u, dmg: t.dmg, color: team.color, big: false });
+          u.aim = null;
+        }
       }
     }
     if (u.moving && best && t.range) {
@@ -1090,6 +1100,15 @@ function update(dt) {
     else { p.lx = p.x - dx / d * 14; p.ly = p.y - dy / d * 14; p.x += dx / d * sp; p.y += dy / d * sp; }
   }
   projs = projs.filter(p => !p.done);
+  // catapult stones: land on the marked spot and hit every enemy unit inside the circle (and the building they were aimed at)
+  for (const sh of shells) {
+    sh.t += dt; if (sh.t < sh.T) continue;
+    sh.done = true;
+    near(sh.x, sh.y, CATA_R, o => { const d = Math.hypot(o.x - sh.x, o.y - sh.y); if (o.alive && o.team !== sh.from.team && d < CATA_R + o.t.r * .5) hit(sh.from, o, sh.dmg * (1 - CATA_FALL * Math.min(1, d / CATA_R)) * (o.t.aoeRes || 1)); });
+    if (sh.bld && sh.bld.alive) hit(sh.from, sh.bld, sh.dmg);
+    fx.push({ kind: "pop", x: sh.x, y: sh.y, life: .4, color: sh.color, r: CATA_R * .7 }); shake = Math.max(shake, 2);
+  }
+  shells = shells.filter(sh => !sh.done);
 
   for (const s of souls) if (s.alive) { if (time > s.dieT || !teams[s.team].alive) s.alive = false; else ability(s, dt); }
   souls = souls.filter(s => s.alive);
@@ -1533,7 +1552,7 @@ function buildAtlas() {
     const o = {};
     for (const k in SPR) {
       const f = [0, 1].map(fl => frames(k).map(r => mk(k, r, col, fl)));
-      o[k] = { f, wf: white[k], w: f[0][0].width, h: f[0][0].height, sc: 1 };
+      o[k] = { f, wf: white[k], w: f[0][0].width, h: f[0][0].height, sc: SPR_SC[k] || 1 };
     }
     return o;
   });
@@ -2746,8 +2765,22 @@ function draw() {
   // units, back to front so feet overlap correctly; knight defence auras sit under everyone, then dark foot ovals
   const vis = units.filter(u => u.alive).sort((a, b) => a.y - b.y);
   for (const u of vis) { if (u.type === "sq" && hasUU(teams[u.team], "sq", "aura")) drawKnightAura(u); }
+  // catapult impact warning: the strike circle stays marked until the stone lands; an inner ring closes in as it falls
+  for (const sh of shells) {
+    const k = Math.min(1, sh.t / sh.T), n = 36;
+    ctx.globalAlpha = .12 + .14 * k; ctx.fillStyle = "#e0453a";
+    ctx.beginPath(); ctx.ellipse(sh.x, sh.y, CATA_R, CATA_R * .8, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.globalAlpha = .85;
+    for (let j = 0; j < n; j++) { if (j % 3 === 2) continue; const a = j / n * 6.283;
+      ctx.fillStyle = INK; ctx.fillRect(snap(sh.x + Math.cos(a) * CATA_R) - P, snap(sh.y + Math.sin(a) * CATA_R * .8) - P, 3 * P, 3 * P);
+      ctx.fillStyle = "#ff6a4a"; ctx.fillRect(snap(sh.x + Math.cos(a) * CATA_R), snap(sh.y + Math.sin(a) * CATA_R * .8), P, P); }
+    const ri = CATA_R * (1 - k);
+    ctx.fillStyle = "#ffd85a";
+    for (let j = 0; j < 24; j++) { const a = j / 24 * 6.283; ctx.fillRect(snap(sh.x + Math.cos(a) * ri), snap(sh.y + Math.sin(a) * ri * .8), P, P); }
+    ctx.globalAlpha = 1;
+  }
   // sniper aiming: a thin dotted sight line toward the target while it holds still
-  for (const u of vis) if (u.aim && u.aim.tgt.alive) {
+  for (const u of vis) if (u.aim && u.aim.tgt.alive && u.type === "snipe") {
     const a = u.aim, k = 1 - a.t / SNIPE_AIM, dx = a.tgt.x - u.x, dy = a.tgt.y - u.y, d = Math.hypot(dx, dy) || 1, n = Math.floor(d / (4 * P));
     ctx.globalAlpha = .35 + .5 * k; ctx.fillStyle = teams[u.team].color;
     for (let i = 1; i < n; i++) ctx.fillRect(Math.round((u.x + dx * i / n) / P) * P, Math.round((u.y + dy * i / n) / P) * P, P, P);
@@ -2773,6 +2806,16 @@ function draw() {
 
   // cleric souls: translucent team-tinted spirits hovering and fading out cleanly
   for (const s of souls) drawSoul(s);
+
+  // catapult stones: a high lob with a shadow sliding along the ground
+  for (const sh of shells) {
+    const k = sh.t / sh.T, x = sh.x0 + (sh.x - sh.x0) * k, gy = sh.y0 + (sh.y - sh.y0) * k, hgt = Math.min(90, Math.hypot(sh.x - sh.x0, sh.y - sh.y0) * .4) * Math.sin(k * Math.PI);
+    ctx.fillStyle = "rgba(20,30,10,.35)"; ctx.fillRect(snap(x) - 2 * P, snap(gy) - P, 4 * P, 2 * P);
+    const y = gy - hgt;
+    ctx.fillStyle = INK; ctx.fillRect(snap(x) - 3 * P, snap(y) - 3 * P, 6 * P, 6 * P);
+    ctx.fillStyle = "#9a948a"; ctx.fillRect(snap(x) - 2 * P, snap(y) - 2 * P, 4 * P, 4 * P);
+    ctx.fillStyle = "#c9c2b4"; ctx.fillRect(snap(x) - 2 * P, snap(y) - 2 * P, 2 * P, 2 * P);
+  }
 
   // projectiles: pixel arrows, bolts and stones
   for (const p of projs) {
@@ -2931,7 +2974,7 @@ const popEl = document.getElementById("pop"), moneyEl = document.getElementById(
 const btns = [...document.querySelectorAll(".buy")];
 const TIPS = { tri: "기본 원거리 유닛.",
   sq: "탱커. 근처 적이 먼저 노림. 광역 피해 70% 감소.",
-  dia: "장거리 포격. 착탄 지점 주변(반경 55)에 60% 광역 피해. 건물에 4.5배 피해.",
+  dia: "1초 장전 후 지점 포격. 착탄 지점(반경 95, 경고 표시)의 모든 적에게 피해, 가장자리는 50%. 건물에 4.5배.",
   snipe: "전략 유닛을 우선 조준. 쏘기 전 0.5초 멈춰 조준.",
   star: "적이 몰린 곳에 번개 폭풍 (4초, 반경 80, 초당 30). 쿨타임 6초. 중첩 안 됨.",
   hex: "적이 몰린 곳에 서리장 (5초). 이속 -50%, 받는 피해 +50%, 주는 피해 -40%. 전략 유닛은 면역.",

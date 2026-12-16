@@ -34,6 +34,7 @@ World scale: one art pixel = `P` (2) world pixels. Always snap to `P` and keep `
 - **Tracking storm**: no new art. The storm's fx object follows its field (`f.fx.x/y` are updated in `update()`).
 - **Blacksmith** (`SPR.smith`): stocky figure with team cap, beard (`a`), leather apron (`l`) and hammer (`m`/`w`). New this evening.
 - **Blacksmith shield** (`drawShield`): ring of ink-outlined blue pixels that slowly turns around a shielded unit. Sparks fly from the smith when it gives one (fx kind `"forge"`) and shards burst when it breaks (fx kind `"shieldpop"`), both in `draw()`'s fx loop.
+- **Catapult** (`SPR_SC.dia = 1.35`): drawn 35% bigger than its art. `SPR_SC` scales any sprite. Its stones are `shells`, drawn in `draw()` as a lobbed stone with a ground shadow; the red impact circle with a closing yellow ring is drawn under the units (comment "catapult impact warning").
 - **Corpse blast**: reuses the `"pop"` fx in the team colour with radius `BLAST_R`.
 
 ## Ideas left open
