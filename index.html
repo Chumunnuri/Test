@@ -898,6 +898,7 @@ function ability(u, dt) {
     u.ab = t.abCd;
     const d = Math.hypot(tg.x - u.x, tg.y - u.y);
     u.charge = { tgt: tg, dx: (tg.x - u.x) / d, dy: (tg.y - u.y) / d, left: d + 30, hit: new Set([tg]) };
+    lanes = lanes.filter(l => time <= l.until);
     lanes.push({ team: u.team, tgt: tg, x: u.x, y: u.y, dx: u.charge.dx, dy: u.charge.dy, len: Math.max(0, d - tg.t.r - t.r - 12), // stops short of the target, so the knight still fights it
        w: t.r + CHARGE_REACH + LANE_PAD, born: time, until: time + (d + 30) / CHARGE_SPD + LANE_HOLD });
     // war horn (research): allies around the start point surge forward
@@ -2494,19 +2495,6 @@ function CRYSTAL(h, col) {
     g.fillStyle = pal.ink; g.fillRect(0, h - 1, 5, 1);
   });
 }
-// knight charge lane: a trampled strip in the team colour, fading out as it closes
-function drawLanes() {
-  lanes = lanes.filter(l => time <= l.until);
-  for (const l of lanes) {
-    const k = Math.min(1, (l.until - time) / LANE_HOLD), pal = spellPal(teams[l.team].color);
-    ctx.save(); ctx.translate(l.x, l.y); ctx.rotate(Math.atan2(l.dy, l.dx));
-    ctx.globalAlpha = .22 * k; ctx.fillStyle = pal.light; ctx.fillRect(0, -l.w, l.len, l.w * 2);
-    ctx.globalAlpha = .55 * k; ctx.fillStyle = INK;
-    for (let x = 0; x < l.len; x += 6 * P) { ctx.fillRect(x, -l.w, 3 * P, P); ctx.fillRect(x + 3 * P, l.w - P, 3 * P, P); }
-    ctx.restore();
-  }
-  ctx.globalAlpha = 1;
-}
 function drawFrost(f, layer) {
   const col = f.color || COLORS[0], pal = spellPal(col);
   if (f.seed === undefined) {
@@ -2897,7 +2885,6 @@ function draw() {
   }
 
   // spells on the ground go under everyone
-  drawLanes();
   for (const f of fx) { if (f.kind === "storm") drawStorm(f, 0); else if (f.kind === "stasis") drawFrost(f, 0); else if (f.kind === "firepit") drawFirePit(f); }
   ctx.globalAlpha = 1;
   // units, back to front so feet overlap correctly; knight defence auras sit under everyone, then dark foot ovals
