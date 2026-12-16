@@ -307,6 +307,8 @@ const TYPES = {
   skel:  { shape: "circle",   r: 5,  hp: 20,  dmg: 6,  cd: 0.8, range: 0,   speed: 109, cost: 0,  reward: 0, baseMul: 1, proj: false, summon: true },
   // skeleton archer (necromancer research): every 6th skeleton, close to a living archer
   skelA: { shape: "circle",   r: 6,  hp: 50,  dmg: 13, cd: 1.0, range: 130, speed: 70, cost: 0,  reward: 0, baseMul: 1, proj: true, summon: true },
+  // skeleton shield bearer (necromancer research): rises together with every skeleton archer and soaks hits for it
+  skelS: { shape: "circle",   r: 7,  hp: 90,  dmg: 6,  cd: 1.0, range: 0,   speed: 70, cost: 0,  reward: 0, baseMul: 1, proj: false, summon: true, taunt: 40 },
   heal:  { shape: "cross",    r: 11, hp: 45,  dmg: 0,  cd: 1.0, range: 110, speed: 45, cost: 75, reward: 0, baseMul: 0, proj: false,
            ability: "heal", abCd: 1, abR: 140, abHeal: 6, targets: 2 },
   // blacksmith: heavy-armoured support brawler; every 8 s hands 2 nearby allies a shield that blocks one hit
@@ -325,7 +327,7 @@ for (const k in TYPES) if (TYPES[k].cost) TYPES[k].reward = Math.round(TYPES[k].
 // armour: normal (footmen, skeletons, archers, berserkers, sniper), light (the caster family only: cleric, necromancer, storm mage, frost witch),
 // heavy (knights, catapults), struct (castles, towers)
 // attack: normal by default, pierce (crossbow sniper), siege (catapult, blood-mode castle cannon)
-const ARMOR = { basic: "normal", skel: "normal", skelA: "normal", tri: "normal", zerk: "normal", snipe: "normal", heal: "light", necro: "light", star: "light", hex: "light", sq: "heavy", dia: "heavy", smith: "heavy", cav: "heavy" };
+const ARMOR = { basic: "normal", skel: "normal", skelA: "normal", skelS: "heavy", tri: "normal", zerk: "normal", snipe: "normal", heal: "light", necro: "light", star: "light", hex: "light", sq: "heavy", dia: "heavy", smith: "heavy", cav: "heavy" };
 const ATK = { snipe: "pierce", cav: "pierce", dia: "siege" };
 const DMG_TABLE = {
   normal: { normal: 1, light: 1, heavy: 1,  struct: .35 },
@@ -367,8 +369,8 @@ const AI_WEIGHTS = [["tri", 20], ["sq", 13], ["zerk", 7], ["dia", 10], ["snipe",
   ["atk", 9], ["def", 9], ["spd", 9], ["mov", 7], ["eco", 6]];
 const AI_TOTAL = AI_WEIGHTS.reduce((s, [, w]) => s + w, 0);
 // steep curve: level 1 is cheap, stacking levels gets expensive fast (80, 180, 300, 440, 600)
-const ATK_STEP = .25; // +25% per level: level 1 already takes a soldier (30 hp) from 5 hits to 4
-const UPG_PRICE = { atk: 35, def: 42, spd: 80, mov: 40 }; // atk/def/mov only lift the free units, so they cost less
+let ATK_STEP = .15, DEF_STEP = .1; // per level; both work on every unit, basic attacks only
+const UPG_PRICE = { atk: 55, def: 35, spd: 80, mov: 40 }; // atk/def lift every unit (basic attacks only); mov only the free units
 const UPG_CURVE = [.9, 2.25, 3.75, 5.5, 7.5]; // cheap first level so an early upgrade is a real option
 // -10% on the old prices, rounded to 10
 const upgCost = (lv, kind) => kind === "eco" ? ECO_COST[Math.min(lv, 2)] : Math.round(Math.round(UPG_PRICE[kind] * UPG_CURVE[Math.min(lv, UPG_CURVE.length - 1)] / 5) * 5 * .9 / 10) * 10;
@@ -377,6 +379,7 @@ const INCOME = 3;          // money per second for every living base
 const HOME_DEF = .25;      // units near their own base take 25% less damage
 const CAMP_BOUNTY = .5;    // kills made inside the victim's home zone pay half
 const AGGRO = 150, LEASH = 170;
+const SKEL_AGGRO = 230; // skeletons are reckless: they go for anything this close, marching or not, with no leash
 // ---------- terrain: walls between neighbouring bases, open in the middle ----------
 const WALL_IN = 330, WALL_OUT = RING + 130, INNER = WALL_IN - 70;
 const rOf = (x, y) => Math.hypot(x - CX, y - CY);
@@ -454,7 +457,7 @@ function spawn(team, type) {
 const UNIT_UPG = {
   tri: [{ id: "cheap", name: "보급 개선", cost: 110, desc: "궁수 가격 -10원." },
         { id: "range", name: "장궁", cost: 140, desc: "사거리 +30" },
-        { id: "weak", name: "약화 화살", cost: 200, desc: "맞은 적의 받는 피해 +5%, 최대 +60%. 10초 지속." }],
+        { id: "rapid", name: "속사", cost: 160, desc: "궁수 공격 속도 +30%." }],
   sq:  [{ id: "thorns", name: "가시 갑옷", cost: 140, desc: "근접 공격한 적에게 피해 3 반사." },
         { id: "regen", name: "재생", cost: 140, desc: "매초 최대 체력의 2% 회복." },
         { id: "aura", name: "방어 오라", cost: 200, desc: "주변 아군 받는 피해 -1. 중첩됨." }],
@@ -483,7 +486,7 @@ const UNIT_UPG = {
         { id: "tough", name: "강철 체력", cost: 140, desc: "대장장이 체력 +33%." },
         { id: "spike", name: "가시 방패", cost: 160, desc: "보호막을 때린 적에게 피해 10 반사." }],
   necro: [{ id: "blast", name: "시체 폭발", cost: 140, desc: "해골이 처치되면 폭발해 주변 적에게 피해 3." },
-        { id: "archer", name: "해골 궁수", cost: 180, desc: "4번째 소환마다 해골 궁수 소환." },
+        { id: "archer", name: "해골 궁수", cost: 180, desc: "4번째 소환마다 해골 궁수와 해골 방패병을 함께 소환." },
         { id: "rate", name: "빠른 소환", cost: 160, desc: "소환 속도 +25%." }],
 };
 const SMITH_HP = 1.33, SPIKE_DMG = 10;
@@ -493,7 +496,7 @@ const SNIPE_AIM = .5, SNIPE_RANGE = Math.round(261 * .25), SNIPE_LIGHT = 2;
 const CHAIN_N = 5, CHAIN_FALL = .9, CHAIN_R = 90, FOLLOW_SPD = 28, QUICK_CD = .75;
 const SOUL_LIFE = 10;
 const hasUU = (team, type, id) => !!team.uu[type + "." + id];
-const ARCHER_RANGE = 30, THORNS = 3, AURA_R = 60, WEAK_STEP = .05, WEAK_MAX = .6, WEAK_DUR = 10;
+const ARCHER_RANGE = 30, THORNS = 3, AURA_R = 60, ARCHER_RAPID = 1.3;
 const HEAL_POWER = 1.33; // cleric research: +33% heal amount
 const SMITH_MORE_CD = 2; // blacksmith research "more": shield every 6 s instead of 8
 const REGEN = .02; // shield bearer research: heals 2% of max hp every second
@@ -566,7 +569,8 @@ function near(x, y, r, fn) {
 // ---------- combat ----------
 function hit(attacker, victim, dmg, dot, skill) { // skill: ability damage ignores the attack-type table
   if (!victim.alive || BLOOD && victim.isBase) return;
-  if (!bought(attacker)) dmg *= 1 + ATK_STEP * teams[attacker.team].atk; // shared upgrades only lift the free units
+  const basicAtk = !dot && !skill; // a unit's own attack (melee, arrows, shells, cleave, chain bounces); skills, fields and reflects are not
+  if (basicAtk) dmg *= 1 + ATK_STEP * teams[attacker.team].atk; // shared attack upgrade: every unit, basic attacks only
   if (attacker.weak > time) dmg *= 1 - FROST_ATK; // frozen attackers hit softer
   if (!dot) victim.flashT = time;
   if (victim.isTower) {
@@ -598,8 +602,6 @@ function hit(attacker, victim, dmg, dot, skill) { // skill: ability damage ignor
   if (attacker.type === "snipe" && victim.t.armor === "light" && hasUU(teams[attacker.team], "snipe", "light")) dmg *= SNIPE_LIGHT;
   if (victim.weak > time) dmg *= WEAK_TAKE; // weakened units take extra damage
   // weakening arrows: every archer hit stacks +3% damage taken (max +60%) for 10 s
-  if (victim.vulnT > time) dmg *= 1 + victim.vuln; else victim.vuln = 0;
-  if (!dot && attacker.type === "tri" && hasUU(teams[attacker.team], "tri", "weak")) { victim.vuln = Math.min(WEAK_MAX, victim.vuln + WEAK_STEP); victim.vulnT = time + WEAK_DUR; }
   // natural armour (knight): every direct hit is a few points smaller (never below 20%)
   if (!dot && victim.t.flat) dmg = Math.max(dmg * .2, dmg - victim.t.flat);
   // reinforced catapult (research): every hit on it is 3 smaller (never below 20%)
@@ -613,7 +615,7 @@ function hit(attacker, victim, dmg, dot, skill) { // skill: ability damage ignor
   if (!dot && victim.type === "sq" && attacker.hp !== undefined && attacker.alive && !attacker.t.range && hasUU(teams[victim.team], "sq", "thorns")) { hit(victim, attacker, THORNS, true); if (fx.length < 400) fx.push({ kind: "thorn", x: attacker.x, y: attacker.y, life: .25, color: teams[victim.team].color }); }
   const home = teams[victim.team], atHome = home.alive && Math.hypot(victim.x - home.x, victim.y - home.y) < TURRET_R;
   if (atHome) dmg *= 1 - HOME_DEF;
-  victim.hp -= dmg * (bought(victim) ? 1 : 1 - .1 * home.def);
+  victim.hp -= dmg * (basicAtk ? 1 - DEF_STEP * home.def : 1); // shared defence upgrade: every unit, against basic attacks only
   // ice block (research): a frost witch about to fall freezes herself solid for 5 s, once a minute
   if (victim.type === "hex" && victim.hp < victim.t.hp * ICE_AT && !(victim.iceCd > time) && hasUU(home, "hex", "ice")) {
     victim.hp = Math.max(victim.hp, 1); victim.iceT = time + ICE_DUR; victim.iceCd = time + ICE_CD; victim.charge = null;
@@ -926,10 +928,16 @@ function ability(u, dt) {
     const arch = hasUU(tm, "necro", "archer") && u.raised % SKEL_ARCHER_EVERY === 0;
     // raised a little ahead of the necromancer, toward its orders, so the skeletons step in front of the army
     const [gx, gy] = targetPoint(teams[u.team], u), gd = Math.hypot(gx - u.x, gy - u.y) || 1, fw = Math.min(SKEL_AHEAD, gd);
-    const a = Math.random() * 6.283, sx = u.x + (gx - u.x) / gd * fw + Math.cos(a) * 10, sy = u.y + (gy - u.y) / gd * fw + Math.sin(a) * 10, st = arch ? TYPES.skelA : TYPES.skel;
-    units.push({ team: u.team, type: arch ? "skelA" : "skel", t: st, x: sx, y: sy, hp: st.hp, cd: st.cd, ab: 0, alive: true, moving: u.moving,
-      jx: u.jx + (Math.random() - .5) * 40, jy: u.jy + (Math.random() - .5) * 40, rb: 0, owner: u, dieT: time + t.skelLife });
-    fx.push({ kind: "raise", x: sx, y: sy, life: .5, color: teams[u.team].color });
+    // research "archer": every 4th raise is a set, a skeleton archer with a skeleton shield bearer in front of it
+    const set = arch ? [["skelA", 0], ["skelS", 14]] : [["skel", 0]];
+    const a = Math.random() * 6.283, bx = u.x + (gx - u.x) / gd * fw + Math.cos(a) * 10, by = u.y + (gy - u.y) / gd * fw + Math.sin(a) * 10;
+    const jx = u.jx + (Math.random() - .5) * 40, jy = u.jy + (Math.random() - .5) * 40;
+    for (const [type, ahead] of set) {
+      const st = TYPES[type], sx = bx + (gx - u.x) / gd * ahead, sy = by + (gy - u.y) / gd * ahead;
+      units.push({ team: u.team, type, t: st, x: sx, y: sy, hp: st.hp, cd: st.cd, ab: 0, alive: true, moving: u.moving,
+        jx, jy, rb: 0, owner: u, dieT: time + t.skelLife });
+      fx.push({ kind: "raise", x: sx, y: sy, life: .5, color: teams[u.team].color });
+    }
   } else if (t.ability === "stasis") {
     // freeze every non-strategic enemy in a circle, centred on the densest enemy group in cast range
     const enemies = [];
@@ -1020,11 +1028,12 @@ function update(dt) {
     // find nearest enemy unit in aggro range
     // while moving, only fight what is right next to us (ranged units shoot on the move)
     const range = t.range + (u.rb || 0) + (u.type === "snipe" && hasUU(team, "snipe", "range") ? SNIPE_RANGE : 0), reach = (range || (t.r + 3));
-    let best = null, bd = u.moving ? reach + 25 : AGGRO + range, bp = bd;
+    const reckless = !!t.summon;
+    let best = null, bd = reckless ? SKEL_AGGRO + range : u.moving ? reach + 25 : AGGRO + range, bp = bd;
     near(u.x, u.y, bd, o => {
       if (o.team === u.team || !o.alive || walled(u.x, u.y, o.x, o.y)) return;
       // leash: after arriving, only fight enemies near the rally point, then come back
-      if (!u.moving && Math.hypot(o.x - rx, o.y - ry) > LEASH + range) return;
+      if (!reckless && !u.moving && Math.hypot(o.x - rx, o.y - ry) > LEASH + range) return;
       const d = Math.hypot(o.x - u.x, o.y - u.y) - o.t.r;
       const pd = d - (t.prefStrat && o.t.strat ? 250 : 0) - (o.t.taunt && !t.prefStrat ? o.t.taunt : 0);
       if (pd < bp) { bp = pd; bd = d; best = o; }
@@ -1074,14 +1083,14 @@ function update(dt) {
     }
     if (u.moving && best && t.range) {
       // shoot while walking, but keep following the order
-      if (bd <= reach && u.cd <= 0) { u.cd = t.cd; projs.push({ x: u.x, y: u.y, tgt: best, from: u, dmg: t.dmg, color: team.color, big: u.type === "dia" }); }
+      if (bd <= reach && u.cd <= 0) { u.cd = t.cd / (u.type === "tri" && hasUU(team, "tri", "rapid") ? ARCHER_RAPID : 1); projs.push({ x: u.x, y: u.y, tgt: best, from: u, dmg: t.dmg, color: team.color, big: u.type === "dia" }); }
       best = null;
     }
     if (best) {
       [tx, ty] = route(u.x, u.y, best.x, best.y);
       if (bd <= reach) {
         if (u.cd <= 0) {
-          u.cd = t.cd;
+          u.cd = t.cd / (u.type === "tri" && hasUU(team, "tri", "rapid") ? ARCHER_RAPID : 1);
           const victim = best;
           if (t.proj) projs.push({ x: u.x, y: u.y, tgt: victim, from: u, dmg: t.dmg, color: team.color, big: u.type === "dia" });
           else {
@@ -1640,6 +1649,17 @@ const SPR = {
     ".TTT..w.",
     ".TTB....",
   ], legs: [[ "B...B...", "BB..BB.." ], [ ".B.B....", ".B.B...." ]] },
+  skelS: { rows: [ // skeleton shield bearer: same bony frame behind a round team shield with an iron boss
+    ".........",
+    ".BBB.....",
+    "BkBkB....",
+    ".BBB.UU..",
+    "TTBBUUUU.",
+    "TBkBUmmU.",
+    ".BBBUUUU.",
+    ".TTT.UU..",
+    ".TTB.....",
+  ], legs: [[ "B...B....", "BB..BB..." ], [ ".B.B.....", ".B.B....." ]] },
 };
 // all units now share one pixel size; strategic units are simply drawn bigger by their art
 
@@ -1674,7 +1694,7 @@ function shade(rows, color, flip, white) {
 }
 let atlas = null;
 function buildAtlas() {
-  const halo = k => k === "basic" || k === "skel" || k === "skelA" ? null : TYPES[k].strat ? "#f7cd4a" : "#fff8e6";
+  const halo = k => k === "basic" || k === "skel" || k === "skelA" || k === "skelS" ? null : TYPES[k].strat ? "#f7cd4a" : "#fff8e6";
   const frames = k => SPR[k].legs.map(l => SPR[k].rows.concat(l));
   const mk = (k, r, col, fl, wh) => { const c = shade(r, col, fl, wh), h = halo(k); return h ? rim(c, wh ? "#ffffff" : h) : c; };
   const white = {}; // the hit-flash silhouettes don't depend on team colour: build them once
@@ -2559,50 +2579,6 @@ function drawKnightAura(u) {
   ctx.drawImage(img, snap(u.x - aw / 2), snap(u.y - aw / 2), aw, aw);
 }
 
-// cached weakening-arrow debuff pips: tier 0 = tiny down-arrow, tier 1 = cracked shield, tier 2 = fractured blazing shield
-const vulnPipCache = [];
-function vulnPip(tier) {
-  if (vulnPipCache[tier]) return vulnPipCache[tier];
-  const arts = [
-    ["...k...", ".kkhkk.", "khhrrdk", ".khrdk.", "..krk..", "...k..."],
-    ["kkkkkkk", "khrcddk", "khcrddk", "krrcddk", ".krcdk.", "..kdk..", "...k..."],
-    ["kkkkkkk", "khrcddk", "khcrddk", "krrcddk", ".krcdk.", "..kdk..", "...k..."],
-  ];
-  const pals = [
-    { k: "#1d1626", h: "#ffb88c", r: "#e84a38", d: "#9c2222" },
-    { k: "#1d1626", h: "#ffa694", r: "#e03a34", d: "#991f24", c: "#1d1626" },
-    { k: "#1d1626", h: "#ffd0bc", r: "#ff3333", d: "#b81822", c: "#fff6c8" },
-  ];
-  const rows = arts[tier], pal = pals[tier], w = rows[0].length, h = rows.length;
-  return vulnPipCache[tier] = blob(w, h, g => {
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-      const ch = rows[y][x]; if (ch === ".") continue;
-      g.fillStyle = pal[ch]; g.fillRect(x, y, 1, 1);
-    }
-  });
-}
-function drawVuln(u, top, hasBar) {
-  const v = Math.min(1, u.vuln / WEAK_MAX);
-  const tier = u.vuln >= .4 ? 2 : u.vuln >= .18 ? 1 : 0;
-  const pulse = .5 + .5 * Math.sin(time * (5 + 6 * v) + u.jx);
-  // subtle crimson pulse line right at the feet (scales with stacks, avoids ice crust at fy - P)
-  const ux = snap(u.x), fy = snap(u.y + u.t.r);
-  const hw = Math.max(2, Math.min(6, Math.round(u.t.r * .45 / P))) * P;
-  ctx.globalAlpha = (.30 + .52 * v) * (.68 + .32 * pulse);
-  ctx.fillStyle = tier === 2 ? "#ff3b30" : "#e0453a";
-  ctx.fillRect(ux - hw, fy, hw * 2, P);
-  if (tier >= 1) {
-    ctx.fillStyle = tier === 2 ? "#ffd0bc" : "#ff7a6a";
-    ctx.fillRect(ux - hw - P, fy - P, P, P); ctx.fillRect(ux + hw, fy - P, P, P);
-  }
-  // compact ink-outlined debuff pip above head (clear of HP bar)
-  const img = vulnPip(tier), iw = img.width * P, ih = img.height * P;
-  const by = snap((hasBar ? top - 5 * P : top - P) - ih) + (tier === 2 && pulse > .65 ? -P : 0);
-  ctx.globalAlpha = tier === 0 ? (.74 + .26 * (u.vuln / .18)) : 1;
-  ctx.drawImage(img, snap(u.x - iw / 2), by, iw, ih);
-  ctx.globalAlpha = 1;
-}
-
 // thorns: crisp metallic-gold spike spark bursting off an attacker that struck a thorns knight
 function drawThorn(f) {
   const k = Math.max(0, Math.min(1, 1 - f.life / .25));
@@ -2931,7 +2907,6 @@ function draw() {
       const fy = snap(u.y + u.t.r); ctx.fillStyle = "#e6fbff"; ctx.fillRect(snap(u.x) - 4 * P, fy - P, 8 * P, P); ctx.fillStyle = "#8fe0ff"; ctx.fillRect(snap(u.x) - 3 * P, fy - 2 * P, P, P); ctx.fillRect(snap(u.x) + 2 * P, fy - 3 * P, P, 2 * P); }
     const hasBar = u.type !== "basic" && !u.t.summon && u.hp < u.t.hp;
     if (hasBar) pbar(u.x, top - 3 * P, Math.max(20, u.t.r * 2), u.hp / u.t.hp);
-    if (u.vulnT > time && u.vuln > 0) drawVuln(u, top, hasBar);
     if (u.shield) drawShield(u, top);
     if (u.iceT > time) drawIceBlock(u, top);
     else if (u.stunT > time) { ctx.fillStyle = "#ffe08a"; for (let j = 0; j < 3; j++) { const a = time * 6 + j * 2.09; ctx.fillRect(snap(u.x + Math.cos(a) * 8), snap(top - 4 + Math.sin(a) * 3), P, P); } }
@@ -3145,10 +3120,11 @@ const TIPS = { tri: "기본 원거리 유닛.",
   necro: "공격 없음. 1.5초마다 해골 소환 (체력 20, 20초 유지, 1기당 8 · 진영당 40). 해골은 인구 0, 처치 보상 없음.",
   heal: "공격 없음. 주변 아군 2기를 초당 6 회복.",
   skelA: "강령술사가 소환하는 해골 궁수.",
+  skelS: "해골 궁수와 함께 소환되는 해골 방패병. 적의 공격을 끌어당김.",
   cav: "말 탄 중장갑 돌격병. 10초마다 거리 80~260의 주요 유닛에게 일직선 돌격 (폭풍술사·서리마녀 > 투석기·저격수 > 사제·강령술사 순). 경로의 적은 피해 15를 받고 옆으로 밀려남, 대상 피해 70. 방패병이 막으면 방패병이 대신 맞음. 일반 공격은 관통 (경장 3배, 돌격 피해엔 미적용). 맞을 때마다 피해 -5 (중장갑).",
   smith: "8초마다 주변 아군 2기에게 공격 1회를 막는 보호막. 지속 피해(폭풍 등)는 못 막음.",
-  atk: "병사·해골 공격력 +25%. 구매 유닛은 제외. 최대 5단계.",
-  def: "병사·해골 받는 피해 -10%, 성·수호탑 -8%. 구매 유닛은 제외. 최대 5단계.",
+  atk: "모든 유닛 일반 공격 피해 +15%. 스킬 피해는 제외. 최대 5단계.",
+  def: "모든 유닛이 받는 일반 공격 피해 -10%, 성·수호탑 -8%. 스킬 피해는 제외. 최대 5단계.",
   spd: "병사 생산 속도 +20%. 최대 5단계.",
   mov: "병사·해골 이동 속도 +15%. 구매 유닛은 제외. 최대 5단계.",
   eco: "수입 초당 +1원. 최대 3단계." };
@@ -3156,7 +3132,7 @@ const TIPS = { tri: "기본 원거리 유닛.",
 const tipEl = document.getElementById("tip");
 const NAMES_K = { tri: "궁수", sq: "방패병", cav: "기사", dia: "투석기", snipe: "저격수", star: "폭풍술사", hex: "서리마녀", heal: "사제", zerk: "광전사", necro: "강령술사", smith: "대장장이",
   atk: "공격 업그레이드", def: "방어 업그레이드", spd: "생산 업그레이드", mov: "이속 업그레이드", eco: "경제 업그레이드" };
-const UPG_EFFECT = { atk: lv => `공격력 +${lv * 25}%`, def: lv => `받는 피해 -${lv * 10}%`, spd: lv => `생산 속도 +${lv * 20}%`,
+const UPG_EFFECT = { atk: lv => `일반 공격 +${lv * 15}%`, def: lv => `받는 일반 공격 피해 -${lv * 10}%`, spd: lv => `생산 속도 +${lv * 20}%`,
   mov: lv => `이동 속도 +${lv * 15}%`, eco: lv => `수입 +${lv}원/초` };
 // HUD icons come from the same pixel art as the map
 const iconCache = {};

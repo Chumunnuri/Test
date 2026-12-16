@@ -28,7 +28,9 @@ World scale: one art pixel = `P` (2) world pixels. Always snap to `P` and keep `
 
 ## Added on Dec 16 (placeholder art, worth a proper pass)
 
-- **Skeleton archer** (`SPR.skelA`): copy of the skeleton with a bow (`w`) and arrow (`m`). Raised by the necromancer's "해골 궁수" research.
+- **Skeleton archer** (`SPR.skelA`): copy of the skeleton with a bow (`w`) and arrow (`m`). Raised by the necromancer's "해골 궁수" research, together with a skeleton shield bearer.
+- **Skeleton shield bearer** (`SPR.skelS`, Dec 17): the skeleton frame behind a round team shield (`U`) with an iron boss (`m`). Rises in front of each skeleton archer.
+- **Removed (Dec 17):** the weakening-arrow debuff pips (`vulnPip`/`drawVuln`) went with the 약화 화살 research, which is now 속사 (archer attack speed +30%, no visual).
 - **Chain lightning** (`drawChain`, fx kind `"chain"`): jagged team-coloured line with a white core, drawn through every unit the storm mage's bolt jumps to. Lives 0.3 s.
 - **Sniper aim line** (in `draw()`, comment "sniper aiming"): dotted team-colour line from the sniper to its target during the 0.5 s aim. It gets brighter as the shot nears.
 - **Tracking storm**: no new art. The storm's fx object follows its field (`f.fx.x/y` are updated in `update()`).
