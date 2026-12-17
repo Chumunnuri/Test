@@ -17,6 +17,7 @@ Everything is drawn in `index.html` with a canvas. There are no image files: spr
 | Per-team sprite atlas (2 facings x 2 frames + hit flash) | `buildAtlas()` |
 | Castles and guard towers | `buildCastles()` |
 | Island, sea, roads, plaza, forests (built once into a canvas) | `buildTerrain()` |
+| Plaza rock outcrops (6 cached 2-layer boulder & ruin clusters) | `buildRocks()`, `rockArt`, `rockOrder`, interleaved in `draw()` |
 | HP bars, outlined text | `pbar()`, `label()` |
 | Main frame: terrain, units sorted by y, projectiles, fx | `draw()` |
 | Projectiles (per-unit distinct arrows, bolts, ice shards, lightning orbs, cannon/turret shots) | `draw()`, comment "projectiles: distinct per-unit pixel arrows" |
@@ -51,6 +52,9 @@ World scale: one art pixel = `P` (2) world pixels. Always snap to `P` and keep `
   - `"thrust"` (0.2 s) draws a straight pixel-snapped piercing lance streak along `(dx, dy)` up to `len` — ink-outlined silhouette with thin team-colour edging, flared steel lancehead, pure-white spine/pointed tip, early tip glint, needle sparks, and 3 staggered parallel speed lines that narrow and fade cleanly (clearly distinct from the berserker's curved `"cleave"`).
   - `"shock"` (0.4 s, "충격 돌격") draws an expanding ink-backed Bresenham shockwave ring in team colour reaching `r` (60), radiating connected cracked-earth ground fissures, inner tremor dashes, central slam flash, arcing dust/earth clods, and 6 bursting ink-backed yellow pixel stun stars.
 - **Corpse blast**: reuses the `"pop"` fx in the team colour with radius `BLAST_R`.
+- **Plaza rock outcrops (`buildRocks()`, `rockArt`, `rockOrder`)**: replaced the 6 placeholder grey circles on `OBST` (`r = 24` world px = `12` art px) with 6 distinct seeded 3/4-view pixel-art clusters of weathered granite boulders and broken carved ruin stones (twin boulders, broken ashlar pillar stub, stepped granite shelf, fallen ruin lintel, tiered cairn, split cleft boulders). Each outcrop is pre-rendered once at `1 px` per art pixel (`P = 2`, `46×46` art px) into two cached canvases:
+  - **`base`** (drawn after `terrain`, under ground spells and units): heightfield-projected Bayer-dithered cast shadow to the lower-right, radiating flagstone cracks, and scattered lit/shaded perimeter pebbles.
+  - **`upper`** (interleaved into the y-sorted `vis` unit pass at `sortY = o.y` via pre-sorted `rockOrder`): orthographic 3/4 Z-buffered rock faces lit from the upper-left with 4×4 Bayer dithering, darker vertical front cliffs, ashlar masonry seams on ruin blocks, inter-stone crevice separation, restrained moss accents & base grass tufts, and a crisp 1-px `INK` (`#1d1626`) outline. Footprint tightly matches the `r = 24` collision circle while rising peaks occlude units walking behind and units in front draw over the shaded lower faces; projectiles and catapult stones fly over them.
 
 ## Ideas left open
 

@@ -2630,6 +2630,378 @@ function buildTerrain() {
   }
 }
 
+// ---------- plaza rock outcrops: pre-rendered 3/4 pixel-art boulder & broken-ruin clusters ----------
+// each OBST gets two cached canvases at 1 px per art pixel (P = 2 world px):
+//   base  -> flagstone cracks, height-projected cast shadow to lower right, scattered pebbles & base moss (under units/spells)
+//   upper -> 3D faceted boulders & weathered ruin blocks with moss/grass tufts and INK outline (y-sorted with units)
+let rockArt = null, rockOrder = null;
+function buildRocks() {
+  const CW = 46, CH = 46, AX = 21, AY = 24;
+  const BAY = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+  const bay = (x, y) => BAY[(y & 3) * 4 + (x & 3)] / 16 - .5;
+  // cool weathered granite (contrasts cleanly with warm plaza paving) + carved ruin limestone + muted natural moss
+  const GRANITE = ["#2c2934", "#4b4855", "#726e7b", "#9e9aa5", "#ccc8c2"].map(hex2);
+  const RUIN    = ["#353034", "#5c544d", "#867e72", "#b3aa9a", "#dcd3c1"].map(hex2);
+  const MOSS    = ["#1c3a22", "#2d5a2b", "#457d34", "#6ea447"].map(hex2);
+  const INKRGB  = hex2(INK);
+  // 6 distinct chunky boulder & broken-ruin cluster archetypes (all solidly fill the r = 12 art-px collision circle)
+  const ARCHS = [
+    // 0 (SW): broad twin-boulder outcrop with flat sunlit upper ledges & low chipped ruin slab on SE
+    [
+      { kind: "rock", cx: -3.2, cy: -3.4, rx: 7.4, ry: 6.4, h: 9.2, flat: .62, ang: -.16, pal: 0, moss: 1 },
+      { kind: "rock", cx:  4.8, cy: -3.8, rx: 6.4, ry: 5.8, h: 8.0, flat: .55, ang:  .26, pal: 0, moss: 0 },
+      { kind: "rock", cx: -7.0, cy:  2.2, rx: 5.8, ry: 5.8, h: 6.0, flat: .54, ang:  .14, pal: 0, moss: 1 },
+      { kind: "rock", cx:  6.4, cy:  1.6, rx: 5.8, ry: 5.6, h: 5.6, flat: .58, ang: -.22, pal: 0, moss: 0 },
+      { kind: "rock", cx: -3.4, cy:  6.8, rx: 6.2, ry: 5.0, h: 4.8, flat: .58, ang:  .10, pal: 0, moss: 0 },
+      { kind: "ruin", cx:  3.4, cy:  6.4, hw: 5.6, hh: 4.4, h: 4.4, ang: -.18, chip: 1, tx: -.08, ty: -.05, pal: 1, moss: 0 },
+    ],
+    // 1 (W): broken ancient carved square pillar stub braced by chunky dark granite boulders
+    [
+      { kind: "rock", cx: -6.0, cy: -4.0, rx: 6.0, ry: 5.6, h: 7.0, flat: .52, ang:  .20, pal: 0, moss: 1 },
+      { kind: "rock", cx:  5.8, cy: -3.8, rx: 5.8, ry: 5.4, h: 6.6, flat: .56, ang: -.16, pal: 0, moss: 0 },
+      { kind: "ruin", cx:  0.0, cy: -2.0, hw: 6.0, hh: 5.6, h: 9.8, ang:  .08, chip: -1, tx: -.12, ty: .08, pal: 1, moss: 1 },
+      { kind: "rock", cx: -6.8, cy:  3.2, rx: 5.6, ry: 5.4, h: 5.2, flat: .54, ang: -.14, pal: 0, moss: 0 },
+      { kind: "rock", cx:  6.6, cy:  3.0, rx: 5.6, ry: 5.4, h: 4.8, flat: .50, ang:  .22, pal: 0, moss: 1 },
+      { kind: "rock", cx: -0.2, cy:  7.0, rx: 6.8, ry: 4.8, h: 4.2, flat: .62, ang:  .04, pal: 0, moss: 0 },
+    ],
+    // 2 (NW): heavy stepped granite shelf leaning slightly right + clustered shoulder boulders
+    [
+      { kind: "rock", cx:  1.6, cy: -3.8, rx: 7.6, ry: 6.4, h: 9.6, flat: .50, ang:  .22, pal: 0, moss: 1 },
+      { kind: "rock", cx: -6.2, cy: -2.8, rx: 6.2, ry: 6.0, h: 7.4, flat: .62, ang: -.20, pal: 0, moss: 1 },
+      { kind: "rock", cx:  6.8, cy:  1.2, rx: 5.6, ry: 5.8, h: 6.2, flat: .55, ang:  .14, pal: 0, moss: 0 },
+      { kind: "rock", cx: -6.0, cy:  4.4, rx: 5.8, ry: 5.2, h: 5.0, flat: .58, ang:  .18, pal: 0, moss: 0 },
+      { kind: "rock", cx:  3.6, cy:  6.6, rx: 6.0, ry: 4.8, h: 4.8, flat: .56, ang: -.14, pal: 0, moss: 0 },
+      { kind: "rock", cx: -1.4, cy:  7.2, rx: 5.4, ry: 4.6, h: 4.0, flat: .64, ang:  .06, pal: 0, moss: 1 },
+    ],
+    // 3 (NE): fallen carved ruin lintel block wedged across a nest of broad boulders
+    [
+      { kind: "rock", cx: -4.2, cy: -4.6, rx: 6.6, ry: 5.8, h: 8.8, flat: .56, ang: -.22, pal: 0, moss: 1 },
+      { kind: "rock", cx:  4.8, cy: -4.4, rx: 6.2, ry: 5.6, h: 7.8, flat: .58, ang:  .18, pal: 0, moss: 0 },
+      { kind: "rock", cx: -7.0, cy:  2.0, rx: 5.6, ry: 5.6, h: 5.8, flat: .54, ang:  .12, pal: 0, moss: 0 },
+      { kind: "rock", cx:  6.8, cy:  2.2, rx: 5.6, ry: 5.6, h: 5.4, flat: .52, ang: -.20, pal: 0, moss: 1 },
+      { kind: "ruin", cx:  0.4, cy:  2.2, hw: 7.0, hh: 4.8, h: 6.8, ang: -.24, chip: 1, tx: .10, ty: -.06, pal: 1, moss: 1 },
+      { kind: "rock", cx: -2.6, cy:  7.2, rx: 5.6, ry: 4.6, h: 4.2, flat: .60, ang:  .10, pal: 0, moss: 0 },
+      { kind: "rock", cx:  3.8, cy:  7.0, rx: 5.2, ry: 4.6, h: 4.0, flat: .56, ang: -.08, pal: 0, moss: 0 },
+    ],
+    // 4 (E): broad tiered cairn — flat-topped weathered boulders & carved ruin cornerstone
+    [
+      { kind: "rock", cx:  0.2, cy: -4.6, rx: 7.4, ry: 5.8, h: 8.6, flat: .72, ang:  .05, pal: 0, moss: 1 },
+      { kind: "ruin", cx: -5.4, cy: -0.8, hw: 5.6, hh: 5.4, h: 7.0, ang:  .16, chip: -1, tx: -.08, ty: .06, pal: 1, moss: 1 },
+      { kind: "rock", cx:  6.2, cy: -0.6, rx: 6.0, ry: 5.8, h: 7.2, flat: .64, ang: -.14, pal: 0, moss: 0 },
+      { kind: "rock", cx: -5.0, cy:  5.6, rx: 5.8, ry: 5.2, h: 4.8, flat: .62, ang:  .20, pal: 0, moss: 0 },
+      { kind: "rock", cx:  5.0, cy:  5.8, rx: 5.8, ry: 5.0, h: 5.2, flat: .64, ang: -.18, pal: 0, moss: 1 },
+      { kind: "rock", cx:  0.2, cy:  7.0, rx: 5.8, ry: 4.6, h: 4.2, flat: .68, ang:  .04, pal: 0, moss: 0 },
+    ],
+    // 5 (SE): split twin boulders divided by a dark crevice + chipped ruin block in front
+    [
+      { kind: "rock", cx: -4.8, cy: -3.2, rx: 6.4, ry: 6.4, h: 9.2, flat: .54, ang: -.14, pal: 0, moss: 1 },
+      { kind: "rock", cx:  4.8, cy: -3.0, rx: 6.4, ry: 6.2, h: 8.6, flat: .56, ang:  .16, pal: 0, moss: 0 },
+      { kind: "rock", cx: -6.8, cy:  3.4, rx: 5.6, ry: 5.4, h: 5.4, flat: .56, ang:  .18, pal: 0, moss: 1 },
+      { kind: "rock", cx:  6.8, cy:  3.4, rx: 5.6, ry: 5.4, h: 5.2, flat: .54, ang: -.16, pal: 0, moss: 0 },
+      { kind: "ruin", cx: -0.2, cy:  6.4, hw: 6.0, hh: 4.4, h: 5.0, ang:  .12, chip: 1, tx: -.09, ty: .05, pal: 1, moss: 0 },
+      { kind: "rock", cx:  0.0, cy: -6.0, rx: 5.2, ry: 4.6, h: 6.2, flat: .54, ang:  .04, pal: 0, moss: 1 },
+    ],
+  ];
+
+  // deterministic tiny value noise for rock grain & moss organic shapes
+  const hash2 = (x, y, s) => { const n = Math.sin(x * 127.1 + y * 311.7 + s * 74.7) * 43758.5453; return n - Math.floor(n); };
+  const snoise = (x, y, s) => {
+    const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy;
+    const ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
+    const a = hash2(ix, iy, s), b = hash2(ix + 1, iy, s), c = hash2(ix, iy + 1, s), d = hash2(ix + 1, iy + 1, s);
+    return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
+  };
+
+  rockArt = OBST.map((o, idx) => {
+    let rs = 9137 + idx * 7919;
+    const rr = () => (rs = (rs * 16807) % 2147483647) / 2147483647;
+    const stones = ARCHS[idx % ARCHS.length].map((st, si) => Object.assign({ p1: rr() * 6.283, p2: rr() * 6.283, sseed: idx * 31 + si * 7 + 3 }, st));
+    // solid low stone bed filling the core circle (r <= 11.1) so the footprint tightly matches OBST r = 24 world px
+    const bed = { kind: "rock", cx: 0, cy: 0, rx: 11.2, ry: 11.0, h: 3.0, flat: .70, ang: rr() * 3.14, p1: rr() * 6.283, p2: rr() * 6.283, pal: 0, moss: 0, sseed: idx * 31 + 99 };
+    const allStones = [bed, ...stones];
+
+    // ground footprint heightfield (u, v in [-16..16]) for cast shadow & footprint mask
+    const G = 33, GO = 16;
+    const groundH = new Float32Array(G * G);
+
+    // screen-space Z-buffered pixel attributes for upper canvas
+    const NPIX = CW * CH;
+    const pixDepth = new Float32Array(NPIX).fill(-1e9);
+    const pixStone = new Int16Array(NPIX).fill(-1);
+    const pixPal   = new Uint8Array(NPIX);
+    const pixShade = new Uint8Array(NPIX);
+    const pixTop   = new Uint8Array(NPIX);
+    const pixMoss  = new Uint8Array(NPIX);
+    const pixZ     = new Float32Array(NPIX);
+
+    // evaluate height of one stone at ground (u, v)
+    const stoneH = (st, u, v) => {
+      // keep ground footprint tightly aligned to the r = 12 art-px collision circle (with subtle natural crag)
+      const gr = Math.hypot(u, v);
+      const ga = Math.atan2(v, u);
+      const maxR = 11.55 + 0.42 * Math.cos(3 * ga + idx * 1.7) + 0.28 * Math.sin(5 * ga - idx * 2.3);
+      if (gr > maxR) return 0;
+      const ca = Math.cos(-st.ang), sa = Math.sin(-st.ang);
+      const du = u - st.cx, dv = v - st.cy;
+      const lu = du * ca - dv * sa, lv = du * sa + dv * ca;
+      let z = 0;
+      if (st.kind === "ruin") {
+        const dx = Math.abs(lu) / st.hw, dy = Math.abs(lv) / st.hh;
+        const chipW = (snoise(u * .55, v * .55, st.sseed) - .5) * .12;
+        if (dx > 1 + chipW || dy > 1 + chipW || dx + dy > 1.84 + chipW) return 0;
+        z = st.h + lu * st.tx + lv * st.ty;
+        // diagonal broken step on one corner of the carved ruin stone
+        if (lu * st.chip + lv * .55 > st.hw * .50) z -= 1.9;
+        const edge = Math.max(dx, dy);
+        if (edge > .84) z -= (edge - .84) * 3.2;
+        z += (snoise(u * .7, v * .7, st.sseed + 5) - .5) * .45;
+      } else {
+        const nx = lu / st.rx, ny = lv / st.ry;
+        const a = Math.atan2(ny, nx);
+        const rad = 1 + .10 * Math.cos(3 * a + st.p1) + .06 * Math.cos(5 * a + st.p2);
+        const q = Math.hypot(nx, ny) / rad;
+        if (q > 1) return 0;
+        const t = 1 - q;
+        // broad flat-ish beveled plateau so boulders look chunky and grounded rather than conical spikes
+        const prof = Math.min(1, Math.pow(Math.max(0, t), .34) * (1.06 + st.flat * .45));
+        z = st.h * prof;
+        // subtle planar facets across the boulder top
+        z += (Math.sin(lu * .52 + st.p1) * .42 + Math.cos(lv * .56 + st.p2) * .36) * Math.min(1, t * 2.0) * .72;
+      }
+      if (gr > maxR - 1.1) z *= Math.max(.28, (maxR - gr) / 1.1);
+      return Math.max(0, z);
+    };
+
+    // light vector from upper-left & above (matches trees, castles, sprites)
+    const lx = -.58, ly = -.54, lz = .61;
+
+    // rasterize each stone into the 3/4 orthographic Z-buffer (depth = v + z)
+    for (let si = 0; si < allStones.length; si++) {
+      const st = allStones[si];
+      const hm = new Float32Array(G * G);
+      for (let gv = 0; gv < G; gv++) for (let gu = 0; gu < G; gu++) {
+        const u = gu - GO, v = gv - GO;
+        const h = stoneH(st, u, v);
+        hm[gv * G + gu] = h;
+        if (h > groundH[gv * G + gu]) groundH[gv * G + gu] = h;
+      }
+      for (let gv = 1; gv < G - 1; gv++) for (let gu = 1; gu < G - 1; gu++) {
+        const hHere = hm[gv * G + gu];
+        if (hHere <= .25) continue;
+        const u = gu - GO, v = gv - GO;
+        const gx = (hm[gv * G + gu + 1] - hm[gv * G + gu - 1]) * .5;
+        const gy = (hm[(gv + 1) * G + gu] - hm[(gv - 1) * G + gu]) * .5;
+        const zTop = Math.max(1, Math.round(hHere));
+        const px = AX + u;
+        if (px < 1 || px >= CW - 1) continue;
+
+        // top-surface normal lighting
+        const nLen = Math.hypot(-gx, -gy, 1.38) || 1;
+        const ndl = ((-gx) * lx + (-gy) * ly + 1.38 * lz) / nLen;
+        const grain = (snoise(u * .62, v * .62, st.sseed + 11) - .5) * .14;
+
+        // restrained moss accents tucked onto shoulders/crevices (stone remains ~85% dominant)
+        const mNoise = st.moss ? snoise((u - st.cx) * .42 + idx * 3.7, (v - st.cy) * .42 + 2.1, st.sseed + 19) : 0;
+        const radF = Math.hypot((u - st.cx) / (st.rx || st.hw), (v - st.cy) / (st.ry || st.hh));
+        const isMossTop = st.moss && mNoise > .71 && radF > .28 && (v - st.cy) > -(st.ry || st.hh) * .55 && zTop >= 3;
+
+        for (let z = 0; z <= zTop; z++) {
+          const py = AY + v - z;
+          if (py < 1 || py >= CH - 1) continue;
+          const depth = v + z + (si === 0 ? -.5 : 0);
+          const pidx = py * CW + px;
+          if (depth < pixDepth[pidx]) continue;
+
+          const isTop = z === zTop;
+          let sh;
+          if (isTop) {
+            // sunlit upper-left top plane with 4x4 Bayer dithering & crisp bevel highlight
+            let lit = ndl * .98 + .15 + grain;
+            const ulRim = hm[(gv - 1) * G + gu] < hHere - .85 || hm[gv * G + gu - 1] < hHere - .85;
+            const drRim = hm[(gv + 1) * G + gu] < hHere - 1.0 || hm[gv * G + gu + 1] < hHere - 1.0;
+            if (ulRim) lit += .28;
+            if (drRim && !ulRim) lit -= .10;
+            if (st.kind === "ruin" && ulRim) lit += .14;
+            sh = Math.max(2, Math.min(4, Math.floor(lit * 4.1 + bay(px, py) * .60)));
+          } else {
+            // steep shaded front / side cliff face (clearly darker than top face for crisp 3D read)
+            const hx = st.kind === "ruin" ? (u - st.cx) / (st.hw + .5) : (u - st.cx) / (st.rx + .5);
+            let cliff = .30 - hx * .24 + (z / (zTop + 1)) * .15 + grain * .6;
+            if (st.kind === "ruin") {
+              const row = Math.floor(z / 3), rowOff = (row & 1) ? 2 : 0;
+              if (z % 3 === 0) cliff -= .22;
+              else if ((((u + 32 + rowOff) % 5) === 0)) cliff -= .16;
+            } else {
+              const crack = snoise(u * .85 + z * .22, z * .45, st.sseed + 27);
+              if (crack < .22) cliff -= .22;
+            }
+            if (z === 0) cliff = 0; // grounded dark footing line
+            sh = Math.max(0, Math.min(2, Math.floor(cliff * 3.0 + bay(px, py) * .50)));
+            if (z === 0) sh = 0;
+          }
+
+          // moss spills 1 px over the shoulder lip onto the front face
+          const mossHere = isMossTop && (isTop || z === zTop - 1);
+          pixDepth[pidx] = depth;
+          pixStone[pidx] = si;
+          pixPal[pidx]   = st.pal;
+          pixShade[pidx] = sh;
+          pixTop[pidx]   = isTop ? 1 : 0;
+          pixMoss[pidx]  = mossHere ? (isTop ? (ndl > .60 ? 3 : 2) : 1) : 0;
+          pixZ[pidx]     = z;
+        }
+      }
+    }
+
+    // ---- compose upper canvas: boulders, inter-stone crevice seams, small grass tufts, 1-px INK outline ----
+    const upper = document.createElement("canvas"); upper.width = CW; upper.height = CH;
+    const ug = upper.getContext("2d");
+    const uImg = ug.createImageData(CW, CH), ud = uImg.data;
+    const putU = (x, y, rgb) => {
+      if (x < 0 || y < 0 || x >= CW || y >= CH) return;
+      const i = (y * CW + x) * 4;
+      ud[i] = rgb[0]; ud[i + 1] = rgb[1]; ud[i + 2] = rgb[2]; ud[i + 3] = 255;
+    };
+
+    for (let y = 1; y < CH - 1; y++) for (let x = 1; x < CW - 1; x++) {
+      const i = y * CW + x;
+      if (pixStone[i] < 0) continue;
+      // crisp inter-stone crevice separation where a front boulder overlaps a rear boulder
+      let seam = 0;
+      const d0 = pixDepth[i], s0 = pixStone[i];
+      for (const [dx, dy] of [[0, 1], [1, 0], [0, -1], [-1, 0]]) {
+        const ni = (y + dy) * CW + (x + dx);
+        if (pixStone[ni] >= 0 && pixStone[ni] !== s0 && pixDepth[ni] > d0 + .5) {
+          seam = Math.max(seam, pixDepth[ni] - d0 > 2.6 ? 2 : 1);
+        }
+      }
+      if (seam === 2) {
+        putU(x, y, INKRGB);
+      } else if (pixMoss[i] > 0) {
+        const ms = Math.max(0, pixMoss[i] - (seam ? 1 : 0));
+        putU(x, y, MOSS[ms]);
+      } else {
+        const pal = pixPal[i] === 1 ? RUIN : GRANITE;
+        const sh = Math.max(0, pixShade[i] - (seam ? 1 : 0));
+        putU(x, y, pal[sh]);
+      }
+    }
+
+    // 2-3 small grass tufts tucked into lower base & crevice seams
+    const tuftSpots = [];
+    for (let y = 10; y < CH - 3; y++) for (let x = 4; x < CW - 4; x++) {
+      const i = y * CW + x;
+      if (pixStone[i] < 0) continue;
+      const u = x - AX, v = y - AY;
+      const belowEmpty = pixStone[(y + 1) * CW + x] < 0 && v > 5;
+      const seamSpot = pixTop[i] && v > -3 && pixStone[(y + 1) * CW + x] >= 0 && pixStone[(y + 1) * CW + x] !== pixStone[i];
+      if ((belowEmpty || seamSpot) && Math.abs(u) < 10) tuftSpots.push([x, y]);
+    }
+    for (let k = tuftSpots.length - 1; k > 0; k--) { const j = (rr() * (k + 1)) | 0; [tuftSpots[k], tuftSpots[j]] = [tuftSpots[j], tuftSpots[k]]; }
+    const placedTufts = [];
+    for (const [tx, ty] of tuftSpots) {
+      if (placedTufts.length >= 3) break;
+      if (placedTufts.some(([px0, py0]) => Math.hypot(px0 - tx, py0 - ty) < 7)) continue;
+      placedTufts.push([tx, ty]);
+      putU(tx, ty, MOSS[0]);
+      putU(tx - 1, ty - 1, MOSS[1]); putU(tx, ty - 1, MOSS[2]); putU(tx + 1, ty - 1, MOSS[1]);
+      putU(tx - 1, ty - 2, MOSS[2]); putU(tx + 1, ty - 2, MOSS[3]);
+    }
+
+    // 4-connected 1-art-pixel INK outline around the entire solid rock cluster
+    const solidU = new Uint8Array(NPIX);
+    for (let i = 0; i < NPIX; i++) solidU[i] = ud[i * 4 + 3] > 200 ? 1 : 0;
+    for (let y = 1; y < CH - 1; y++) for (let x = 1; x < CW - 1; x++) {
+      const i = y * CW + x;
+      if (solidU[i]) continue;
+      if (solidU[i - 1] || solidU[i + 1] || solidU[i - CW] || solidU[i + CW]) putU(x, y, INKRGB);
+    }
+    ug.putImageData(uImg, 0, 0);
+
+    // ---- compose base canvas: height-projected cast shadow, paving cracks & scattered pebbles ----
+    const base = document.createElement("canvas"); base.width = CW; base.height = CH;
+    const bg = base.getContext("2d");
+
+    // 1. project 3D heightfield onto the plaza paving toward the lower-right (opposite upper-left light)
+    const shMap = new Float32Array(NPIX);
+    for (let gv = 0; gv < G; gv++) for (let gu = 0; gu < G; gu++) {
+      const h = groundH[gv * G + gu];
+      if (h <= .2) continue;
+      const u = gu - GO, v = gv - GO;
+      for (let dv = -1; dv <= 1; dv++) for (let du = -1; du <= 1; du++) {
+        const sx = AX + u + du, sy = AY + v + dv;
+        if (sx >= 0 && sy >= 0 && sx < CW && sy < CH) shMap[sy * CW + sx] = Math.max(shMap[sy * CW + sx], .58);
+      }
+      const steps = Math.ceil(h * 1.25);
+      for (let s = 1; s <= steps; s++) {
+        const t = s / 1.25;
+        const sx = Math.round(AX + u + t * .64), sy = Math.round(AY + v + t * .38);
+        if (sx < 0 || sy < 0 || sx >= CW || sy >= CH) continue;
+        const fall = Math.max(.24, 1 - (t / (h + 2.2)) * .52);
+        const si0 = sy * CW + sx;
+        if (fall > shMap[si0]) shMap[si0] = fall;
+      }
+    }
+    for (let y = 0; y < CH; y++) for (let x = 0; x < CW; x++) {
+      const v = shMap[y * CW + x];
+      if (v <= 0) continue;
+      const b = BAY[(y & 3) * 4 + (x & 3)] / 16;
+      if (v > .66 || (v > .40 && b < .74)) {
+        bg.fillStyle = "rgba(24,20,30,.36)";
+        bg.fillRect(x, y, 1, 1);
+      } else if (v > .20 && b < .58) {
+        bg.fillStyle = "rgba(24,20,30,.18)";
+        bg.fillRect(x, y, 1, 1);
+      }
+    }
+
+    // 2. flagstone cracks radiating gently from the outcrop base onto the paving
+    const nCracks = 4 + (idx % 3);
+    for (let k = 0; k < nCracks; k++) {
+      const a = (k / nCracks) * Math.PI * 2 + rr() * .7 + idx * .4;
+      const len = 3 + (rr() * 3 | 0);
+      let cx0 = AX + Math.cos(a) * 11.6, cy0 = AY + Math.sin(a) * 11.6;
+      for (let s = 0; s < len; s++) {
+        const rx0 = Math.round(cx0), ry0 = Math.round(cy0);
+        if (rx0 >= 1 && ry0 >= 1 && rx0 < CW - 1 && ry0 < CH - 1) {
+          bg.fillStyle = "rgba(62,56,50,.72)";
+          bg.fillRect(rx0, ry0, 1, 1);
+          if (s < len - 1 && rr() < .5) {
+            bg.fillStyle = "rgba(224,216,202,.32)";
+            bg.fillRect(rx0 - 1, ry0 - 1, 1, 1);
+          }
+        }
+        cx0 += Math.cos(a + (rr() - .5) * .65);
+        cy0 += Math.sin(a + (rr() - .5) * .65);
+      }
+    }
+
+    // 3. scattered pebbles & stone chips hugging the paving around the perimeter
+    const nPeb = 7 + (idx % 3);
+    for (let k = 0; k < nPeb; k++) {
+      const a = (k / nPeb) * Math.PI * 2 + (rr() - .5) * .55;
+      const dist = 12.7 + rr() * 2.8;
+      const px0 = Math.round(AX + Math.cos(a) * dist), py0 = Math.round(AY + Math.sin(a) * dist);
+      if (px0 < 2 || py0 < 2 || px0 >= CW - 2 || py0 >= CH - 2) continue;
+      const big = rr() < .42;
+      bg.fillStyle = "rgba(22,18,30,.28)";
+      bg.fillRect(px0 + (big ? 1 : 0), py0 + 1, big ? 2 : 1, 1);
+      if (big) {
+        bg.fillStyle = "#3e3a36"; bg.fillRect(px0, py0, 2, 2);
+        bg.fillStyle = rr() < .5 ? "#8f877a" : "#7d7985"; bg.fillRect(px0, py0, 2, 1);
+        bg.fillStyle = "#b8ae9e"; bg.fillRect(px0, py0, 1, 1);
+      } else {
+        bg.fillStyle = "#494653"; bg.fillRect(px0, py0, 1, 1);
+        if (rr() < .65) { bg.fillStyle = "#9a969f"; bg.fillRect(px0, py0 - 1, 1, 1); }
+      }
+    }
+
+    const dx = snap(o.x) - AX * P, dy = snap(o.y) - AY * P;
+    return { base, upper, dx, dy, w: CW * P, h: CH * P, sortY: o.y };
+  });
+  rockOrder = [...rockArt].sort((a, b) => a.sortY - b.sortY);
+}
+
 function pbar(x, y, w, f, h = 2) { // pixel hp bar, h in art pixels
   ctx.fillStyle = INK; ctx.fillRect(x - w / 2 - P, y - P, w + 2 * P, h * P + 2 * P);
   ctx.fillStyle = "#3b2a22"; ctx.fillRect(x - w / 2, y, w, h * P);
@@ -3364,7 +3736,7 @@ function draw() {
   ctx.setTransform(scale, 0, 0, scale, ox, oy);
   ctx.imageSmoothingEnabled = false;
   if (shake > .2) { ctx.translate(Math.round((Math.random() - .5) * shake / P) * P, Math.round((Math.random() - .5) * shake / P) * P); }
-  if (!terrain) { buildTerrain(); buildAtlas(); buildCastles(); }
+  if (!terrain) { buildTerrain(); buildAtlas(); buildCastles(); buildRocks(); }
   ctx.drawImage(terrain, 0, 0, W, H);
   // fallen teams' land: a checkered grey veil
   for (let i = 0; i < N; i++) {
@@ -3424,8 +3796,8 @@ function draw() {
     if (b.id === PLAYER) label("나", b.x, top - 6, 20);
   }
 
-  // plaza rocks (placeholder art)
-  for (const o of OBST) { ctx.fillStyle = INK; ctx.beginPath(); ctx.arc(o.x, o.y, o.r + P, 0, 7); ctx.fill(); ctx.fillStyle = "#8a8478"; ctx.beginPath(); ctx.arc(o.x, o.y, o.r, 0, 7); ctx.fill(); }
+  // plaza rock bases (cast shadow, paving cracks, scattered pebbles) under ground spells and units
+  for (const rk of rockArt) ctx.drawImage(rk.base, rk.dx, rk.dy, rk.w, rk.h);
   // spells on the ground go under everyone
   for (const f of fx) { if (f.kind === "storm") drawStorm(f, 0); else if (f.kind === "stasis") drawFrost(f, 0); else if (f.kind === "firepit") drawFirePit(f); }
   ctx.globalAlpha = 1;
@@ -3498,7 +3870,12 @@ function draw() {
   ctx.globalAlpha = 1;
   ctx.fillStyle = "rgba(20,30,10,.35)";
   for (const u of vis) { const w = Math.max(3, Math.round(u.t.r * .9 / P)) * P; ctx.fillRect(u.x - w, u.y + u.t.r - P, w * 2, 2 * P); }
+  let ri = 0;
   for (const u of vis) {
+    while (ri < rockOrder.length && rockOrder[ri].sortY <= u.y) {
+      const rk = rockOrder[ri++];
+      ctx.drawImage(rk.upper, rk.dx, rk.dy, rk.w, rk.h);
+    }
     if (u.t.strat) { // gold summoning circle under strategic units
       ctx.fillStyle = "#f7cd4a";
       for (let k = 0; k < 16; k++) { const a = k / 16 * Math.PI * 2 + time; ctx.fillRect(u.x + Math.cos(a) * (u.t.r + 8) - P, u.y + u.t.r * .6 + Math.sin(a) * (u.t.r + 8) * .45 - P, 2 * P, 2 * P); }
@@ -3534,6 +3911,10 @@ function draw() {
       }
       ctx.globalAlpha = 1;
     }
+  }
+  while (ri < rockOrder.length) {
+    const rk = rockOrder[ri++];
+    ctx.drawImage(rk.upper, rk.dx, rk.dy, rk.w, rk.h);
   }
 
   // cleric souls: translucent team-tinted spirits hovering and fading out cleanly
