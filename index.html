@@ -357,6 +357,7 @@ const CHARGE_REACH = 10; // the charge tramples anything within this of the hors
 const CHARGE_BACKUP = 140, CHARGE_MIN = 80, CHARGE_SPD = 520, CHARGE_PATH = 15, CHARGE_HIT = 70, CHARGE_W = 14;
 const POWER_DMG = 15, TRAMPLE_PUSH = 34, LANCE_RANGE = 80, RALLY_R = 130, RALLY_DUR = 3, RALLY_SPD = .6;
 // what a knight charges first: the backline that wins fights
+const CHARGE_HOLD = 40, LANCE_HOLD = 60, CHARGE_CLUMP = 70, FOLLOW_R = 130, FOLLOW_DUR = 2.5, SQ_PUSH = .5;
 const CHARGE_PRI = { star: 6, hex: 6, dia: 5, snipe: 5, heal: 4, necro: 4, smith: 3, cav: 3, tri: 2, zerk: 2, sq: 1 }; // sprites drawn bigger than their art      // siege shell splash vs units
 let frosts = [];
 // knight charge lanes: for a moment after a charge, enemies are kept out of the trampled strip so allies can pour through
@@ -691,18 +692,15 @@ function chargeStep(u, dt) {
   u.x = nx; u.y = ny; c.left -= step; u.mv = true; u.face = c.dx >= 0 ? 1 : -1;
   if (fx.length < 400 && Math.random() < .6) fx.push({ kind: "dust", x: u.x - c.dx * 14, y: u.y + u.t.r - 4, life: .45, dx: c.dx, dy: c.dy, seed: Math.random() * 99 });
   const bonus = hasUU(tm, "cav", "power") ? POWER_DMG : 0;
-  let block = null;
   near(u.x, u.y, u.t.r + CHARGE_W + 20, o => {
     if (!o.alive || o.team === u.team || c.hit.has(o) || Math.hypot(o.x - u.x, o.y - u.y) > u.t.r + o.t.r + CHARGE_REACH) return;
-    if (o.t.taunt && !block) { block = o; return; }
     c.hit.add(o); hit(u, o, CHARGE_PATH + bonus, false, true);
     // trampled: thrown aside, away from the line
     if (o.alive) { const side = (o.x - u.x) * -c.dy + (o.y - u.y) * c.dx >= 0 ? 1 : -1;
-      const px = o.x - c.dy * side * TRAMPLE_PUSH, py = o.y + c.dx * side * TRAMPLE_PUSH; if (!walled(o.x, o.y, px, py)) { o.x = px; o.y = py; } }
+      const push = TRAMPLE_PUSH * (o.type === "sq" ? SQ_PUSH : 1), px = o.x - c.dy * side * push, py = o.y + c.dx * side * push; if (!walled(o.x, o.y, px, py)) { o.x = px; o.y = py; } }
   });
   const end = target => { hit(u, target, CHARGE_HIT + bonus, false, true); shake = Math.max(shake, 3);
     fx.push({ kind: "chargehit", x: target.x, y: target.y, life: .35, color: tm.color, r: 22, dx: c.dx, dy: c.dy }); u.charge = null; u.cd = .5; };
-  if (block) return end(block);
   if (tg.alive && Math.hypot(tg.x - u.x, tg.y - u.y) < u.t.r + tg.t.r + 6) return end(tg);
   if (c.left <= 0) { if (tg.alive && Math.hypot(tg.x - u.x, tg.y - u.y) < u.t.r + tg.t.r + 30) end(tg); else u.charge = null; }
 }
@@ -889,16 +887,31 @@ function ability(u, dt) {
     fx.push(sfx);
   } else if (t.ability === "charge") {
     if (u.charge) return;
-    const tm = teams[u.team], reachR = t.castR + (hasUU(tm, "cav", "lance") ? LANCE_RANGE : 0);
-    let tg = null, ts = -1e9;
-    near(u.x, u.y, reachR, o => {
-      if (!o.alive || o.team === u.team || !CHARGE_PRI[o.type]) return;
+    const tm = teams[u.team], lance = hasUU(tm, "cav", "lance"), reachR = t.castR + (lance ? LANCE_RANGE : 0), holdR = reachR + (lance ? LANCE_HOLD : CHARGE_HOLD);
+    // only once the fight is on: a few of our own units already fighting around the knight or the target, so it doesn't land alone
+    const mates = (x, y) => { let m = 0; near(x, y, CHARGE_BACKUP, q => { if (q.alive && q.team === u.team && q !== u && Math.hypot(q.x - x, q.y - y) < CHARGE_BACKUP) m++; }); return m; };
+    if (mates(u.x, u.y) < 3) { u.ab = .3; return; }
+    // 1) casters (light armour) first: charge the best one in reach; if one is close but not yet in reach, save the charge for it
+    let tg = null, ts = -1e9, lightNear = false;
+    near(u.x, u.y, holdR, o => {
+      if (!o.alive || o.team === u.team || o.t.armor !== "light" || o.t.summon) return;
+      const d = Math.hypot(o.x - u.x, o.y - u.y);
+      if (d > holdR || walled(u.x, u.y, o.x, o.y)) return;
+      lightNear = true;
+      if (d < CHARGE_MIN || d > reachR) return;
+      const sc = (CHARGE_PRI[o.type] || 1) * 100 - d * .2;
+      if (sc > ts) { ts = sc; tg = o; }
+    });
+    // 2) no caster around: ride into the thickest crowd (most enemies on the line and around the end of it); heavy armour last
+    if (!tg && !lightNear) near(u.x, u.y, reachR, o => {
+      if (!o.alive || o.team === u.team || o.t.summon) return;
       const d = Math.hypot(o.x - u.x, o.y - u.y);
       if (d < CHARGE_MIN || d > reachR || walled(u.x, u.y, o.x, o.y)) return;
-      // only once the fight is on: some of our own units already close to the target, so the knight doesn't land alone
-      let mates = 0; near(o.x, o.y, CHARGE_BACKUP, q => { if (q.alive && q.team === u.team && q !== u && Math.hypot(q.x - o.x, q.y - o.y) < CHARGE_BACKUP) mates++; });
-      if (mates < 3) return;
-      const sc = CHARGE_PRI[o.type] * 100 - d * .2;
+      const ux = (o.x - u.x) / d, uy = (o.y - u.y) / d; let crowd = 0;
+      near((u.x + o.x) / 2, (u.y + o.y) / 2, d / 2 + CHARGE_CLUMP, q => { if (!q.alive || q.team === u.team) return;
+        const rx = q.x - u.x, ry = q.y - u.y, along = rx * ux + ry * uy;
+        if (along > 0 && along < d + CHARGE_CLUMP && (Math.abs(rx * -uy + ry * ux) < t.r + q.t.r + CHARGE_REACH || Math.hypot(q.x - o.x, q.y - o.y) < CHARGE_CLUMP)) crowd++; });
+      const sc = crowd * 100 - (o.t.armor === "heavy" ? 1e4 : 0) - d * .2;
       if (sc > ts) { ts = sc; tg = o; }
     });
     if (!tg) { u.ab = .3; return; } // nothing worth it: look again shortly
@@ -906,6 +919,8 @@ function ability(u, dt) {
     const d = Math.hypot(tg.x - u.x, tg.y - u.y);
     u.charge = { tgt: tg, dx: (tg.x - u.x) / d, dy: (tg.y - u.y) / d, left: d + 30, hit: new Set([tg]) };
     lanes = lanes.filter(l => time <= l.until);
+    // footmen and skeletons around the starting point pour in after the knight, down its lane
+    near(u.x, u.y, FOLLOW_R, o => { if (o.alive && o.team === u.team && (o.type === "basic" || o.type === "skel") && Math.hypot(o.x - u.x, o.y - u.y) < FOLLOW_R) { o.followT = time + FOLLOW_DUR; o.folX = tg.x; o.folY = tg.y; } });
     lanes.push({ team: u.team, tgt: tg, x: u.x, y: u.y, dx: u.charge.dx, dy: u.charge.dy, len: Math.max(0, d - tg.t.r - t.r - 12), // stops short of the target, so the knight still fights it
        w: t.r + CHARGE_REACH + LANE_PAD, born: time, until: time + (d + 30) / CHARGE_SPD + LANE_HOLD });
     // war horn (research): allies around the start point surge forward
@@ -1051,7 +1066,7 @@ function update(dt) {
       // leash: after arriving, only fight enemies near the rally point, then come back
       if (!reckless && !u.moving && Math.hypot(o.x - rx, o.y - ry) > LEASH + range) return;
       const d = Math.hypot(o.x - u.x, o.y - u.y) - o.t.r;
-      const pd = d - (t.prefStrat && o.t.strat ? 250 : 0) - (o.t.taunt && !t.prefStrat ? o.t.taunt : 0);
+      const pd = d - (t.prefStrat && o.t.armor === "light" ? 250 : 0) - (o.t.taunt && !t.prefStrat ? o.t.taunt : 0);
       if (pd < bp) { bp = pd; bd = d; best = o; }
     });
     if (t.ability) ability(u, dt);
@@ -1157,6 +1172,8 @@ function update(dt) {
       }
     }
     if (aiming) tx = ty = null;
+    // following a friendly knight's charge: keep running down the lane unless an enemy is already within reach
+    if (u.followT > time && !(best && bd <= reach)) { if (Math.hypot(u.folX - u.x, u.folY - u.y) < 20) u.followT = 0; else [tx, ty] = route(u.x, u.y, u.folX, u.folY); }
     if (u.team !== PLAYER) stormDodge(u, t, tx, ty, v => { tx = v[0]; ty = v[1]; });
     let vx = 0, vy = 0;
     if (tx !== null) {
@@ -3744,9 +3761,9 @@ function drawChain(f) {
 const popEl = document.getElementById("pop"), moneyEl = document.getElementById("money"), targetEl = document.getElementById("target");
 const btns = [...document.querySelectorAll(".buy")];
 const TIPS = { tri: "기본 원거리 유닛.",
-  sq: "탱커. 근처 적이 먼저 노림. 광역 피해 70% 감소.",
+  sq: "탱커. 근처 적이 먼저 노림. 광역 피해 70% 감소. 기사 돌격에 밀려나는 거리 절반.",
   dia: "1초 장전 후 지점 포격. 착탄 지점(반경 50, 경고 표시)의 모든 적에게 피해, 가장자리는 50%. 건물에 4.5배.",
-  snipe: "전략 유닛을 우선 조준. 쏘기 전 0.5초 멈춰 조준.",
+  snipe: "경장(마법사 계열)을 우선 조준. 쏘기 전 0.5초 멈춰 조준.",
   star: "적이 몰린 곳에 번개 폭풍 (4초, 반경 80, 초당 30). 쿨타임 6초. 중첩 안 됨.",
   hex: "적이 몰린 곳에 서리장 (4초, 반경 105). 안의 적은 이속 -50%, 받는 피해 +50%, 주는 피해 -40%. 전략 유닛은 면역.",
   zerk: "빠른 근접 돌격병. 주변 적에게 60% 광역 피해.",
@@ -3754,7 +3771,7 @@ const TIPS = { tri: "기본 원거리 유닛.",
   heal: "공격 없음. 주변 아군 2기를 초당 6 회복.",
   skelA: "강령술사가 소환하는 해골 궁수.",
   skelS: "해골 궁수와 함께 소환되는 해골 방패병. 적의 공격을 끌어당김.",
-  cav: "말 탄 중장갑 돌격병. 10초마다 거리 80~260의 주요 유닛에게 일직선 돌격 (폭풍술사·서리마녀 > 투석기·저격수 > 사제·강령술사 순). 경로의 적은 피해 15를 받고 옆으로 밀려남, 대상 피해 70. 돌격 경로에는 1초간 적이 못 들어옴. 방패병이 막으면 방패병이 대신 맞음. 일반 공격은 관통 (경장 3배, 돌격 피해엔 미적용). 맞을 때마다 피해 -5 (중장갑).",
+  cav: "말 탄 중장갑 돌격병. 10초마다 거리 80~260 안의 경장(마법사 계열)에게 일직선 돌격. 300 안에 경장이 있으면 돌격을 아꼈다가 닿는 순간 돌격, 경장이 없으면 적이 가장 몰린 곳으로 (중장갑은 마지막). 경로의 적은 피해 15를 받고 옆으로 밀려남, 대상 피해 70. 출발 지점 근처 병사·해골이 경로를 따라 돌입. 돌격 경로에는 1초간 적이 못 들어옴. 일반 공격은 관통 (경장 3배, 돌격 피해엔 미적용). 맞을 때마다 피해 -5 (중장갑).",
   smith: "8초마다 주변 아군 2기에게 공격 1회를 막는 보호막. 지속 피해(폭풍 등)는 못 막음.",
   atk: "모든 유닛 일반 공격 피해 +15%. 스킬 피해는 제외. 최대 5단계.",
   def: "모든 유닛이 받는 일반 공격 피해 -10%, 성·수호탑 -8%. 스킬 피해는 제외. 최대 5단계.",
