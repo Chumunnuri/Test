@@ -296,7 +296,7 @@ const TYPES = {
   basic: { shape: "circle",   r: 6,  hp: 30,  dmg: 6,  cd: 0.8, range: 0,   speed: 78, cost: 0,  reward: 1,  baseMul: 1, proj: false },
   tri:   { shape: "triangle", r: 10, hp: 70,  dmg: 13, cd: 1.0, range: 150, speed: 62, cost: 30, reward: 8,  baseMul: 1, proj: true },
   sq:    { shape: "square",   r: 24, hp: 380, dmg: 18, cd: 1.0, range: 0,   speed: 73, cost: 60, reward: 15, baseMul: 1, proj: false, taunt: 70, aoeRes: .3 },
-  dia:   { shape: "diamond",  r: 17, hp: 110, dmg: 20, cd: 1.6, range: 240, speed: 42, cost: 80, reward: 15, baseMul: 4.5, proj: true },
+  dia:   { shape: "diamond",  r: 17, hp: 110, dmg: 50, cd: 4.0, range: 240, speed: 42, cost: 80, reward: 15, baseMul: 4.5, proj: true },
   // counter unit: very long range, huge bonus damage vs strategic units
   snipe: { shape: "reticle",  r: 10, hp: 80,  dmg: 18, cd: 2.0, range: 261, speed: 50, cost: 150, reward: 40, baseMul: .5, proj: true, prefStrat: true },
   // strategic weapons: expensive, max 2 each per team, special abilities
@@ -350,7 +350,7 @@ const atkMul = (a, v) => DMG_TABLE[(a.t && a.t.atk) || "normal"][v.t.armor || "n
 let CLUMP_STEP = .05, CLUMP_MAX = 1;      // nova: +5% damage per enemy caught, up to double
 let SPLASH_R = 55, SPLASH_MUL = .6;
 // catapult: 1 s windup, then a slow lobbed stone at a fixed ground point (marked until it lands); everything inside is hit
-const CATA_QUICK = .5, FIRE_DUR = 5, FIRE_DPS = 3, FIRE_R = 50, PLATE = 3;
+const CATA_QUICK = .5, CATA_RELOAD = .75, FIRE_DUR = 5, FIRE_DPS = 3, FIRE_R = 50, PLATE = 3;
 let CATA_AIM = 1, CATA_R = 50, SHELL_SPD = 140, CATA_FALL = .5; // damage falls to 50% at the rim
 const SPR_SC = {};
 const CHARGE_REACH = 10; // the charge tramples anything within this of the horse's body (was 4)
@@ -489,10 +489,10 @@ const UNIT_UPG = {
   hex: [{ id: "stun", name: "순간 빙결", cost: 180, desc: "시전할 때 범위 안의 적 1초 기절." },
         { id: "grow", name: "번지는 서리", cost: 160, desc: "지속 +1.5초, 범위가 점점 커져 반경 1.5배까지." },
         { id: "ice", name: "얼음 방패", cost: 200, desc: "체력 20% 아래로 떨어지면 5초간 스스로 빙결해 무적. 쿨타임 60초." }],
-  cav: [{ id: "stun", name: "충격 돌격", cost: 180, desc: "돌격이 끝난 지점 반경 60의 적 1.5초 기절 (전략 유닛 제외)." },
+  cav: [{ id: "stun", name: "충격 돌격", cost: 180, desc: "돌격이 끝난 지점 반경 60의 적 1.5초 기절. 폭풍 시전 중인 폭풍술사는 폭풍이 취소됨." },
         { id: "lance", name: "긴 돌격", cost: 160, desc: "돌격 사거리 260 → 340." },
         { id: "rally", name: "돌격 나팔", cost: 200, desc: "돌격할 때 출발 지점 주변 아군 이동속도 +60%, 3초." }],
-  dia: [{ id: "quick", name: "빠른 장전", cost: 140, desc: "장전 1 → 0.5초." },
+  dia: [{ id: "quick", name: "빠른 장전", cost: 140, desc: "조준 1 → 0.5초, 재장전 4 → 3초." },
         { id: "fire", name: "불구덩이", cost: 200, desc: "착탄 지점에 5초간 불구덩이 (반경 50), 매초 피해 3." },
         { id: "plate", name: "보강 목재", cost: 140, desc: "받는 피해 -3." }],
   zerk: [{ id: "reach", name: "넓은 휘두르기", cost: 140, desc: "광역 공격 범위 +25%." },
@@ -697,7 +697,7 @@ function chargeStep(u, dt) {
   if (fx.length < 400 && Math.random() < .6) fx.push({ kind: "dust", x: u.x - c.dx * 14, y: u.y + u.t.r - 4, life: .45, dx: c.dx, dy: c.dy, seed: Math.random() * 99 });
   const bonus = 0;
   // shock charge (research): where the charge ends, enemies around are stunned
-  const shock = () => { if (!hasUU(tm, "cav", "stun")) return; near(u.x, u.y, STUN_R + 30, o => { if (o.team !== u.team && o.alive && !o.t.strat && Math.hypot(o.x - u.x, o.y - u.y) < STUN_R + o.t.r) o.stunT = Math.max(o.stunT || 0, time + CAV_STUN); });
+  const shock = () => { if (!hasUU(tm, "cav", "stun")) return; near(u.x, u.y, STUN_R + 30, o => { if (o.team !== u.team && o.alive && Math.hypot(o.x - u.x, o.y - u.y) < STUN_R + o.t.r) o.stunT = Math.max(o.stunT || 0, time + CAV_STUN); });
     if (fx.length < 400) fx.push({ kind: "shock", x: u.x, y: u.y, r: STUN_R, life: .4, color: tm.color }); };
   near(u.x, u.y, u.t.r + CHARGE_W + 20, o => {
     if (!o.alive || o.team === u.team || c.hit.has(o) || Math.hypot(o.x - u.x, o.y - u.y) > u.t.r + o.t.r + CHARGE_REACH) return;
@@ -890,8 +890,10 @@ function ability(u, dt) {
     const tm = teams[u.team];
     u.ab = t.abCd * (hasUU(tm, "star", "quick") ? QUICK_CD : 1); u.stackOk = undefined;
     const sfx = { kind: "storm", x: c.x, y: c.y, life: t.dur, dur: t.dur, warn: STORM_WARN, r: t.abR, color: tm.color, sx: u.x, sy: u.y };
-    fields.push({ team: u.team, x: c.x, y: c.y, r: t.abR, dps: t.dps, life: t.dur, warn: STORM_WARN, src: { team: u.team, type: "star", t },
-      follow: hasUU(tm, "star", "follow"), fx: sfx });
+    const fld = { team: u.team, x: c.x, y: c.y, r: t.abR, dps: t.dps, life: t.dur, warn: STORM_WARN, src: { team: u.team, type: "star", t },
+      follow: hasUU(tm, "star", "follow"), fx: sfx };
+    fields.push(fld);
+    u.castT = time + STORM_WARN; u.castField = fld; u.castFx = sfx;
     fx.push(sfx);
   } else if (t.ability === "charge") {
     if (u.charge) return;
@@ -907,7 +909,7 @@ function ability(u, dt) {
       const d = Math.hypot(o.x - u.x, o.y - u.y);
       if (d < CHARGE_MIN || d > holdR || walled(u.x, u.y, o.x, o.y)) return;
       if (d > reachR) { lightNear = true; return; }
-      const sc = (CHARGE_PRI[o.type] || 1) * 100 - d * .2;
+      const sc = (o.castT > time ? 1e4 : 0) + (CHARGE_PRI[o.type] || 1) * 100 - d * .2; // a mage mid-cast comes first
       if (sc > ts) { ts = sc; tg = o; }
     });
     // 2) no caster around: ride into the thickest crowd (most enemies on the line and around the end of it); heavy armour last
@@ -1063,6 +1065,8 @@ function update(dt) {
     const team = teams[u.team], t = u.t;
     u.cd -= dt;
     if (u.charge) { chargeStep(u, dt); continue; }
+    if (u.castT > time && u.stunT > time) { u.castField.life = 0; u.castFx.life = 0; u.castT = 0; // stunned mid-cast: the storm fizzles
+      if (fx.length < 400) fx.push({ kind: "pop", x: u.castField.x, y: u.castField.y, life: .3, color: "#e8dfc6", r: 30 }); }
     if (u.stunT > time || u.iceT > time) { u.mv = false; continue; } // stunned or frozen in its own ice: does nothing
     // regen (research): out of combat (no damage taken and no swing for 3 s) a shield bearer heals 8% of max hp a second
     if (u.type === "sq" && u.hp < t.hp && hasUU(team, "sq", "regen") && time - (u.hurtT ?? -99) > REGEN_CALM && time - (u.fightT ?? -99) > REGEN_CALM) u.hp = Math.min(t.hp, u.hp + t.hp * REGEN * dt);
@@ -1120,7 +1124,7 @@ function update(dt) {
     let aiming = false;
     const windup = u.type === "snipe" ? (hasUU(team, "snipe", "move") ? 0 : SNIPE_AIM) : u.type === "dia" ? (hasUU(team, "dia", "quick") ? CATA_QUICK : CATA_AIM) : 0;
     if (windup) {
-      if (!u.aim && best && bd <= reach && u.cd <= 0) { u.cd = Math.max(t.cd, windup); u.aim = { tgt: best, t: windup }; }
+      if (!u.aim && best && bd <= reach && u.cd <= 0) { u.cd = Math.max(t.cd * (u.type === "dia" && hasUU(team, "dia", "quick") ? CATA_RELOAD : 1), windup); u.aim = { tgt: best, t: windup }; }
       if (u.aim) {
         const a = u.aim, tg = a.tgt, tr = tg.isBase ? BASE_R : tg.isTower ? TOWER_R : 0; a.t -= dt; aiming = true; best = null;
         if (!tg.alive || Math.hypot(tg.x - u.x, tg.y - u.y) - tr > reach + 80) u.aim = null;
@@ -1132,7 +1136,10 @@ function update(dt) {
         }
       }
     }
+    let siegeHold = false;
     if (u.moving && best && t.range) {
+      // catapults on the march stop as soon as anything is in range and shell it from there (long range is their whole point)
+      if (u.type === "dia" && bd <= reach) siegeHold = true;
       // shoot while walking, but keep following the order
       if (bd <= reach && u.cd <= 0) { u.cd = t.cd / (u.type === "tri" && hasUU(team, "tri", "rapid") ? ARCHER_RAPID : 1); projs.push({ x: u.x, y: u.y, tgt: best, from: u, dmg: t.dmg, color: team.color, big: u.type === "dia" }); }
       best = null;
@@ -1201,7 +1208,8 @@ function update(dt) {
         if (wd > t.abR * .7) [tx, ty] = route(u.x, u.y, w.x, w.y); else tx = ty = null;
       }
     }
-    if (aiming) tx = ty = null;
+    if (aiming || siegeHold) tx = ty = null;
+    if (u.castT > time) tx = ty = null; // storm mage rooted while its storm is being called down
     // following a friendly knight's charge: keep running down the lane unless an enemy is already within reach
     if (u.backT > time) { if (Math.hypot(u.backX - u.x, u.backY - u.y) < 15) u.backT = 0; else [tx, ty] = route(u.x, u.y, u.backX, u.backY); }
     if (u.followT > time && !(best && bd <= reach)) { if (Math.hypot(u.folX - u.x, u.folY - u.y) < 20) u.followT = 0; else [tx, ty] = route(u.x, u.y, u.folX, u.folY); }
@@ -4044,16 +4052,16 @@ const popEl = document.getElementById("pop"), moneyEl = document.getElementById(
 const btns = [...document.querySelectorAll(".buy")];
 const TIPS = { tri: "기본 원거리 유닛.",
   sq: "탱커. 근처 적이 먼저 노림. 광역 피해 70% 감소. 기사 돌격에 밀려나는 거리 절반.",
-  dia: "1초 장전 후 지점 포격. 착탄 지점(반경 50, 경고 표시)의 모든 적에게 피해, 가장자리는 50%. 건물에 4.5배.",
+  dia: "4초마다 1초 조준 후 지점 포격 (피해 50). 이동 중에도 사거리 안에 적이 들어오면 멈춰서 포격. 착탄 지점(반경 50, 경고 표시)의 모든 적에게 피해, 가장자리는 50%. 건물에 4.5배.",
   snipe: "경장(마법사 계열)을 우선 조준. 쏘기 전 0.5초 멈춰 조준.",
-  star: "적이 몰린 곳에 번개 폭풍 (4초, 반경 80, 초당 30). 쿨타임 6초. 중첩 안 됨.",
+  star: "적이 몰린 곳에 번개 폭풍 (4초, 반경 80, 초당 30). 쿨타임 6초. 중첩 안 됨. 시전 0.75초 동안 이동 불가, 그 사이 기절하면 폭풍이 취소됨.",
   hex: "적이 몰린 곳에 서리장 (4초, 반경 105). 안의 적은 이속 -50%, 받는 피해 +50%, 주는 피해 -40%. 전략 유닛은 면역.",
   zerk: "빠른 근접 돌격병. 주변 적에게 60% 광역 피해.",
   necro: "공격 없음. 1.5초마다 해골 소환 (체력 20, 20초 유지, 1기당 8 · 진영당 40). 해골은 인구 0, 처치 보상 없음.",
   heal: "공격 없음. 주변 아군 2기를 초당 6 회복.",
   skelA: "강령술사가 소환하는 해골 궁수.",
   skelS: "해골 궁수와 함께 소환되는 해골 방패병. 적의 공격을 끌어당김.",
-  cav: "말 탄 중장갑 돌격병. 일반 공격은 창 찌르기: 대상과 그 뒤 일직선(50)의 적 모두에게 30. 10초마다 거리 80~260 안의 경장(마법사 계열)에게 일직선 돌격. 300 안에 경장이 있으면 돌격을 아꼈다가 닿는 순간 돌격, 경장이 없으면 적이 가장 몰린 곳으로 (중장갑은 마지막). 경로의 적은 피해 15를 받고 옆으로 밀려남, 대상 피해 70. 출발 지점 근처 병사·해골이 경로를 따라 돌입. 평소엔 본대와 같은 속도로 이동, 돌격 후 체력이 절반 아래면 물러남. 돌격 경로에는 1초간 적이 못 들어옴. 일반 공격은 관통 (경장 3배, 돌격 피해엔 미적용). 맞을 때마다 피해 -5 (중장갑).",
+  cav: "말 탄 중장갑 돌격병. 일반 공격은 창 찌르기: 대상과 그 뒤 일직선(50)의 적 모두에게 30. 10초마다 거리 80~260 안의 경장(마법사 계열)에게 일직선 돌격, 폭풍 시전 중인 폭풍술사가 최우선. 300 안에 경장이 있으면 돌격을 아꼈다가 닿는 순간 돌격, 경장이 없으면 적이 가장 몰린 곳으로 (중장갑은 마지막). 경로의 적은 피해 15를 받고 옆으로 밀려남, 대상 피해 70. 출발 지점 근처 병사·해골이 경로를 따라 돌입. 평소엔 본대와 같은 속도로 이동, 돌격 후 체력이 절반 아래면 물러남. 돌격 경로에는 1초간 적이 못 들어옴. 일반 공격은 관통 (경장 3배, 돌격 피해엔 미적용). 맞을 때마다 피해 -5 (중장갑).",
   smith: "8초마다 주변 아군 2기에게 공격 1회를 막는 보호막. 지속 피해(폭풍 등)는 못 막음.",
   atk: "모든 유닛 일반 공격 피해 +15%. 스킬 피해는 제외. 최대 5단계.",
   def: "모든 유닛이 받는 일반 공격 피해 -10%, 성·수호탑 -8%. 스킬 피해는 제외. 최대 5단계.",
