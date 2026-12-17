@@ -216,11 +216,11 @@
   <button class="buy" data-type="sq"><i></i><b>방패병</b><span></span><kbd>2</kbd></button>
   <button class="buy" data-type="heal"><i></i><b>사제</b><span></span><kbd>3</kbd></button>
   <button class="buy" data-type="dia"><i></i><b>투석기</b><span></span><kbd>4</kbd></button>
-  <button class="buy" data-type="zerk"><i></i><b>광전사</b><span></span><kbd>5</kbd></button>
-  <button class="buy" data-type="smith"><i></i><b>대장장이</b><span></span><kbd>6</kbd></button>
-  <button class="buy" data-type="necro"><i></i><b>강령술사</b><span></span><kbd>7</kbd></button>
-  <button class="buy" data-type="snipe"><i></i><b>저격수</b><span></span><kbd>8</kbd></button>
-  <button class="buy" data-type="flail"><i></i><b>철퇴병</b><span></span><kbd>9</kbd></button>
+  <button class="buy" data-type="smith"><i></i><b>대장장이</b><span></span><kbd>5</kbd></button>
+  <button class="buy" data-type="zerk"><i></i><b>광전사</b><span></span><kbd>6</kbd></button>
+  <button class="buy" data-type="flail"><i></i><b>철퇴병</b><span></span><kbd>7</kbd></button>
+  <button class="buy" data-type="necro"><i></i><b>강령술사</b><span></span><kbd>8</kbd></button>
+  <button class="buy" data-type="snipe"><i></i><b>저격수</b><span></span><kbd>9</kbd></button>
   <button class="buy strat" data-type="hex"><i></i><b>서리마녀</b><span></span><kbd>Z</kbd></button>
   <button class="buy strat" data-type="cav"><i></i><b>기사</b><span></span><kbd>X</kbd></button>
   <button class="buy strat" data-type="star"><i></i><b>폭풍술사</b><span></span><kbd>C</kbd></button>
@@ -5379,7 +5379,9 @@ function pixImg(key, make, size) {
   if (!iconCache[key]) iconCache[key] = make().toDataURL();
   return `<img src="${iconCache[key]}" width="${size}" height="${size}" alt="" style="image-rendering:pixelated;object-fit:contain">`;
 }
-const unitImg = (k, size = 34) => pixImg("u" + k, () => { const s = SPR[k]; return shade(s.rows.concat(s.legs[0]), COLORS[PLAYER], 0); }, size);
+// icons: very wide sprites are cropped so the figure isn't shrunk to fit (the knight's lance tip and tail stick out)
+const ICON_CROP = { cav: [0, 38] }; // columns [from, to), rows [from, to)
+const unitImg = (k, size = 34) => pixImg("u" + k, () => { const s = SPR[k], c = ICON_CROP[k]; let r = s.rows.concat(s.legs[0]); if (c) r = r.slice(c[2] ?? 0, c[3] ?? r.length).map(x => x.slice(c[0], c[1])); return shade(r, COLORS[PLAYER], 0); }, size);
 const upgImg = (k, size = 34) => pixImg("g" + k, () => paint(ICONS[k], COLORS[PLAYER], 0), size);
 const COIN_IMG = () => upgImg("eco", 22);
 function tipHtml(k) {
@@ -5564,11 +5566,11 @@ addEventListener("keydown", e => {
   if (e.key === "2") buy(teams[PLAYER], "sq");
   if (e.key === "3") buy(teams[PLAYER], "heal");
   if (e.key === "4") buy(teams[PLAYER], "dia");
-  if (e.key === "5") buy(teams[PLAYER], "zerk");
-  if (e.key === "6") buy(teams[PLAYER], "smith");
-  if (e.key === "7") buy(teams[PLAYER], "necro");
-  if (e.key === "8") buy(teams[PLAYER], "snipe");
-  if (e.key === "9") buy(teams[PLAYER], "flail");
+  if (e.key === "5") buy(teams[PLAYER], "smith");
+  if (e.key === "6") buy(teams[PLAYER], "zerk");
+  if (e.key === "7") buy(teams[PLAYER], "flail");
+  if (e.key === "8") buy(teams[PLAYER], "necro");
+  if (e.key === "9") buy(teams[PLAYER], "snipe");
   if (e.key === "z" || e.key === "Z") buy(teams[PLAYER], "hex");
   if (e.key === "x" || e.key === "X") buy(teams[PLAYER], "cav");
   if (e.key === "c" || e.key === "C") buy(teams[PLAYER], "star");
