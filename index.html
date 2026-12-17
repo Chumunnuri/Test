@@ -349,7 +349,7 @@ const atkMul = (a, v) => DMG_TABLE[(a.t && a.t.atk) || "normal"][v.t.armor || "n
 let CLUMP_STEP = .05, CLUMP_MAX = 1;      // nova: +5% damage per enemy caught, up to double
 let SPLASH_R = 55, SPLASH_MUL = .6;
 // catapult: 1 s windup, then a slow lobbed stone at a fixed ground point (marked until it lands); everything inside is hit
-const CATA_WIDE = 1.2, URGENT_MAX = 1, URGENT_AT = .9, FOCUS_STEP = .05, FOCUS_MAX = 6, SHARD_R = 45, SHARD_STUN = .5;
+const CATA_WIDE = 1.2, URGENT_MAX = 1, URGENT_AT = .9, VOLLEY_EVERY = 3, VOLLEY_N = 2, VOLLEY_MUL = .5, SHARD_R = 45, SHARD_STUN = .5;
 const CATA_QUICK = .5, CATA_RELOAD = .75, FIRE_DUR = 5, FIRE_DPS = 3, FIRE_R = 50, PLATE = 3;
 let CATA_AIM = 1, CATA_R = 50, SHELL_SPD = 140, CATA_FALL = .5; // damage falls to 50% at the rim
 const SPR_SC = {};
@@ -471,7 +471,7 @@ function spawn(team, type) {
 
 // ---------- unit upgrades: one-time research per unit type ----------
 const UNIT_UPG = {
-  tri: [{ id: "focus", name: "집중 사격", cost: 140, desc: "같은 대상을 맞힐 때마다 피해 +5%, 최대 +30%. 대상을 바꾸면 초기화." },
+  tri: [{ id: "volley", name: "다발 사격", cost: 140, desc: "3번째 공격마다 주변 적 2기에게 화살을 더 쏨 (피해 50%)." },
         { id: "range", name: "장궁", cost: 140, desc: "사거리 +30" },
         { id: "rapid", name: "속사", cost: 160, desc: "궁수 공격 속도 +30%." }],
   sq:  [{ id: "thorns", name: "가시 갑옷", cost: 140, desc: "근접 공격한 적에게 피해 3 반사." },
@@ -1256,8 +1256,13 @@ function update(dt) {
     const hitR = tg.isTower ? TOWER_R : tg.isBase ? BASE_R : tg.t.r;
     if (d < sp + hitR * .5) {
       let pdmg = p.dmg;
-      // focus fire (archer research): +5% per consecutive hit on the same target, up to +30%
-      if (p.from.type === "tri" && hasUU(teams[p.from.team], "tri", "focus")) { const a = p.from; a.focN = a.focTg === tg ? Math.min(FOCUS_MAX, (a.focN || 0) + 1) : 0; a.focTg = tg; pdmg *= 1 + FOCUS_STEP * a.focN; }
+      // volley (archer research): every 3rd arrow, the archer looses 2 more at other enemies within its range, at half damage
+      if (p.from.type === "tri" && !p.extra && p.from.alive && hasUU(teams[p.from.team], "tri", "volley") && (p.from.shotN = (p.from.shotN || 0) + 1) % VOLLEY_EVERY === 0) {
+        const a = p.from, ar = a.t.range + (a.rb || 0), pick = [];
+        near(a.x, a.y, ar, o => { if (o !== tg && o.alive && o.team !== a.team && !o.isBase && !o.isTower) { const d = Math.hypot(o.x - a.x, o.y - a.y) - o.t.r; if (d <= ar && !walled(a.x, a.y, o.x, o.y)) pick.push([o, Math.hypot(o.x - tg.x, o.y - tg.y)]); } });
+        pick.sort((x, y) => x[1] - y[1]);
+        for (const [o] of pick.slice(0, VOLLEY_N)) projs.push({ x: a.x, y: a.y, tgt: o, from: a, dmg: p.dmg * VOLLEY_MUL, color: p.color, big: false, extra: true });
+      }
       hit(p.from, tg, pdmg); p.done = true;
       // weak spot (sniper research): killing a caster reloads at once
       if (p.from.type === "snipe" && !tg.alive && tg.t && tg.t.armor === "light" && hasUU(teams[p.from.team], "snipe", "reload")) p.from.cd = 0;
