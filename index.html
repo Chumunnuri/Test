@@ -323,7 +323,7 @@ const TYPES = {
            ability: "shield", abCd: 8, abR: 120, targets: 2 },
   // knight (cavalry): strategic shock unit; every 10 s charges in a straight line at a key enemy 80-260 away,
   // 10 to everything it rides through, 60 to the target. a shield bearer in the way stops the charge and takes the blow
-  cav:   { shape: "square",   r: 21, hp: 400, dmg: 17, cd: 1.0, range: 0,   speed: 120, cost: 240, reward: 0, baseMul: 1, proj: false, strat: true,
+  cav:   { shape: "square",   r: 21, hp: 400, dmg: 30, cd: 1.0, range: 0,   speed: 120, cost: 240, reward: 0, baseMul: 1, proj: false, strat: true,
            ability: "charge", abCd: 10, castR: 260, flat: 5 },
 };
 // risk: the pricier the unit, the bigger the bounty for whoever kills it (40% of its price)
@@ -355,10 +355,12 @@ let CATA_AIM = 1, CATA_R = 50, SHELL_SPD = 140, CATA_FALL = .5; // damage falls 
 const SPR_SC = {};
 const CHARGE_REACH = 10; // the charge tramples anything within this of the horse's body (was 4)
 const CHARGE_BACKUP = 140, CHARGE_MIN = 80, CHARGE_SPD = 520, CHARGE_PATH = 15, CHARGE_HIT = 70, CHARGE_W = 14;
-const POWER_DMG = 15, TRAMPLE_PUSH = 34, LANCE_RANGE = 80, RALLY_R = 130, RALLY_DUR = 3, RALLY_SPD = .6;
+const STUN_R = 60, CAV_STUN = 1.5, TRAMPLE_PUSH = 34, LANCE_RANGE = 80, RALLY_R = 130, RALLY_DUR = 3, RALLY_SPD = .6;
 // what a knight charges first: the backline that wins fights
 const CHARGE_HOLD = 40, LANCE_HOLD = 60, CHARGE_CLUMP = 70, FOLLOW_R = 130, FOLLOW_DUR = 2.5, SQ_PUSH = .5, CHARGE_WAIT = 3, CHARGE_CANDS = 12;
 // between charges the knight rides with its army instead of racing ahead alone, and pulls back after a charge when hurt
+// lance thrust: every swing runs through the target and hits everything on a narrow line behind it
+const THRUST_LEN = 50, THRUST_W = 6, CAV_SHOVE = .25; // enemies push a knight only a quarter as hard
 const CAV_ESCORT = 78, CAV_ALONE = 200, CAV_BACK_HP = .5, CAV_BACK_DUR = 2.5;
 const CHARGE_PRI = { star: 6, hex: 6, dia: 5, snipe: 5, heal: 4, necro: 4, smith: 3, cav: 3, tri: 2, zerk: 2, sq: 1 }; // sprites drawn bigger than their art      // siege shell splash vs units
 let frosts = [];
@@ -487,7 +489,7 @@ const UNIT_UPG = {
   hex: [{ id: "stun", name: "순간 빙결", cost: 180, desc: "시전할 때 범위 안의 적 1초 기절." },
         { id: "grow", name: "번지는 서리", cost: 160, desc: "지속 +1.5초, 범위가 점점 커져 반경 1.5배까지." },
         { id: "ice", name: "얼음 방패", cost: 200, desc: "체력 20% 아래로 떨어지면 5초간 스스로 빙결해 무적. 쿨타임 60초." }],
-  cav: [{ id: "power", name: "강한 돌격", cost: 180, desc: "돌격 피해 +15 (경로, 대상 모두)." },
+  cav: [{ id: "stun", name: "충격 돌격", cost: 180, desc: "돌격이 끝난 지점 반경 60의 적 1.5초 기절 (전략 유닛 제외)." },
         { id: "lance", name: "긴 돌격", cost: 160, desc: "돌격 사거리 260 → 340." },
         { id: "rally", name: "돌격 나팔", cost: 200, desc: "돌격할 때 출발 지점 주변 아군 이동속도 +60%, 3초." }],
   dia: [{ id: "quick", name: "빠른 장전", cost: 140, desc: "장전 1 → 0.5초." },
@@ -693,7 +695,10 @@ function chargeStep(u, dt) {
   if (walled(u.x, u.y, nx, ny)) { u.charge = null; return; }
   u.x = nx; u.y = ny; c.left -= step; u.mv = true; u.face = c.dx >= 0 ? 1 : -1;
   if (fx.length < 400 && Math.random() < .6) fx.push({ kind: "dust", x: u.x - c.dx * 14, y: u.y + u.t.r - 4, life: .45, dx: c.dx, dy: c.dy, seed: Math.random() * 99 });
-  const bonus = hasUU(tm, "cav", "power") ? POWER_DMG : 0;
+  const bonus = 0;
+  // shock charge (research): where the charge ends, enemies around are stunned
+  const shock = () => { if (!hasUU(tm, "cav", "stun")) return; near(u.x, u.y, STUN_R + 30, o => { if (o.team !== u.team && o.alive && !o.t.strat && Math.hypot(o.x - u.x, o.y - u.y) < STUN_R + o.t.r) o.stunT = Math.max(o.stunT || 0, time + CAV_STUN); });
+    if (fx.length < 400) fx.push({ kind: "shock", x: u.x, y: u.y, r: STUN_R, life: .4, color: tm.color }); };
   near(u.x, u.y, u.t.r + CHARGE_W + 20, o => {
     if (!o.alive || o.team === u.team || c.hit.has(o) || Math.hypot(o.x - u.x, o.y - u.y) > u.t.r + o.t.r + CHARGE_REACH) return;
     c.hit.add(o); hit(u, o, CHARGE_PATH + bonus, false, true);
@@ -701,11 +706,11 @@ function chargeStep(u, dt) {
     if (o.alive) { const side = (o.x - u.x) * -c.dy + (o.y - u.y) * c.dx >= 0 ? 1 : -1;
       const push = TRAMPLE_PUSH * (o.type === "sq" ? SQ_PUSH : 1), px = o.x - c.dy * side * push, py = o.y + c.dx * side * push; if (!walled(o.x, o.y, px, py)) { o.x = px; o.y = py; } }
   });
-  const end = target => { hit(u, target, CHARGE_HIT + bonus, false, true); shake = Math.max(shake, 3);
+  const end = target => { hit(u, target, CHARGE_HIT + bonus, false, true); shake = Math.max(shake, 3); shock();
     if (u.hp < u.t.hp * CAV_BACK_HP) { u.backT = time + CAV_BACK_DUR; u.backX = c.sx; u.backY = c.sy; }
     fx.push({ kind: "chargehit", x: target.x, y: target.y, life: .35, color: tm.color, r: 22, dx: c.dx, dy: c.dy }); u.charge = null; u.cd = .5; };
   if (tg.alive && Math.hypot(tg.x - u.x, tg.y - u.y) < u.t.r + tg.t.r + 6) return end(tg);
-  if (c.left <= 0) { if (tg.alive && Math.hypot(tg.x - u.x, tg.y - u.y) < u.t.r + tg.t.r + 30) end(tg); else u.charge = null; }
+  if (c.left <= 0) { if (tg.alive && Math.hypot(tg.x - u.x, tg.y - u.y) < u.t.r + tg.t.r + 30) end(tg); else { shock(); u.charge = null; } }
 }
 
 // what an army is worth: bought units by price (scaled by remaining hp), footmen and skeletons a little each
@@ -1151,6 +1156,16 @@ function update(dt) {
               near(victim.x, victim.y, cr, o => { if (o !== victim && o.alive && !o.isBase && o.team !== u.team && Math.hypot(o.x - victim.x, o.y - victim.y) < cr + o.t.r) hit(u, o, t.dmg * t.cleave * (o.t.aoeRes || 1)); });
               fx.push({ kind: "cleave", x: victim.x, y: victim.y, life: .25, r: cr, face: victim.x >= u.x ? 1 : -1 });
             }
+            // knight lance thrust: full damage to every enemy on a narrow line from the knight through the target and THRUST_LEN past it
+            if (u.type === "cav") {
+              const ddx = victim.x - u.x, ddy = victim.y - u.y, dl = Math.hypot(ddx, ddy) || 1, ux = ddx / dl, uy = ddy / dl, len = dl + THRUST_LEN;
+              near(u.x + ux * len / 2, u.y + uy * len / 2, len / 2 + 20, o => {
+                if (o === victim || !o.alive || o.isBase || o.team === u.team) return;
+                const rx = o.x - u.x, ry = o.y - u.y, along = rx * ux + ry * uy;
+                if (along > 0 && along < len && Math.abs(rx * -uy + ry * ux) < THRUST_W + o.t.r) hit(u, o, t.dmg * (o.t.aoeRes || 1));
+              });
+              if (fx.length < 400) fx.push({ kind: "thrust", x: u.x, y: u.y, dx: ux, dy: uy, len, life: .2, color: team.color });
+            }
           }
         }
         tx = ty = null;
@@ -1200,11 +1215,11 @@ function update(dt) {
       vx = (tx - u.x) / d * spd; vy = (ty - u.y) / d * spd;
     }
     // separation
-    near(u.x, u.y, 30, o => {
+    near(u.x, u.y, t.r + 25, o => {
       if (o === u || !o.alive) return;
       const dx = u.x - o.x, dy = u.y - o.y, d = Math.hypot(dx, dy), min = t.r + o.t.r;
       if (d > 0 && d < min) {
-        const push = (min - d) / min * 90 * (o.t.r / (t.r + o.t.r)) * 2;
+        const push = (min - d) / min * 90 * (o.t.r / (t.r + o.t.r)) * 2 * (u.type === "cav" && o.team !== u.team ? CAV_SHOVE : 1);
         vx += dx / d * push; vy += dy / d * push;
       }
     });
@@ -3789,7 +3804,7 @@ const TIPS = { tri: "기본 원거리 유닛.",
   heal: "공격 없음. 주변 아군 2기를 초당 6 회복.",
   skelA: "강령술사가 소환하는 해골 궁수.",
   skelS: "해골 궁수와 함께 소환되는 해골 방패병. 적의 공격을 끌어당김.",
-  cav: "말 탄 중장갑 돌격병. 10초마다 거리 80~260 안의 경장(마법사 계열)에게 일직선 돌격. 300 안에 경장이 있으면 돌격을 아꼈다가 닿는 순간 돌격, 경장이 없으면 적이 가장 몰린 곳으로 (중장갑은 마지막). 경로의 적은 피해 15를 받고 옆으로 밀려남, 대상 피해 70. 출발 지점 근처 병사·해골이 경로를 따라 돌입. 평소엔 본대와 같은 속도로 이동, 돌격 후 체력이 절반 아래면 물러남. 돌격 경로에는 1초간 적이 못 들어옴. 일반 공격은 관통 (경장 3배, 돌격 피해엔 미적용). 맞을 때마다 피해 -5 (중장갑).",
+  cav: "말 탄 중장갑 돌격병. 일반 공격은 창 찌르기: 대상과 그 뒤 일직선(50)의 적 모두에게 30. 10초마다 거리 80~260 안의 경장(마법사 계열)에게 일직선 돌격. 300 안에 경장이 있으면 돌격을 아꼈다가 닿는 순간 돌격, 경장이 없으면 적이 가장 몰린 곳으로 (중장갑은 마지막). 경로의 적은 피해 15를 받고 옆으로 밀려남, 대상 피해 70. 출발 지점 근처 병사·해골이 경로를 따라 돌입. 평소엔 본대와 같은 속도로 이동, 돌격 후 체력이 절반 아래면 물러남. 돌격 경로에는 1초간 적이 못 들어옴. 일반 공격은 관통 (경장 3배, 돌격 피해엔 미적용). 맞을 때마다 피해 -5 (중장갑).",
   smith: "8초마다 주변 아군 2기에게 공격 1회를 막는 보호막. 지속 피해(폭풍 등)는 못 막음.",
   atk: "모든 유닛 일반 공격 피해 +15%. 스킬 피해는 제외. 최대 5단계.",
   def: "모든 유닛이 받는 일반 공격 피해 -10%, 성·수호탑 -8%. 스킬 피해는 제외. 최대 5단계.",
