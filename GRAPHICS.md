@@ -24,7 +24,7 @@ Everything is drawn in `index.html` with a canvas. There are no image files: spr
 | Frost witch field, ice block & stun stars | `drawFrost`, `drawIceBlock`, stun loop in `draw()` |
 | Cleric heal beam, shield bearer aura, thorns, skeleton summon | `drawHeal`, `drawKnightAura`, `drawThorn`, `drawRaise` |
 | Catapult warning ring, tumbling boulder, landing burst & fire pit | `cataWarnRing`, `cataBoulder`, `firePitScorch`, `fireFlame`, `drawFirePit`, `"cataboom"` |
-| Blacksmith shield & forge/shatter fx, chain lightning, charge dust/impact | `drawShield`, `"forge"`, `"shieldpop"`, `drawChain`, `"dust"`, `"chargehit"` |
+| Blacksmith shield & forge/shatter fx, chain lightning, charge dust/impact, lance thrust & shock charge | `drawShield`, `"forge"`, `"shieldpop"`, `drawChain`, `"dust"`, `"chargehit"`, `drawThrust` (`"thrust"`), `drawShock` (`"shock"`) |
 
 World scale: one art pixel = `P` (2) world pixels. Always snap to `P` and keep `imageSmoothingEnabled = false`.
 
@@ -47,6 +47,9 @@ World scale: one art pixel = `P` (2) world pixels. Always snap to `P` and keep `
 - **Removed (Dec 17):** the weakening-arrow debuff pips (`vulnPip`/`drawVuln`) went with the 약화 화살 research, which is now 속사 (archer attack speed +30%, no visual).
 - **Tracking storm**: no new art. The storm's fx object follows its field (`f.fx.x/y` are updated in `update()`).
 - **Rename**: the old 기사 (`sq`) is now shown as 방패병; its sprite is unchanged.
+- **Knight lance thrust (`drawThrust`, fx kind `"thrust"`) & shock charge (`drawShock`, fx kind `"shock"`)**:
+  - `"thrust"` (0.2 s) draws a straight pixel-snapped piercing lance streak along `(dx, dy)` up to `len` — ink-outlined silhouette with thin team-colour edging, flared steel lancehead, pure-white spine/pointed tip, early tip glint, needle sparks, and 3 staggered parallel speed lines that narrow and fade cleanly (clearly distinct from the berserker's curved `"cleave"`).
+  - `"shock"` (0.4 s, "충격 돌격") draws an expanding ink-backed Bresenham shockwave ring in team colour reaching `r` (60), radiating connected cracked-earth ground fissures, inner tremor dashes, central slam flash, arcing dust/earth clods, and 6 bursting ink-backed yellow pixel stun stars.
 - **Corpse blast**: reuses the `"pop"` fx in the team colour with radius `BLAST_R`.
 
 ## Ideas left open
