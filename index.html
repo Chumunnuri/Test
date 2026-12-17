@@ -352,7 +352,7 @@ let SPLASH_R = 55, SPLASH_MUL = .6;
 // catapult: 1 s windup, then a slow lobbed stone at a fixed ground point (marked until it lands); everything inside is hit
 const CATA_QUICK = .5, FIRE_DUR = 5, FIRE_DPS = 3, FIRE_R = 50, PLATE = 3;
 let CATA_AIM = 1, CATA_R = 50, SHELL_SPD = 140, CATA_FALL = .5; // damage falls to 50% at the rim
-const SPR_SC = { dia: 1.35, cav: 1.15 };
+const SPR_SC = {};
 const CHARGE_REACH = 10; // the charge tramples anything within this of the horse's body (was 4)
 const CHARGE_BACKUP = 140, CHARGE_MIN = 80, CHARGE_SPD = 520, CHARGE_PATH = 15, CHARGE_HIT = 70, CHARGE_W = 14;
 const POWER_DMG = 15, TRAMPLE_PUSH = 34, LANCE_RANGE = 80, RALLY_R = 130, RALLY_DUR = 3, RALLY_SPD = .6;
@@ -689,7 +689,7 @@ function chargeStep(u, dt) {
   const nx = u.x + c.dx * step, ny = u.y + c.dy * step;
   if (walled(u.x, u.y, nx, ny)) { u.charge = null; return; }
   u.x = nx; u.y = ny; c.left -= step; u.mv = true; u.face = c.dx >= 0 ? 1 : -1;
-  if (fx.length < 400 && Math.random() < .6) fx.push({ kind: "dust", x: u.x - c.dx * 14, y: u.y + u.t.r - 4, life: .45 });
+  if (fx.length < 400 && Math.random() < .6) fx.push({ kind: "dust", x: u.x - c.dx * 14, y: u.y + u.t.r - 4, life: .45, dx: c.dx, dy: c.dy, seed: Math.random() * 99 });
   const bonus = hasUU(tm, "cav", "power") ? POWER_DMG : 0;
   let block = null;
   near(u.x, u.y, u.t.r + CHARGE_W + 20, o => {
@@ -701,7 +701,7 @@ function chargeStep(u, dt) {
       const px = o.x - c.dy * side * TRAMPLE_PUSH, py = o.y + c.dx * side * TRAMPLE_PUSH; if (!walled(o.x, o.y, px, py)) { o.x = px; o.y = py; } }
   });
   const end = target => { hit(u, target, CHARGE_HIT + bonus, false, true); shake = Math.max(shake, 3);
-    fx.push({ kind: "pop", x: target.x, y: target.y, life: .35, color: tm.color, r: 22 }); u.charge = null; u.cd = .5; };
+    fx.push({ kind: "chargehit", x: target.x, y: target.y, life: .35, color: tm.color, r: 22, dx: c.dx, dy: c.dy }); u.charge = null; u.cd = .5; };
   if (block) return end(block);
   if (tg.alive && Math.hypot(tg.x - u.x, tg.y - u.y) < u.t.r + tg.t.r + 6) return end(tg);
   if (c.left <= 0) { if (tg.alive && Math.hypot(tg.x - u.x, tg.y - u.y) < u.t.r + tg.t.r + 30) end(tg); else u.charge = null; }
@@ -1239,7 +1239,7 @@ function update(dt) {
       fields.push({ team: sh.from.team, x: sh.x, y: sh.y, r: FIRE_R, dps: FIRE_DPS, life: FIRE_DUR, warn: 0, src: { team: sh.from.team, type: "dia", t: TYPES.dia } });
       fx.push({ kind: "firepit", x: sh.x, y: sh.y, r: FIRE_R, life: FIRE_DUR, dur: FIRE_DUR, seed: Math.random() * 99 });
     }
-    fx.push({ kind: "pop", x: sh.x, y: sh.y, life: .4, color: sh.color, r: CATA_R * .7 }); shake = Math.max(shake, 2);
+    fx.push({ kind: "cataboom", x: sh.x, y: sh.y, life: .4, color: sh.color, r: CATA_R, fire: hasUU(teams[sh.from.team], "dia", "fire"), seed: Math.random() * 99 }); shake = Math.max(shake, 2);
   }
   shells = shells.filter(sh => !sh.done);
 
@@ -1434,6 +1434,7 @@ const RAMP = {
   B: ["#bfb6a0", "#dcd4be", "#f2ecdc", "#ffffff"], // bone / ivory
   f: ["#2aa85e", "#4ce082", "#8effb4", "#e4ffec"], // spectral green
   H: ["#3a2012", "#64391f", "#8f5530", "#b87a4a"], // horse chestnut
+  M: ["#252933", "#414859", "#656f85", "#94a0b8"], // dark forged iron
 };
 const FIXED = { i: "#c8f2ff", k: "#1d1626", o: "#fffaf0", q: "#e8dfc6", c: "#fff6c8", x: "#ffffff", v: "#7affaa" };
 const teamRamp = c => [mix(c, "#1d1626", .62), mix(c, "#1d1626", .34), c, mix(c, "#ffffff", .38)];
@@ -1493,27 +1494,46 @@ const SPR = {
     "..mmmmm...mmmmm...UUUUUU..",
     "..mmmm.....mmmm....UUUU...",
   ], legs: [[ "..mmmm.....mmmm.....UU....", ".mmmmm.....mmmmm.........." ], [ "...mmmm...mmmm......UU....", "...mmmmm.mmmmm............" ]] },
-  dia: { rows: [ // catapult: A-frame, lashed throwing arm, stone in the cup, painted sideboards. a siege engine, the biggest thing on the field
-    ".......................nnn..",
-    "......................nnnnn.",
-    ".....................wnnnnnw",
-    ".....................wwwwwww",
-    "....................ww......",
-    "...................ww.......",
-    "..................ww........",
-    "........m........ww.........",
-    ".......www......ww..........",
-    "......ww.ww....ww...........",
-    ".....ww...ww..ww............",
-    "....ww.....wwww.............",
-    "...ww.....lwwwl.............",
-    "..ww.....lwwwwwl............",
-    ".wwwwwwwwwwwwwwwwwwwwwwwwww.",
-    ".UUUUUUUUUUUUUUUUUUUUUUUUUU.",
-    ".UUgUUUUUUUUmUUUUUUUUUUgUUU.",
-    ".UUUUUUUUUUUUUUUUUUUUUUUUUU.",
-    ".wwwwwwwwwwwwwwwwwwwwwwwwww.",
-  ], legs: [[ "...lll...............lll....", "..lmlml.............lmlml...", "..llmll.............llmll...", "...lll...............lll...." ], [ "...lml...............lml....", "..llmll.............llmll...", "..lmlml.............lmlml...", "...lml...............lml...." ]] },
+  dia: { rows: [ // catapult: native-size heavy siege mangonel with A-frame, torsion winch, iron-strapped cup with stone, heraldic sideboards, spoked wheels
+    "............................nnnnn.....",
+    "...........................nnnnnnn....",
+    "..........................nnnnnnnnn...",
+    "..........................nnnnnnnnn...",
+    ".........................MnnnnnnnnnM..",
+    ".........................MMnnnnnnnMM..",
+    ".........................wwwwwwwwwww..",
+    "..........................wwwwwwwww...",
+    ".........................www..........",
+    "...........MwwM.........www...........",
+    "..........wllllw.......www............",
+    ".........www..www.....www.............",
+    "........www....www...www..............",
+    ".......www......www.www...............",
+    "......www........wwwww................",
+    ".....www...eeee..lwwwl................",
+    "....www...eMMMMelwwwwwl...............",
+    "...www....eMmmMe.lwwwl.....MM.........",
+    ".MMwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwMM.",
+    ".MMUUUUUUUMUUUUUUUgUUUUUUUUMUUUUUUUMM.",
+    ".MMUUUUUUUMUUUUUUgggUUUUUUUMUUUUUUUMM.",
+    ".MMUUUUUUUMUUUUUUUgUUUUUUUUMUUUUUUUMM.",
+    ".MMwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwMM.",
+    "...wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww...",
+  ], legs: [[
+    ".....MMMMMM................MMMMMM.....",
+    "....MMkwwkMM..............MMkwwkMM....",
+    "....MwwmmwwM..............MwwmmwwM....",
+    "....MwwmmwwM..............MwwmmwwM....",
+    "....MMkwwkMM..............MMkwwkMM....",
+    ".....MMMMMM................MMMMMM.....",
+  ], [
+    ".....MMMMMM................MMMMMM.....",
+    "....MMwkkwMM..............MMwkkwMM....",
+    "....MkwmmwkM..............MkwmmwkM....",
+    "....MkwmmwkM..............MkwmmwkM....",
+    "....MMwkkwMM..............MMwkkwMM....",
+    ".....MMMMMM................MMMMMM.....",
+  ]] },
   snipe: { rows: [ // crossbowman: barbute helm, long cape, heavy crossbow with a steel prod, levelled
     ".....mmmm.........",
     "....mmmmmm........",
@@ -1621,44 +1641,69 @@ const SPR = {
     ".ddTTTTdddd..w..",
     ".dTT.TTT.dd..w..",
   ], legs: [[ "..ll...ll....w..", ".lll...lll......" ], [ "...ll.ll.....w..", "...ll.ll........" ]] },
-  cav: { rows: [ // knight: plumed great helm, team tabard and kite shield, couched lance with pennant, chestnut horse in a team caparison with gold trim
-    "..............TT..................",
-    ".............TTT..................",
-    "............TTmmmm................",
-    "..............mmmmm..............m",
-    "..............mkkkk.............mm",
-    "..............mmmmm............wm.",
-    ".........UUU...mmm...........ww...",
-    "........UUUUU.mmmmmm.......ww.TT..",
-    "........UUgUUTTTTmmm.....ww...TTT.",
-    "........UgggUTTTTmmmm..ww..H.H....",
-    "........UUgUUTTTTm...ww...HHHHH...",
-    ".........UgUTTTTTmmww....hHHkHHH..",
-    ".........UUUTTTTTm......hhHHHHHHH.",
-    "..........UgggggTmm....hhHHHH.HHHk",
-    ".........HHHlllllmmHHHhhHHHH......",
-    ".......hHHHTTTTTTTTTTTTHHHHH......",
-    "......hhHHTTTTTTTTTTTTTTHHH.......",
-    "......h.HHTTTTTTTTTTTTTTHHH.......",
-    ".....hh.HHTTTTTTTTTTTTTTHH........",
-    ".....h...HgTTTTTTTTTTTTgHH........",
-    "..........gggggggggggggg..........",
-  ], legs: [[ ".........HH...........HH..........", "........HH.............HH.........", ".......HH...............HH........", "......kk.................kk......." ], [ "..........HH.........HH...........", "..........HH.........HH...........", "..........HH.........HH...........", "..........kk.........kk..........." ]] },
-  smith: { rows: [ // blacksmith: stocky, team cap, big beard, leather apron, heavy hammer over the shoulder
-    "...TTTT.....mmm.",
-    "..TTTTTT...mmmmm",
-    "..hssssh...mmmmm",
-    "..skssks....mmm.",
-    "..sssssss....w..",
-    ".aaasssaa....w..",
-    ".aaaaaaaa...sw..",
-    "TTaaaaaaTT.ss...",
-    "TTsllllllsss....",
-    "TT.llllll.......",
-    "ss.llmmll.......",
-    "ss.llllll.......",
-    "...llllll.......",
-  ], legs: [[ "..ll...ll.......", ".lll...lll......" ], [ "...ll.ll........", "...ll.ll........" ]] },
+  cav: { rows: [ // knight: native-size heavy warhorse in team caparison & steel chamfron, plumed great helm, kite shield, long couched lance with swallowtail pennant, true 4-leg gallop
+    "...........TTTTT..............................",
+    ".........TTTTTTTT.............................",
+    "........TTTT..TTgTT...........................",
+    ".......TTT....mmmmmm..........................",
+    "..............mmmmmmm.........................",
+    "..............mmkkkkmm.......H.H..............",
+    "..............mmmmmmmm......hHHHH.............",
+    "..............mmkmmkmm.....hHHHmmH............",
+    "...............mmmmmm.....hhHHkmmHH...........",
+    "............mmmmTTTTmm....hHHHlmmHHH..........",
+    ".........UUUUUUUTTTTmmm..hhHHHHlmmHHk.........",
+    ".........UUUggUUTTTTmmm.hhHHHHH.lHHl..........",
+    ".........UgggggUTTTmmgmmmmwwwwwwwwwwwwwwwmmmmm",
+    ".........UUUggUUTTTmmgwwwwwwwwwwwwwwwwwwwmmm..",
+    "......hh..UUggUUTTTllMHHHHHHH.....TTgTT.......",
+    "....hhh...UUggUUTTlllMHHHHHHHH...TTTTTT.......",
+    "...hhh.HHH.UUUUTTTTTTTTTTTTTHHH..T.TTTT.......",
+    "..hhh.HHHHH.UU.TTTTTTTTTTTTTTHH....T..TT......",
+    "..hh.HHHHHHHTTTTTTTTTTTTTTTTTTHH..............",
+    ".hh..HHHHHTTTTTTTTTTTTTTTTTTTTHH..............",
+    ".h...HHHHHTTTTTTTTTTTTTTTTTTTTHH..............",
+    ".....HHH.HgTTTTTTTTTTTTTTTTTTgHH..............",
+    ".........ggggggggg..gggggggggg................",
+  ], legs: [[
+    ".......HHH..hh.............hh..HHH............",
+    "......HHH....hh.............hh..HHH...........",
+    ".....HH.......hh.............hh..HHH..........",
+    "....HH........hh..............hh...HH.........",
+    "...HH..........kk..............kk...HH........",
+    "..kk.................................kk.......",
+  ], [
+    "........HHH..hh..........hh..HHH..............",
+    ".........HHH..hh........hh..HHH...............",
+    "..........HH...hh......hh..HH.................",
+    "...........HH..hh.....hh..HH..................",
+    "............HH.kk.....kk.HH...................",
+    "............kk...........kk...................",
+  ]] },
+  smith: { rows: [ // blacksmith: stout broad-shouldered forge master, team cap with steel browband, bushy clasped beard, steel pauldrons, riveted leather apron, massive iron sledgehammer
+    "....TTTTTT...MMMMMM.",
+    "...TTTTTTTT..MMMMMMm",
+    "...mmmmmmmm..MMMMMMm",
+    "...hhsssshh..MMMMMMm",
+    "...hskssks...MMMMMM.",
+    "...sssssss.....ww...",
+    "..aaasssaaa....ww...",
+    "..aaaagaaaa...sww...",
+    ".mmTaaaaaTmm.ssww...",
+    ".mmTTaaaTTmmsssww...",
+    ".TTslllllllsss.w....",
+    ".TTslllllll....w....",
+    ".ss.llMMgll.........",
+    ".ss.lllllll.........",
+    "....llMllMl.........",
+    "....lllllll.........",
+  ], legs: [[
+    "...ll....ll.........",
+    "..MMM....MMM........",
+  ], [
+    "....ll..ll..........",
+    "....MM..MM..........",
+  ]] },
   skel: { rows: [ // skeleton: smaller wiry frame, bare ivory skull, exposed ribcage, jagged sword, tattered team sash
     ".......m",
     ".BBB..mm",
@@ -1670,28 +1715,44 @@ const SPR = {
     ".TTT....",
     ".TTB....",
   ], legs: [[ "B...B...", "BB..BB.." ], [ ".B.B....", ".B.B...." ]] },
-  skelA: { rows: [ // skeleton archer: same bony frame with a curved bow and a nocked arrow
-    "......w.",
-    ".BBB...w",
-    "BkBkB..w",
-    ".BBB...w",
-    "TTBBBmmw",
-    "TBkB...w",
-    ".BBB...w",
-    ".TTT..w.",
-    ".TTB....",
-  ], legs: [[ "B...B...", "BB..BB.." ], [ ".B.B....", ".B.B...." ]] },
-  skelS: { rows: [ // skeleton shield bearer: same bony frame behind a round team shield with an iron boss
-    ".........",
-    ".BBB.....",
-    "BkBkB....",
-    ".BBB.UU..",
-    "TTBBUUUU.",
-    "TBkBUmmU.",
-    ".BBBUUUU.",
-    ".TTT.UU..",
-    ".TTB.....",
-  ], legs: [[ "B...B....", "BB..BB..." ], [ ".B.B.....", ".B.B....." ]] },
+  skelA: { rows: [ // skeleton archer: ivory skull & ribcage under tattered team hood, back quiver, recurved bow with taut string and nocked arrow
+    "...TTT........",
+    "..TTBBB...w...",
+    ".eTBkBkB..ww..",
+    ".lTTBBB..q.w..",
+    ".l.TTBBB.q..w.",
+    ".l.TBkBB.BBwmm",
+    "...TBBBB.q..w.",
+    "....BBB..q..w.",
+    "....TTT..q.w..",
+    "...TTBT..ww...",
+    "...TT.B...w...",
+  ], legs: [[
+    "...B...B......",
+    "..BB...BB.....",
+  ], [
+    "....B.B.......",
+    "....B.B.......",
+  ]] },
+  skelS: { rows: [ // skeleton shield bearer: battered iron skullcap over ivory skull, peeking short sword, bony ribcage, tall iron-rimmed team heater shield with boss
+    "....MMM.......",
+    ".m.MmBBm......",
+    ".m.BkBkB......",
+    ".m..BBB.MMMM..",
+    ".w.TTBBMUUUU..",
+    "...TBkBMUUmUM.",
+    "...TBBBMUUmUM.",
+    "....BBBMUUUUM.",
+    "....TTTMUUUUM.",
+    "...TTBT.MUUUM.",
+    "...TT.B..MMM..",
+  ], legs: [[
+    "...B...B......",
+    "..MM...MM.....",
+  ], [
+    "....B.B.......",
+    "....M.M.......",
+  ]] },
 };
 // all units now share one pixel size; strategic units are simply drawn bigger by their art
 
@@ -2904,25 +2965,67 @@ function draw() {
   // units, back to front so feet overlap correctly; knight defence auras sit under everyone, then dark foot ovals
   const vis = units.filter(u => u.alive).sort((a, b) => a.y - b.y);
   for (const u of vis) { if (u.type === "sq" && hasUU(teams[u.team], "sq", "aura")) drawKnightAura(u); }
-  // catapult impact warning: the strike circle stays marked until the stone lands; an inner ring closes in as it falls
+  // catapult impact warning: cached pixel-snapped danger circle + closing target ring + crosshair
   for (const sh of shells) {
-    const k = Math.min(1, sh.t / sh.T), n = 36;
-    ctx.globalAlpha = .12 + .14 * k; ctx.fillStyle = "#e0453a";
-    ctx.beginPath(); ctx.arc(sh.x, sh.y, CATA_R, 0, Math.PI * 2); ctx.fill();
-    ctx.globalAlpha = .85;
-    for (let j = 0; j < n; j++) { if (j % 3 === 2) continue; const a = j / n * 6.283;
-      ctx.fillStyle = INK; ctx.fillRect(snap(sh.x + Math.cos(a) * CATA_R) - P, snap(sh.y + Math.sin(a) * CATA_R) - P, 3 * P, 3 * P);
-      ctx.fillStyle = "#ff6a4a"; ctx.fillRect(snap(sh.x + Math.cos(a) * CATA_R), snap(sh.y + Math.sin(a) * CATA_R), P, P); }
-    const ri = CATA_R * (1 - k);
-    ctx.fillStyle = "#ffd85a";
-    for (let j = 0; j < 24; j++) { const a = j / 24 * 6.283; ctx.fillRect(snap(sh.x + Math.cos(a) * ri), snap(sh.y + Math.sin(a) * ri), P, P); }
+    const k = Math.max(0, Math.min(1, sh.t / sh.T)), hot = k > .78;
+    const wr = cataWarnRing(CATA_R), ww = wr.width * P;
+    ctx.globalAlpha = .75 + .25 * k;
+    ctx.drawImage(wr, snap(sh.x - ww / 2), snap(sh.y - ww / 2), ww, ww);
+    // closing pixel-snapped target ring (Bresenham octants)
+    const ri = Math.max(2 * P, CATA_R * (1 - k));
+    const cx0 = snap(sh.x), cy0 = snap(sh.y);
+    let bx = Math.max(2, Math.round(ri / P)), by = 0, err = 1 - bx;
+    const rpts = [];
+    while (bx >= by) {
+      const ox0 = bx * P, oy0 = by * P;
+      rpts.push([cx0 + ox0, cy0 + oy0], [cx0 - ox0, cy0 + oy0], [cx0 + ox0, cy0 - oy0], [cx0 - ox0, cy0 - oy0],
+                [cx0 + oy0, cy0 + ox0], [cx0 - oy0, cy0 + ox0], [cx0 + oy0, cy0 - ox0], [cx0 - oy0, cy0 - ox0]);
+      by++;
+      if (err < 0) err += 2 * by + 1; else { bx--; err += 2 * (by - bx + 1); }
+    }
+    ctx.globalAlpha = .85 + .15 * k;
+    ctx.fillStyle = INK; for (const [px0, py0] of rpts) ctx.fillRect(px0 - P, py0 - P, 2 * P, 2 * P);
+    ctx.fillStyle = hot && (((time * 18) | 0) & 1) ? "#ffffff" : hot ? "#ff8a2a" : "#ffe44d";
+    for (const [px0, py0] of rpts) ctx.fillRect(px0, py0, P, P);
+    // center target crosshair
+    ctx.fillStyle = INK;
+    ctx.fillRect(cx0 - 3 * P, cy0 - P, 7 * P, 3 * P);
+    ctx.fillRect(cx0 - P, cy0 - 3 * P, 3 * P, 7 * P);
+    ctx.fillStyle = hot ? "#ffffff" : "#ffe44d";
+    ctx.fillRect(cx0 - 2 * P, cy0, 5 * P, P);
+    ctx.fillRect(cx0, cy0 - 2 * P, P, 5 * P);
     ctx.globalAlpha = 1;
   }
-  // sniper aiming: a thin dotted sight line toward the target while it holds still
+  // sniper aiming: crisp ink-backed tactical sightline brightening into a converging lock-on reticle
   for (const u of vis) if (u.aim && u.aim.tgt.alive && u.type === "snipe") {
-    const a = u.aim, k = 1 - a.t / SNIPE_AIM, dx = a.tgt.x - u.x, dy = a.tgt.y - u.y, d = Math.hypot(dx, dy) || 1, n = Math.floor(d / (4 * P));
-    ctx.globalAlpha = .35 + .5 * k; ctx.fillStyle = teams[u.team].color;
-    for (let i = 1; i < n; i++) ctx.fillRect(Math.round((u.x + dx * i / n) / P) * P, Math.round((u.y + dy * i / n) / P) * P, P, P);
+    const a = u.aim, k = Math.max(0, Math.min(1, 1 - a.t / SNIPE_AIM)), pal = spellPal(teams[u.team].color);
+    const x0 = u.x, y0 = u.y - 3 * P, x1 = a.tgt.x, y1 = a.tgt.y - 2 * P;
+    const dx = x1 - x0, dy = y1 - y0, d = Math.hypot(dx, dy) || 1;
+    const step = 3 * P, n = Math.max(2, Math.floor(d / step)), hot = k > .75;
+    for (let i = 2; i < n; i++) {
+      if (!hot && i % 2 === 1) continue;
+      const sx = snap(x0 + dx * i / n), sy = snap(y0 + dy * i / n);
+      ctx.globalAlpha = (.35 + .45 * k);
+      ctx.fillStyle = INK; ctx.fillRect(sx - P, sy - P, 3 * P, 3 * P);
+      ctx.globalAlpha = (.55 + .45 * k);
+      ctx.fillStyle = hot ? (i % 2 ? "#ffffff" : "#ffe44d") : k > .45 ? pal.light : pal.main;
+      ctx.fillRect(sx, sy, P, P);
+    }
+    // converging 4-corner pixel lock-on reticle around the target
+    const tr = (a.tgt.t ? a.tgt.t.r : 16) + Math.round((1 - k) * 10) + 2;
+    const tx0 = snap(a.tgt.x), ty0 = snap(a.tgt.y - 2 * P);
+    const arm = 3 * P;
+    ctx.globalAlpha = .55 + .45 * k;
+    for (const [cx1, cy1] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+      const rx = snap(tx0 + cx1 * tr), ry = snap(ty0 + cy1 * tr);
+      const hx = cx1 > 0 ? rx - arm : rx, vy = cy1 > 0 ? ry - arm : ry;
+      ctx.fillStyle = INK;
+      ctx.fillRect(hx - P, ry - P, arm + 2 * P, 3 * P);
+      ctx.fillRect(rx - P, vy - P, 3 * P, arm + 2 * P);
+      ctx.fillStyle = hot ? "#ffffff" : pal.light;
+      ctx.fillRect(hx, ry, arm + P, P);
+      ctx.fillRect(rx, vy, P, arm + P);
+    }
     ctx.globalAlpha = 1;
   }
   ctx.globalAlpha = 1;
@@ -2941,29 +3044,154 @@ function draw() {
     if (hasBar) pbar(u.x, top - 3 * P, Math.max(20, u.t.r * 2), u.hp / u.t.hp);
     if (u.shield) drawShield(u, top);
     if (u.iceT > time) drawIceBlock(u, top);
-    else if (u.stunT > time) { ctx.fillStyle = "#ffe08a"; for (let j = 0; j < 3; j++) { const a = time * 6 + j * 2.09; ctx.fillRect(snap(u.x + Math.cos(a) * 8), snap(top - 4 + Math.sin(a) * 3), P, P); } }
+    else if (u.stunT > time) {
+      // classic 16-bit orbiting pixel stun stars (ink-backed gold + frost glints in 3D ellipse)
+      const sy0 = snap(top - 4 * P), rx = Math.max(8, Math.min(14, u.t.r * .7)), ry = 3.5;
+      for (let j = 0; j < 3; j++) {
+        const a = time * 5.6 + j * 2.0944, front = Math.sin(a) >= 0;
+        const sx = snap(u.x + Math.cos(a) * rx), sy = snap(sy0 + Math.sin(a) * ry);
+        ctx.globalAlpha = front ? 1 : .7;
+        ctx.fillStyle = INK;
+        ctx.fillRect(sx - 2 * P, sy - P, 5 * P, 3 * P);
+        ctx.fillRect(sx - P, sy - 2 * P, 3 * P, 5 * P);
+        ctx.fillStyle = j === 2 ? "#8fe0ff" : "#ffe44d";
+        ctx.fillRect(sx - P, sy, 3 * P, P);
+        ctx.fillRect(sx, sy - P, P, 3 * P);
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(sx, sy, P, P);
+        // tiny trailing glint
+        const ta = a - .55, tx = snap(u.x + Math.cos(ta) * rx), ty = snap(sy0 + Math.sin(ta) * ry);
+        ctx.globalAlpha = front ? .65 : .4;
+        ctx.fillStyle = j === 2 ? "#e6fbff" : "#fff6c8";
+        ctx.fillRect(tx, ty, P, P);
+      }
+      ctx.globalAlpha = 1;
+    }
   }
 
   // cleric souls: translucent team-tinted spirits hovering and fading out cleanly
   for (const s of souls) drawSoul(s);
 
-  // catapult stones: a high lob with a shadow sliding along the ground
+  // catapult stones: high-arc tumbling boulder (or flaming pitch-stone with fire research) + altitude-scaled ground shadow + parabolic trail
   for (const sh of shells) {
-    const k = sh.t / sh.T, x = sh.x0 + (sh.x - sh.x0) * k, gy = sh.y0 + (sh.y - sh.y0) * k, hgt = Math.min(90, Math.hypot(sh.x - sh.x0, sh.y - sh.y0) * .4) * Math.sin(k * Math.PI);
-    ctx.fillStyle = "rgba(20,30,10,.35)"; ctx.fillRect(snap(x) - 2 * P, snap(gy) - P, 4 * P, 2 * P);
-    const y = gy - hgt;
-    ctx.fillStyle = INK; ctx.fillRect(snap(x) - 3 * P, snap(y) - 3 * P, 6 * P, 6 * P);
-    ctx.fillStyle = "#9a948a"; ctx.fillRect(snap(x) - 2 * P, snap(y) - 2 * P, 4 * P, 4 * P);
-    ctx.fillStyle = "#c9c2b4"; ctx.fillRect(snap(x) - 2 * P, snap(y) - 2 * P, 2 * P, 2 * P);
+    const k = Math.max(0, Math.min(1, sh.t / sh.T));
+    const maxH = Math.min(90, Math.hypot(sh.x - sh.x0, sh.y - sh.y0) * .4);
+    const x = sh.x0 + (sh.x - sh.x0) * k, gy = sh.y0 + (sh.y - sh.y0) * k, hgt = maxH * Math.sin(k * Math.PI);
+    const fire = sh.from && sh.from.team !== undefined && hasUU(teams[sh.from.team], "dia", "fire");
+    // ground shadow shrinks & softens with altitude
+    const sf = Math.max(.45, 1 - hgt / 150), sw = Math.max(2, Math.round(4 * sf)) * P, shh = Math.max(1, Math.round(2 * sf)) * P;
+    ctx.globalAlpha = .38 * sf; ctx.fillStyle = "#141e0a";
+    ctx.fillRect(snap(x) - sw, snap(gy) - shh, sw * 2, shh * 2);
+    // parabolic dust / fire trail behind the boulder
+    for (let j = 1; j <= 3; j++) {
+      const k2 = k - j * .055; if (k2 <= 0) continue;
+      const tx = sh.x0 + (sh.x - sh.x0) * k2, ty = sh.y0 + (sh.y - sh.y0) * k2 - maxH * Math.sin(k2 * Math.PI);
+      const ts = (j === 1 ? 2 : 1) * P;
+      ctx.globalAlpha = (.65 - j * .17);
+      if (fire) {
+        ctx.fillStyle = j === 1 ? "#ffe055" : j === 2 ? "#ff7b24" : "#3a241c";
+        ctx.fillRect(snap(tx) - P, snap(ty) - P, ts, ts);
+      } else {
+        ctx.fillStyle = j === 1 ? "#d8d0c0" : "#9a9284";
+        ctx.fillRect(snap(tx), snap(ty), ts, ts);
+      }
+    }
+    ctx.globalAlpha = 1;
+    const y = gy - hgt, fr = ((time * 10 + (sh.x0 + sh.y0) * .1) | 0) & 3;
+    const bimg = cataBoulder(fire ? 1 : 0, fr), bw = bimg.width * P, bh = bimg.height * P;
+    ctx.drawImage(bimg, snap(x - bw / 2), snap(y - bh / 2), bw, bh);
   }
 
-  // projectiles: pixel arrows, bolts and stones
+  // projectiles: distinct per-unit pixel arrows, bolts, ice shards, lightning orbs, and turret/cannon shots
   for (const p of projs) {
-    const big = p.big, dx = p.tgt.x - p.x, dy = p.tgt.y - p.y, dl = Math.hypot(dx, dy) || 1;
-    if (big) { ctx.fillStyle = INK; ctx.fillRect(p.x - 2 * P, p.y - 2 * P, 4 * P, 4 * P); ctx.fillStyle = "#9a948a"; ctx.fillRect(p.x - P, p.y - P, 2 * P, 2 * P); continue; }
-    ctx.fillStyle = "#6d4522";
-    for (let k = 1; k <= 3; k++) ctx.fillRect(p.x - dx / dl * k * P - P / 2, p.y - dy / dl * k * P - P / 2, P, P);
-    ctx.fillStyle = p.color; ctx.fillRect(p.x - P, p.y - P, 2 * P, 2 * P);
+    const dx = p.tgt.x - p.x, dy = p.tgt.y - p.y, dl = Math.hypot(dx, dy) || 1;
+    const ux = dx / dl, uy = dy / dl, px = -uy, py = ux;
+    const x0 = snap(p.x), y0 = snap(p.y);
+    const ftype = p.from && p.from.type;
+    if (p.big) {
+      if (p.from && p.from.t && p.from.t.cannon) {
+        // blood-mode castle cannonball: heavy dark-iron sphere with glowing ember trail
+        for (let k = 1; k <= 3; k++) {
+          ctx.globalAlpha = 1 - k * .26;
+          ctx.fillStyle = k === 1 ? "#ffe055" : k === 2 ? "#ff6b1a" : "#3b3a40";
+          ctx.fillRect(snap(p.x - ux * k * 2.5 * P) - P, snap(p.y - uy * k * 2.5 * P) - P, 2 * P, 2 * P);
+        }
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = INK; ctx.fillRect(x0 - 3 * P, y0 - 2 * P, 6 * P, 4 * P); ctx.fillRect(x0 - 2 * P, y0 - 3 * P, 4 * P, 6 * P);
+        ctx.fillStyle = "#414859"; ctx.fillRect(x0 - 2 * P, y0 - 2 * P, 4 * P, 4 * P);
+        ctx.fillStyle = "#a9b4c4"; ctx.fillRect(x0 - P, y0 - P, 2 * P, P);
+        ctx.fillStyle = "#ffffff"; ctx.fillRect(x0 - P, y0 - P, P, P);
+      } else {
+        // guard tower / castle turret heavy bolt-stone with team band
+        ctx.fillStyle = INK; ctx.fillRect(x0 - 2 * P, y0 - 2 * P, 4 * P, 4 * P);
+        ctx.fillStyle = "#86848c"; ctx.fillRect(x0 - P, y0 - P, 2 * P, 2 * P);
+        ctx.fillStyle = "#e6ecf3"; ctx.fillRect(x0 - P, y0 - P, P, P);
+        ctx.fillStyle = p.color; ctx.fillRect(snap(p.x - ux * 2 * P), snap(p.y - uy * 2 * P), P, P);
+      }
+      continue;
+    }
+    if (ftype === "star") {
+      // storm mage: crackling arcane lightning bolt/orb with animated electric side-sparks
+      const pal = spellPal(p.color), fl = ((time * 22 + p.x) | 0) & 1;
+      for (let k = 1; k <= 3; k++) {
+        const j = (k % 2 ? 1 : -1) * (fl ? 1 : -1) * P;
+        const tx = snap(p.x - ux * k * 2 * P + px * j), ty = snap(p.y - uy * k * 2 * P + py * j);
+        ctx.fillStyle = k === 1 ? pal.light : pal.main; ctx.fillRect(tx, ty, P, P);
+      }
+      ctx.fillStyle = pal.ink; ctx.fillRect(x0 - 2 * P, y0 - P, 4 * P, 2 * P); ctx.fillRect(x0 - P, y0 - 2 * P, 2 * P, 4 * P);
+      ctx.fillStyle = pal.main; ctx.fillRect(x0 - P, y0 - P, 3 * P, 3 * P);
+      ctx.fillStyle = "#ffffff"; ctx.fillRect(x0, y0, P, P);
+      ctx.fillStyle = pal.core; ctx.fillRect(snap(p.x + ux * P), snap(p.y + uy * P), P, P);
+    } else if (ftype === "hex") {
+      // frost witch: faceted crystalline ice shard with trailing frost mote
+      ctx.fillStyle = "#1d5e8f";
+      ctx.fillRect(x0 - P, y0 - P, 3 * P, 3 * P);
+      ctx.fillStyle = "#3aa2d8";
+      ctx.fillRect(snap(p.x - ux * 2 * P), snap(p.y - uy * 2 * P), 2 * P, 2 * P);
+      ctx.fillStyle = "#8fe0ff";
+      ctx.fillRect(x0, y0, 2 * P, 2 * P);
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(snap(p.x + ux * P), snap(p.y + uy * P), P, P);
+      ctx.globalAlpha = .75; ctx.fillStyle = "#e6fbff";
+      ctx.fillRect(snap(p.x - ux * 4 * P), snap(p.y - uy * 4 * P), P, P);
+      ctx.globalAlpha = 1;
+    } else if (ftype === "snipe") {
+      // sniper: sleek piercing steel crossbow bolt with high-velocity wind tracer
+      const pal = spellPal(p.color);
+      for (let k = 2; k <= 6; k++) {
+        ctx.globalAlpha = Math.max(.2, 1 - k * .14);
+        ctx.fillStyle = k <= 3 ? "#ffffff" : pal.light;
+        ctx.fillRect(snap(p.x - ux * k * 1.8 * P), snap(p.y - uy * k * 1.8 * P), P, P);
+      }
+      ctx.globalAlpha = 1;
+      // dark-ink backed steel bolt body + bright piercing tip + team fletch
+      const bx = snap(p.x - ux * 2 * P), by = snap(p.y - uy * 2 * P);
+      const tx = snap(p.x + ux * 2 * P), ty = snap(p.y + uy * 2 * P);
+      ctx.fillStyle = INK;
+      ctx.fillRect(x0 - P, y0 - P, 3 * P, 3 * P);
+      ctx.fillRect(tx - P, ty - P, 3 * P, 3 * P);
+      ctx.fillStyle = "#5b6474"; ctx.fillRect(bx, by, P, P); ctx.fillRect(x0, y0, P, P);
+      ctx.fillStyle = "#ffffff"; ctx.fillRect(tx, ty, P, P);
+      ctx.fillStyle = p.color; ctx.fillRect(snap(p.x - ux * 3 * P), snap(p.y - uy * 3 * P), P, P);
+    } else if (ftype === "skelA") {
+      // skeleton archer: pale bone-shaft arrow with iron head and spectral-green tail wisp
+      ctx.fillStyle = INK; ctx.fillRect(snap(p.x + ux * P) - P, snap(p.y + uy * P) - P, 3 * P, 3 * P);
+      ctx.fillStyle = "#e8dfc6";
+      for (let k = 0; k <= 2; k++) ctx.fillRect(snap(p.x - ux * k * P), snap(p.y - uy * k * P), P, P);
+      ctx.fillStyle = "#a9b4c4"; ctx.fillRect(snap(p.x + ux * P), snap(p.y + uy * P), P, P);
+      ctx.fillStyle = "#6bf29c"; ctx.fillRect(snap(p.x - ux * 3 * P), snap(p.y - uy * 3 * P), P, P);
+      ctx.fillStyle = p.color; ctx.fillRect(snap(p.x - ux * 3 * P + px * P), snap(p.y - uy * 3 * P + py * P), P, P);
+    } else {
+      // living archer ("tri") & default: classic wood-shaft war arrow with steel broadhead & team fletching
+      const tipX = snap(p.x + ux * P), tipY = snap(p.y + uy * P);
+      ctx.fillStyle = INK; ctx.fillRect(tipX - P, tipY - P, 3 * P, 3 * P);
+      ctx.fillStyle = "#9a6634";
+      for (let k = 0; k <= 2; k++) ctx.fillRect(snap(p.x - ux * k * P), snap(p.y - uy * k * P), P, P);
+      ctx.fillStyle = "#e6ecf3"; ctx.fillRect(tipX, tipY, P, P);
+      ctx.fillStyle = p.color;
+      ctx.fillRect(snap(p.x - ux * 3 * P + px * P * .7), snap(p.y - uy * 3 * P + py * P * .7), P, P);
+      ctx.fillRect(snap(p.x - ux * 3 * P - px * P * .7), snap(p.y - uy * 3 * P - py * P * .7), P, P);
+    }
   }
 
   // fx
@@ -3036,17 +3264,165 @@ function draw() {
         ctx.fillRect(sx, sy, P, P);
       }
     } else if (f.kind === "chain") { drawChain(f);
-    } else if (f.kind === "dust") { // hoof dust behind a charging knight
-      const k = 1 - f.life / .45; ctx.globalAlpha = .7 * (1 - k); ctx.fillStyle = "#c9a878";
-      for (let j = 0; j < 3; j++) ctx.fillRect(snap(f.x + (j - 1) * 3 * P), snap(f.y - k * 6 - j * P), 2 * P, 2 * P);
-    } else if (f.kind === "forge") { // blacksmith: a few hot sparks fly from the hammer to the ally
-      const k = 1 - f.life / .5;
-      for (let j = 0; j < 4; j++) { const q = Math.min(1, k * 1.4 - j * .1); if (q <= 0) continue;
-        const x = f.x0 + (f.x - f.x0) * q, y = f.y0 + (f.y - f.y0) * q - Math.sin(q * Math.PI) * 18;
-        ctx.fillStyle = j % 2 ? "#ffd85a" : "#ff8a3a"; ctx.fillRect(snap(x) - P, snap(y) - P, 2 * P, 2 * P); }
-    } else if (f.kind === "shieldpop") { // the shield shatters: shards fly out
-      const k = 1 - f.life / .3; ctx.globalAlpha = 1 - k; ctx.fillStyle = "#fff3c0";
-      for (let j = 0; j < 8; j++) { const a = j / 8 * 6.283, d = f.r + 4 + k * 14; ctx.fillRect(snap(f.x + Math.cos(a) * d), snap(f.y - f.r * .6 + Math.sin(a) * d * .8), P, P); }
+    } else if (f.kind === "dust") { // billowing directional hoof dust + kicked-up turf behind a charging knight
+      const k = Math.max(0, Math.min(1, 1 - f.life / .45)), sd = f.seed || (f.x * .3 + f.y * .7);
+      const dx = f.dx || 1, dy = f.dy || 0, px = -dy, py = dx;
+      const alpha = k < .2 ? k / .2 * .85 : (1 - k) * .85;
+      for (let j = 0; j < 3; j++) {
+        const spread = (j - 1) * (3 + k * 5), back = (4 + j * 3) * k;
+        const cx = snap(f.x - dx * back + px * spread), cy = snap(f.y - dy * back + py * spread - k * (8 + j * 2));
+        const sz = k < .55 ? 2 * P : P;
+        ctx.globalAlpha = alpha * .75;
+        ctx.fillStyle = "#7a6244"; ctx.fillRect(cx - P, cy + P, sz + P, sz);
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = "#c9a878"; ctx.fillRect(cx - P, cy, sz + P, sz);
+        if (k < .65) { ctx.fillStyle = "#ebe0c4"; ctx.fillRect(cx - P, cy, sz, P); }
+      }
+      // 2 tiny kicked-up turf/pebble clods arcing backward
+      if (k < .7) {
+        ctx.globalAlpha = (1 - k / .7) * .9;
+        for (let j = 0; j < 2; j++) {
+          const sgn = j ? 1 : -1;
+          const cx = snap(f.x - dx * k * 14 + px * sgn * (4 + k * 7)), cy = snap(f.y - (10 + hash(sd + j) * 6) * k + 16 * k * k);
+          ctx.fillStyle = j ? "#5a4228" : "#3c6d2e"; ctx.fillRect(cx, cy, P, P);
+        }
+      }
+    } else if (f.kind === "chargehit") { // heavy knight lance impact: directional shockwave + steel-gold starburst
+      const k = Math.max(0, Math.min(1, 1 - f.life / .35)), pal = spellPal(f.color);
+      const ang = Math.atan2(f.dy || 0, f.dx || 1), cx = snap(f.x), cy = snap(f.y - 2 * P);
+      // 1) crisp white-gold cross flash at the point of lance impact
+      if (k < .42) {
+        const fa = 1 - k / .42;
+        ctx.globalAlpha = fa * .9;
+        ctx.fillStyle = INK;
+        ctx.fillRect(cx - 4 * P, cy - P, 9 * P, 3 * P);
+        ctx.fillRect(cx - P, cy - 4 * P, 3 * P, 9 * P);
+        ctx.globalAlpha = fa;
+        ctx.fillStyle = "#ffe44d";
+        ctx.fillRect(cx - 3 * P, cy, 7 * P, P);
+        ctx.fillRect(cx, cy - 3 * P, P, 7 * P);
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(cx - P, cy, 3 * P, P);
+        ctx.fillRect(cx, cy - P, P, 3 * P);
+      }
+      // 2) directional forward shockwave arc punching along charge heading
+      const alpha = k < .5 ? 1 : (1 - k) / .5;
+      const rad = 10 + k * (f.r + 8);
+      for (let j = -5; j <= 5; j++) {
+        const a = ang + j * .19, ax = snap(cx + Math.cos(a) * rad), ay = snap(cy + Math.sin(a) * rad);
+        ctx.globalAlpha = alpha * .7; ctx.fillStyle = INK; ctx.fillRect(ax - P, ay, 2 * P, 2 * P);
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = Math.abs(j) <= 1 ? "#ffffff" : Math.abs(j) <= 3 ? "#ffe44d" : pal.light;
+        ctx.fillRect(ax, ay, Math.abs(j) <= 2 ? 2 * P : P, P);
+      }
+      // 3) flying metallic & team sparks radiating off the blow
+      ctx.globalAlpha = alpha;
+      for (let j = 0; j < 8; j++) {
+        const a = ang + (j - 3.5) * .62, d = 7 + k * (f.r + 14 + (j % 2) * 6);
+        const sx = snap(cx + Math.cos(a) * d), sy = snap(cy + Math.sin(a) * d - k * 4 * P);
+        ctx.fillStyle = j % 3 === 0 ? "#ffffff" : j % 3 === 1 ? "#ffe44d" : pal.main;
+        ctx.fillRect(sx, sy, P, P);
+      }
+    } else if (f.kind === "cataboom") { // catapult stone impact: billowing dust/fire cloud, expanding shock ring, arcing boulders
+      const k = Math.max(0, Math.min(1, 1 - f.life / .4)), sd = f.seed || (f.x * .3 + f.y * .7);
+      const cx = snap(f.x), cy = snap(f.y), alpha = k < .52 ? 1 : (1 - k) / .48;
+      // 1) billowing multi-puff dust/fire crater burst at the impact centre
+      for (let j = 0; j < 5; j++) {
+        const a = j / 5 * 6.283 + (sd % 1), pd = (j === 0 ? 0 : 4 + k * f.r * .42);
+        const px0 = snap(cx + Math.cos(a) * pd), py0 = snap(cy + Math.sin(a) * pd * .7 - k * 7);
+        const pr = Math.max(1, Math.round((j === 0 ? 4.5 : 3.2) * (1 - k * .55))) * P;
+        ctx.globalAlpha = alpha * .82;
+        ctx.fillStyle = f.fire ? "#c23018" : "#6f5a40";
+        ctx.fillRect(px0 - pr, py0 - pr + P, pr * 2, pr * 2);
+        ctx.globalAlpha = alpha * .95;
+        ctx.fillStyle = f.fire ? (k < .45 ? "#ff8a2a" : "#d9481a") : "#b89c72";
+        ctx.fillRect(px0 - pr, py0 - pr, pr * 2, Math.max(P, pr * 2 - P));
+        if (k < .6) {
+          ctx.fillStyle = f.fire ? "#ffe055" : "#ebe0c4";
+          ctx.fillRect(px0 - pr + P, py0 - pr, Math.max(P, pr), Math.max(P, pr - P));
+        }
+      }
+      if (k < .32) {
+        ctx.globalAlpha = 1 - k / .32; ctx.fillStyle = "#ffffff";
+        ctx.fillRect(cx - 3 * P, cy - P, 6 * P, 2 * P); ctx.fillRect(cx - P, cy - 3 * P, 2 * P, 6 * P);
+      }
+      // 2) expanding stepped shockwave & dust ring reaching f.r
+      const rr = f.r * (.28 + .72 * Math.pow(k, .7)), segs = 24;
+      for (let j = 0; j < segs; j++) {
+        if (j % 3 === 2) continue;
+        const a = j / segs * 6.283 + (sd % 1);
+        const rx = snap(cx + Math.cos(a) * rr), ry = snap(cy + Math.sin(a) * rr * .85);
+        ctx.globalAlpha = alpha * .65; ctx.fillStyle = INK; ctx.fillRect(rx - P, ry, 2 * P, 2 * P);
+        ctx.globalAlpha = alpha * .92;
+        ctx.fillStyle = f.fire ? (j % 4 === 0 ? "#ffe055" : j % 2 ? "#ff7b24" : "#c23018")
+          : (j % 4 === 0 ? f.color : j % 2 ? "#c9a878" : "#8f7454");
+        ctx.fillRect(rx - P, ry - P, 2 * P, 2 * P);
+      }
+      // 3) arcing rock & earth debris chunks with gravity
+      for (let j = 0; j < 10; j++) {
+        const a = j / 10 * 6.283 + (hash(sd + j) - .5) * .4;
+        const spd = f.r * (.45 + hash(sd + j * 3) * .65);
+        const vx = Math.cos(a) * spd * k, vy = Math.sin(a) * spd * .65 * k;
+        const arc = (28 + hash(sd + j * 7) * 18) * k - 42 * k * k;
+        const dx = snap(cx + vx), dy = snap(cy + vy - Math.max(0, arc));
+        const bigChunk = j % 3 === 0 && k < .78;
+        ctx.globalAlpha = alpha * .9; ctx.fillStyle = INK; ctx.fillRect(dx, dy + P, bigChunk ? 2 * P : P, P);
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = f.fire && j % 2 === 0 ? (j % 4 === 0 ? "#ffe055" : "#ff6b1a")
+          : (j % 3 === 0 ? "#aeacb2" : j % 3 === 1 ? "#86848c" : "#6d4522");
+        ctx.fillRect(dx, dy, bigChunk ? 2 * P : P, bigChunk ? 2 * P : P);
+      }
+    } else if (f.kind === "forge") { // blacksmith: anvil-strike glint, arcing molten forge sparks, and shield quench flash
+      const k = Math.max(0, Math.min(1, 1 - f.life / .5));
+      // 1) hammer-strike spark burst at the smith
+      if (k < .32) {
+        const fa = 1 - k / .32, fx0 = snap(f.x0), fy0 = snap(f.y0 - 4 * P);
+        ctx.globalAlpha = fa;
+        ctx.fillStyle = INK; ctx.fillRect(fx0 - 3 * P, fy0 - P, 7 * P, 3 * P); ctx.fillRect(fx0 - P, fy0 - 3 * P, 3 * P, 7 * P);
+        ctx.fillStyle = "#ffe066"; ctx.fillRect(fx0 - 2 * P, fy0, 5 * P, P); ctx.fillRect(fx0, fy0 - 2 * P, P, 5 * P);
+        ctx.fillStyle = "#ffffff"; ctx.fillRect(fx0, fy0, P, P);
+      }
+      // 2) 6 staggered ink-backed molten embers arcing to the ally
+      for (let j = 0; j < 6; j++) {
+        const q = Math.min(1, k * 1.45 - j * .07); if (q <= 0 || q >= 1) continue;
+        const arch = 16 + (j % 3) * 6, side = ((j % 2 ? 1 : -1) * (j + 1)) * 1.2 * Math.sin(q * Math.PI);
+        const x = snap(f.x0 + (f.x - f.x0) * q + side), y = snap(f.y0 - 6 + (f.y - f.y0) * q - Math.sin(q * Math.PI) * arch);
+        const qPrev = Math.max(0, q - .09);
+        const tx = snap(f.x0 + (f.x - f.x0) * qPrev + side * .8), ty = snap(f.y0 - 6 + (f.y - f.y0) * qPrev - Math.sin(qPrev * Math.PI) * arch);
+        ctx.globalAlpha = .85; ctx.fillStyle = INK; ctx.fillRect(x - P, y - P, 3 * P, 3 * P);
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = "#ff7b24"; ctx.fillRect(tx, ty, P, P);
+        ctx.fillStyle = j % 3 === 0 ? "#ffffff" : j % 2 ? "#ffe44d" : "#ff9a3a"; ctx.fillRect(x, y, P, P);
+      }
+      // 3) blue-white quench flash as the forged shield tempers onto the ally
+      if (k > .6) {
+        const q = (k - .6) / .4, qa = 1 - q, rr = 6 + q * 12;
+        ctx.globalAlpha = qa;
+        for (let j = 0; j < 8; j++) {
+          const a = j / 8 * 6.283 + q * .6, sx = snap(f.x + Math.cos(a) * rr), sy = snap(f.y - 6 + Math.sin(a) * rr);
+          ctx.fillStyle = j % 2 ? "#ffffff" : "#9fe6ff"; ctx.fillRect(sx, sy, P, P);
+        }
+      }
+    } else if (f.kind === "shieldpop") { // blacksmith shield shatters: cyan burst ring + 10 tumbling glass-steel shards
+      const k = Math.max(0, Math.min(1, 1 - f.life / .3)), alpha = Math.max(0, 1 - k);
+      const cy = f.y - f.r * .45;
+      if (k < .4) {
+        const fa = 1 - k / .4, rr = f.r + 3 + k * 8;
+        ctx.globalAlpha = fa;
+        for (let j = 0; j < 12; j++) {
+          const a = j / 12 * 6.283, sx = snap(f.x + Math.cos(a) * rr), sy = snap(cy + Math.sin(a) * rr * .85);
+          ctx.fillStyle = j % 2 ? "#ffffff" : "#9fe6ff"; ctx.fillRect(sx, sy, P, P);
+        }
+      }
+      for (let j = 0; j < 10; j++) {
+        const a = j / 10 * 6.283 + .3, d = f.r + 2 + k * (14 + (j % 3) * 5);
+        const sx = snap(f.x + Math.cos(a) * d), sy = snap(cy + Math.sin(a) * d * .8 + k * k * 14);
+        const w = j % 2 === 0 && k < .7 ? 2 * P : P;
+        ctx.globalAlpha = alpha * .85; ctx.fillStyle = INK; ctx.fillRect(sx - P, sy - P, w + 2 * P, 3 * P);
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = j % 4 === 0 ? "#ffffff" : j % 4 === 1 ? "#9fe6ff" : j % 4 === 2 ? "#45b4f0" : "#ffe44d";
+        ctx.fillRect(sx, sy, w, P);
+      }
     } else if (f.kind === "thorn") { drawThorn(f);
     } else if (f.kind === "raise") { drawRaise(f);
     } else if (f.kind === "stasis") { drawFrost(f, 1);
@@ -3077,66 +3453,291 @@ function draw() {
   }
 }
 
-// catapult fire pit: scorched ground with flickering pixel flames, fading out over its last second
-function drawFirePit(f) {
-  const fade = Math.min(1, f.life), n = 22;
-  ctx.globalAlpha = .28 * fade; ctx.fillStyle = "#2a160c";
-  ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2); ctx.fill();
-  ctx.globalAlpha = .9 * fade;
-  for (let j = 0; j < n; j++) {
-    const a = hash(j + f.seed) * 6.283, d = Math.sqrt(hash(j * 3.1 + f.seed)) * f.r * .9;
-    const x = snap(f.x + Math.cos(a) * d), y = snap(f.y + Math.sin(a) * d), fl = ((time * 9 + j * 1.7) | 0) % 3;
-    ctx.fillStyle = "#c23a1e"; ctx.fillRect(x - P, y - P, 3 * P, 2 * P);
-    ctx.fillStyle = "#ff8a3a"; ctx.fillRect(x, y - (2 + fl) * P, P, (2 + fl) * P);
-    ctx.fillStyle = "#ffd85a"; ctx.fillRect(x, y - (1 + fl) * P, P, P);
-  }
-  ctx.globalAlpha = 1;
-}
+// ---------- catapult, fire pit, ice block, blacksmith shield & chain lightning VFX ----------
+const cataWarnCache = Object.create(null);
+const cataBoulderCache = Object.create(null);
+const fireScorchCache = Object.create(null);
+const fireFlameCache = Object.create(null);
 
-// frost witch ice block: a translucent pale-blue crystal box over the figure with bright edges
-function drawIceBlock(u, top) {
-  const w = Math.max(14, u.t.r + 8), x0 = snap(u.x - w), x1 = snap(u.x + w), y0 = snap(top - 4), y1 = snap(u.y + u.t.r + 2);
-  ctx.globalAlpha = .45; ctx.fillStyle = "#bfeeff"; ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
-  ctx.globalAlpha = .9; ctx.fillStyle = "#e6fbff";
-  ctx.fillRect(x0, y0, x1 - x0, P); ctx.fillRect(x0, y0, P, y1 - y0);
-  ctx.fillStyle = "#3aa2d8"; ctx.fillRect(x0, y1 - P, x1 - x0, P); ctx.fillRect(x1 - P, y0, P, y1 - y0);
-  ctx.fillStyle = "#ffffff"; ctx.fillRect(x0 + 2 * P, y0 + 2 * P, P, 3 * P); ctx.fillRect(x0 + 3 * P, y0 + 2 * P, P, P);
-  ctx.globalAlpha = 1;
-}
-
-// blacksmith shield: a thin bright pixel ring hugging the unit, glinting as it turns
-function drawShield(u, top) {
-  const cy = (top + u.y + u.t.r) / 2, rx = Math.max(12, u.t.r + 6), ry = Math.max(14, (u.y + u.t.r - top) / 2 + 4), n = 14;
-  ctx.globalAlpha = .9;
-  for (let j = 0; j < n; j++) {
-    const a = j / n * 6.283 + time * .6, glint = Math.abs(((time * 1.5 + j / n) % 1) - .5) < .08;
-    const x = snap(u.x + Math.cos(a) * rx), y = snap(cy + Math.sin(a) * ry);
-    ctx.fillStyle = INK; ctx.fillRect(x - P, y - P, 3 * P, 3 * P);
-    ctx.fillStyle = glint ? "#ffffff" : j % 2 ? "#9fe6ff" : "#45b4f0"; ctx.fillRect(x, y, P, P);
-  }
-  ctx.globalAlpha = 1;
-}
-
-// chain lightning: jagged pixel bolt through every unit it jumped to, white core with a team-coloured edge
-function drawChain(f) {
-  ctx.globalAlpha = Math.min(1, f.life / .2);
-  let r = f.seed;
-  const rnd = () => (r = (r * 9301 + 49297) % 233280) / 233280;
-  for (let i = 1; i < f.pts.length; i++) {
-    const [ax, ay] = f.pts[i - 1], [bx, by] = f.pts[i], d = Math.hypot(bx - ax, by - ay), n = Math.max(2, Math.round(d / 10));
-    let px = ax, py = ay;
-    for (let j = 1; j <= n; j++) {
-      const k = j / n, jit = j === n ? 0 : (rnd() - .5) * 12;
-      const qx = ax + (bx - ax) * k + (-(by - ay) / d) * jit, qy = ay + (by - ay) * k + ((bx - ax) / d) * jit;
-      const m = Math.max(1, Math.round(Math.hypot(qx - px, qy - py) / P));
-      for (let s2 = 0; s2 <= m; s2++) {
-        const x = Math.round((px + (qx - px) * s2 / m) / P) * P, y = Math.round((py + (qy - py) * s2 / m) / P) * P;
-        ctx.fillStyle = f.color; ctx.fillRect(x - P, y - P, 3 * P, 3 * P);
-        ctx.fillStyle = "#ffffff"; ctx.fillRect(x, y, P, P);
+// cached pixel-art catapult target circle: ink-backed dashed crimson ring, 4 gold cardinal ticks, sparse Bayer danger fill
+function cataWarnRing(r) {
+  const key = "cw|" + r;
+  if (cataWarnCache[key]) return cataWarnCache[key];
+  const R = Math.round(r / P), w = R * 2 + 6, m = w / 2;
+  const BAY = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+  return cataWarnCache[key] = blob(w, w, g => {
+    for (let y = 0; y < w; y++) for (let x = 0; x < w; x++) {
+      const dx = x - m, dy = y - m, d = Math.hypot(dx, dy);
+      if (d > R + 1.2) continue;
+      const ang = Math.atan2(dy, dx);
+      const seg = (((ang + Math.PI) / 6.283185) * 12) % 1;
+      const onDash = seg > .14 && seg < .82;
+      const card = Math.abs(Math.sin(ang * 2)) < .11 && d >= R - 4.2 && d <= R + .4;
+      if (card) {
+        g.fillStyle = d > R - 1.2 || d < R - 3.4 ? INK : "#ffe44d";
+        g.fillRect(x, y, 1, 1); continue;
       }
-      px = qx; py = qy;
+      if (onDash && d >= R - 2.2 && d <= R + 1.1) {
+        g.fillStyle = (d > R - .4 || d < R - 1.6) ? INK : (seg > .35 && seg < .62 ? "#ff9a4a" : "#ff5238");
+        g.fillRect(x, y, 1, 1); continue;
+      }
+      if (d < R - 2.2 && BAY[(y & 3) * 4 + (x & 3)] < 3) {
+        g.fillStyle = "rgba(210,50,30,.55)"; g.fillRect(x, y, 1, 1);
+      }
+    }
+  });
+}
+
+// cached 4-frame tumbling pixel boulder (normal stone or flaming pitch-stone)
+function cataBoulder(fire, fr) {
+  const key = fire + "|" + fr;
+  if (cataBoulderCache[key]) return cataBoulderCache[key];
+  const w = 10, h = 10, cx = 4.5, cy = 4.5;
+  const craters = [[[3, 4], [6, 5]], [[5, 3], [4, 6]], [[6, 5], [3, 4]], [[4, 6], [5, 3]]][fr & 3];
+  return cataBoulderCache[key] = blob(w, h, g => {
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const dx = x - cx, dy = y - cy, d = Math.hypot(dx, dy);
+      if (d > 4.2) continue;
+      if (d > 3.1) { g.fillStyle = INK; g.fillRect(x, y, 1, 1); continue; }
+      let col = dx + dy < -1.4 ? "#d4cdc0" : dx + dy < .8 ? "#9a948a" : "#5f5d66";
+      if (craters.some(([rx, ry]) => Math.abs(x - rx) <= .5 && Math.abs(y - ry) <= .5)) col = fire ? "#ff7b24" : "#3b3a40";
+      if (fire && d < 2.2 && ((x + y + fr) % 3 === 0)) col = "#ffe055";
+      g.fillStyle = col; g.fillRect(x, y, 1, 1);
+    }
+    if (fire) {
+      const foff = (fr & 1) ? -1 : 0;
+      g.fillStyle = "#c23018"; g.fillRect(3 + foff, 0, 4, 2);
+      g.fillStyle = "#ff7b24"; g.fillRect(4 + foff, 0, 2, 2);
+      g.fillStyle = "#ffe055"; g.fillRect(4 + foff, 1, 2, 1);
+    }
+  });
+}
+
+// cached pixel-art scorched crater with irregular charred rim and glowing magma/ember cracks
+function firePitScorch(r) {
+  const key = "fp|" + r;
+  if (fireScorchCache[key]) return fireScorchCache[key];
+  const R = Math.round(r / P), w = R * 2 + 4, m = w / 2;
+  const BAY = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+  return fireScorchCache[key] = blob(w, w, g => {
+    for (let y = 0; y < w; y++) for (let x = 0; x < w; x++) {
+      const dx = x - m, dy = y - m, d = Math.hypot(dx, dy), ang = Math.atan2(dy, dx);
+      const edge = R - 1 - hash(17 + Math.round(ang * 8)) * 2.8;
+      if (d > edge) continue;
+      const bay = BAY[(y & 3) * 4 + (x & 3)] / 16;
+      const rim = d > edge - 3.5;
+      if (rim && bay > (edge - d) / 3.5) continue;
+      const crack = Math.abs(Math.sin(ang * 5 + Math.sin(d * .35) * 1.4)) < .09 && d > 2 && d < edge - 3;
+      const hotCore = d < R * .48 && ((x * 5 + y * 7) % 11 === 0);
+      if (crack && d < edge - 5) g.fillStyle = d < R * .45 ? "#ff8a2a" : "#c23018";
+      else if (hotCore) g.fillStyle = "#ffd85a";
+      else if (d < R * .55) g.fillStyle = ((x + y) & 1) ? "#2a1610" : "#1d1626";
+      else g.fillStyle = ((x + y) & 1) ? "#3e2216" : "#2a1610";
+      g.fillRect(x, y, 1, 1);
+    }
+  });
+}
+
+// cached animated pixel flame sprites (size 0 = small 7x9, size 1 = tall 9x12; 4 animation frames)
+function fireFlame(sz, fr) {
+  const key = sz + "|" + (fr & 3);
+  if (fireFlameCache[key]) return fireFlameCache[key];
+  const PALF = { k: "#2a120e", r: "#c23018", o: "#ff7b24", y: "#ffe055", w: "#fffbe0" };
+  const SMALL = [
+    ["...r...", "..ror..", "..oyr..", ".royor.", ".oywyo.", ".oywyo.", "..oyo..", "..krk.."],
+    ["..r....", "..ro...", ".royr..", ".oyyor.", ".oywyo.", ".oywyo.", "..oyo..", "..krk.."],
+    ["....r..", "...or..", "..ryor.", ".royyo.", ".oywyo.", ".oywyo.", "..oyo..", "..krk.."],
+    ["...o...", "..ryr..", ".royor.", ".oywyo.", ".oywyo.", ".rooyo.", "..oyo..", "..krk.."],
+  ];
+  const TALL = [
+    ["....r....", "...ror...", "...oyr...", "..royor..", "..oyyor..", ".roywyor.", ".oywwwyo.", ".oywwwyo.", ".rooyoor.", "..rooor..", "...krk..."],
+    ["...r.....", "...ro....", "..royr...", "..oyyor..", ".roywyr..", ".oywwwyo.", ".oywwwyo.", ".oywyyyo.", ".rooyoor.", "..rooor..", "...krk..."],
+    [".....r...", "....or...", "...ryor..", "..royyo..", "..rywwor.", ".oywwwyo.", ".oywwwyo.", ".oyyywyo.", ".rooyoor.", "..rooor..", "...krk..."],
+    ["....o....", "...ryr...", "..royor..", "..oywyo..", ".roywyor.", ".oywwwyo.", ".oywwwyo.", ".royyyor.", ".rooyoor.", "..rooor..", "...krk..."],
+  ];
+  const rows = (sz ? TALL : SMALL)[fr & 3], bh = rows.length, bw = rows[0].length;
+  return fireFlameCache[key] = blob(bw, bh, g => {
+    rows.forEach((row, y) => {
+      for (let x = 0; x < bw; x++) {
+        const ch = row[x]; if (ch === ".") continue;
+        g.fillStyle = PALF[ch]; g.fillRect(x, y, 1, 1);
+      }
+    });
+  });
+}
+
+// catapult fire pit: cached scorched crater with glowing ember cracks, layered animated pixel flames, and rising embers
+function drawFirePit(f) {
+  const fade = Math.max(0, Math.min(1, f.life)), sd = f.seed || 7;
+  const sc = firePitScorch(f.r), sw = sc.width * P;
+  ctx.globalAlpha = .82 * fade;
+  ctx.drawImage(sc, snap(f.x - sw / 2), snap(f.y - sw / 2), sw, sw);
+  // animated pixel flames clustered across the scorched ground
+  const n = 14;
+  ctx.globalAlpha = Math.min(1, fade * 1.15);
+  for (let j = 0; j < n; j++) {
+    const a = hash(j * 1.9 + sd) * 6.283, d = Math.sqrt(hash(j * 3.7 + sd)) * f.r * .82;
+    const x = snap(f.x + Math.cos(a) * d), y = snap(f.y + Math.sin(a) * d);
+    const sz = d < f.r * .45 && j % 2 === 0 ? 1 : 0;
+    const fr = ((time * (9 + (j % 3) * 2) + j * 1.7) | 0) & 3;
+    const img = fireFlame(sz, fr), fw = img.width * P, fh = img.height * P;
+    const sh = fade < .7 ? Math.max(2, Math.round(img.height * (fade / .7))) : img.height;
+    ctx.drawImage(img, 0, img.height - sh, img.width, sh, snap(x - fw / 2), snap(y - sh * P + P), fw, sh * P);
+  }
+  // rising glowing embers & faint soot wisps
+  for (let j = 0; j < 10; j++) {
+    const ph = (time * (.75 + (j % 3) * .22) + hash(sd + j * 5.3)) % 1;
+    const a = hash(sd + j * 2.9) * 6.283, d = Math.sqrt(hash(sd + j * 4.1)) * f.r * .78;
+    const ex = snap(f.x + Math.cos(a) * d + Math.sin(time * 4 + j) * 4), ey = snap(f.y + Math.sin(a) * d - ph * 28);
+    ctx.globalAlpha = fade * (1 - ph) * .95;
+    ctx.fillStyle = ph < .45 ? "#ffe055" : ph < .8 ? "#ff7b24" : "#3a221c";
+    ctx.fillRect(ex, ey, P, P);
+  }
+  ctx.globalAlpha = 1;
+}
+
+// frost witch ice block: faceted beveled pixel-art ice monolith with glassy diagonal sheen, snowy base & pulsing glints
+function drawIceBlock(u, top) {
+  const hw = Math.max(14, u.t.r + 7);
+  const x0 = snap(u.x - hw), x1 = snap(u.x + hw), y0 = snap(top - 3 * P), y1 = snap(u.y + u.t.r + P);
+  const bw = x1 - x0, bh = y1 - y0, bv = 2 * P;
+  // 1) outer dark-ice crystalline outline (beveled top prism crown)
+  ctx.globalAlpha = .92;
+  ctx.fillStyle = "#16324d";
+  ctx.fillRect(x0 + bv, y0 - P, bw - 2 * bv, P);
+  ctx.fillRect(x0 + P, y0, P, P); ctx.fillRect(x1 - 2 * P, y0, P, P);
+  ctx.fillRect(x0, y0 + P, P, P); ctx.fillRect(x1 - P, y0 + P, P, P);
+  ctx.fillRect(x0 - P, y0 + bv, P, bh - bv);
+  ctx.fillRect(x1, y0 + bv, P, bh - bv);
+  ctx.fillRect(x0, y1, bw, P);
+  // 2) translucent crystalline ice body (keeps the frozen witch clearly visible inside)
+  ctx.globalAlpha = .42;
+  ctx.fillStyle = "#8fe0ff";
+  ctx.fillRect(x0 + bv, y0, bw - 2 * bv, bv);
+  ctx.fillRect(x0, y0 + bv, bw, bh - bv);
+  // darker right/bottom prism facet tint
+  ctx.globalAlpha = .34;
+  ctx.fillStyle = "#2b7fb8";
+  ctx.fillRect(x1 - 4 * P, y0 + bv, 4 * P, bh - bv);
+  ctx.fillRect(x0, y1 - 3 * P, bw, 3 * P);
+  // 3) crisp upper-left lit bevel highlights & lower-right shaded ridges
+  ctx.globalAlpha = .92;
+  ctx.fillStyle = "#e6fbff";
+  ctx.fillRect(x0 + bv, y0, bw - 2 * bv, P);
+  ctx.fillRect(x0 + P, y0 + P, P, P);
+  ctx.fillRect(x0, y0 + bv, P, bh - bv - P);
+  ctx.fillStyle = "#3aa2d8";
+  ctx.fillRect(x1 - P, y0 + bv, P, bh - bv);
+  ctx.fillRect(x0 + P, y1 - P, bw - P, P);
+  // 4) diagonal glassy sheen streaks across the crystal face
+  ctx.globalAlpha = .68;
+  ctx.fillStyle = "#ffffff";
+  const steps = Math.min(7, Math.floor((bw - 4 * P) / P));
+  for (let i = 0; i < steps; i++) {
+    const sx = x0 + (2 + i) * P, sy = y0 + (2 + Math.floor(i * 1.1)) * P;
+    if (sy < y1 - 3 * P) ctx.fillRect(sx, sy, P, 2 * P);
+    if (i < steps - 2 && sy + 4 * P < y1 - 2 * P) ctx.fillRect(sx + P, sy + 5 * P, P, P);
+  }
+  // 5) frost-crusted snowy base & tiny ice spikes at the bottom
+  ctx.globalAlpha = .92;
+  ctx.fillStyle = "#e6fbff";
+  ctx.fillRect(x0 - P, y1 - P, bw + 2 * P, P);
+  ctx.fillStyle = "#8fe0ff";
+  ctx.fillRect(x0 - 2 * P, y1, bw + 4 * P, P);
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(x0 + 2 * P, y1 - 2 * P, P, 2 * P);
+  ctx.fillRect(x1 - 3 * P, y1 - 3 * P, P, 3 * P);
+  // 6) animated crystal sparkle glint on upper-left facet
+  const pulse = ((time * 5 + u.jx) | 0) & 3;
+  if (pulse < 2) {
+    const gx = x0 + 3 * P, gy = y0 + 2 * P;
+    ctx.globalAlpha = 1; ctx.fillStyle = "#ffffff";
+    ctx.fillRect(gx - P, gy, 3 * P, P); ctx.fillRect(gx, gy - P, P, 3 * P);
+  }
+  ctx.globalAlpha = 1;
+}
+
+// blacksmith shield: sleek cyan-steel pixel ward ring with 2 orbiting faceted mini-shield crests & sweeping glint
+function drawShield(u, top) {
+  const cy = (top + u.y + u.t.r) / 2, rx = Math.max(11, u.t.r + 5), ry = Math.max(13, (u.y + u.t.r - top) / 2 + 3);
+  const segs = 20, spin = time * .95 + (u.jx || 0) * .1;
+  // 1) 4 clean curved cyan-steel barrier arc dashes with light drop-shadow so dense armies stay readable
+  for (let j = 0; j < segs; j++) {
+    if (j % 5 === 4) continue;
+    const a = j / segs * 6.283 + spin;
+    const glint = Math.abs(((time * 1.4 + j / segs) % 1) - .5) < .07;
+    const x = snap(u.x + Math.cos(a) * rx), y = snap(cy + Math.sin(a) * ry);
+    ctx.globalAlpha = .52; ctx.fillStyle = INK; ctx.fillRect(x, y + P, P, P); ctx.fillRect(x + P, y, P, P);
+    ctx.globalAlpha = .88;
+    ctx.fillStyle = glint ? "#ffffff" : (j % 5 === 2 ? "#c8f4ff" : j % 2 ? "#9fe6ff" : "#45b4f0");
+    ctx.fillRect(x, y, P, P);
+  }
+  // 2) 2 opposite compact orbiting ward diamonds so shielded units read at a glance without clutter
+  for (let k = 0; k < 2; k++) {
+    const a = spin * 1.15 + k * Math.PI;
+    const nx = snap(u.x + Math.cos(a) * rx), ny = snap(cy + Math.sin(a) * ry);
+    ctx.globalAlpha = .78; ctx.fillStyle = INK;
+    ctx.fillRect(nx - P, ny - P, 3 * P, 3 * P);
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = "#45b4f0";
+    ctx.fillRect(nx - P, ny, 3 * P, P); ctx.fillRect(nx, ny - P, P, 3 * P);
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(nx, ny, P, P);
+  }
+  ctx.globalAlpha = 1;
+}
+
+// chain lightning: 3-pass team-tinted pixel lightning with ink backing, side forks, crisp white core & node impact bursts
+function drawChain(f) {
+  const pal = spellPal(f.color);
+  const alpha = Math.max(0, Math.min(1, f.life / .2));
+  const flick = Math.floor(f.life * 22);
+  let r = f.seed + flick * 37.3;
+  const rnd = () => (r = (r * 9301 + 49297) % 233280) / 233280;
+  const trunks = [], forks = [];
+  for (let i = 1; i < f.pts.length; i++) {
+    const [ax, ay] = f.pts[i - 1], [bx, by] = f.pts[i], d = Math.hypot(bx - ax, by - ay) || 1;
+    const n = Math.max(2, Math.round(d / 11)), seg = [[ax, ay]];
+    for (let j = 1; j <= n; j++) {
+      const k = j / n, jit = j === n ? 0 : (rnd() - .5) * 14;
+      seg.push([ax + (bx - ax) * k + (-(by - ay) / d) * jit, ay + (by - ay) * k + ((bx - ax) / d) * jit]);
+    }
+    trunks.push(seg);
+    // 1 short crackling side-fork off an interior vertex
+    if (seg.length > 2) {
+      const bi = 1 + Math.floor(rnd() * (seg.length - 2)), [fx0, fy0] = seg[bi];
+      const fang = Math.atan2(by - ay, bx - ax) + (rnd() < .5 ? 1 : -1) * (.7 + rnd() * .5);
+      forks.push([[fx0, fy0], [fx0 + Math.cos(fang) * 7, fy0 + Math.sin(fang) * 7], [fx0 + Math.cos(fang + .3) * 13, fy0 + Math.sin(fang + .3) * 13]]);
     }
   }
+  const strokePoly = (polys, w, col, ox = 0, oy = 0) => {
+    ctx.fillStyle = col;
+    const off = Math.floor((w - 1) / 2) * P;
+    for (const pp of polys) for (let i = 0; i < pp.length - 1; i++) {
+      const [ax, ay] = pp[i], [bx, by] = pp[i + 1], m = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / P));
+      for (let s2 = 0; s2 <= m; s2++) ctx.fillRect(snap(ax + (bx - ax) * s2 / m) - off + ox, snap(ay + (by - ay) * s2 / m) - off + oy, w * P, w * P);
+    }
+  };
+  // Pass 1: dark ink/shadow backing; Pass 2: team electric glow + forks; Pass 3: crisp unbroken white core
+  ctx.globalAlpha = alpha * .85; strokePoly(trunks, 3, pal.ink, P, P);
+  ctx.globalAlpha = alpha; strokePoly(trunks, 3, pal.main); strokePoly(forks, 2, pal.main);
+  strokePoly(trunks, 1, "#ffffff"); strokePoly(forks, 1, pal.core);
+  // impact arc bursts at every struck target node
+  for (let i = 0; i < f.pts.length; i++) {
+    const [nx0, ny0] = f.pts[i], nx = snap(nx0), ny = snap(ny0);
+    ctx.globalAlpha = alpha * .9;
+    ctx.fillStyle = pal.ink; ctx.fillRect(nx - 2 * P, ny - P, 5 * P, 3 * P); ctx.fillRect(nx - P, ny - 2 * P, 3 * P, 5 * P);
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = pal.light; ctx.fillRect(nx - 2 * P, ny, 5 * P, P); ctx.fillRect(nx, ny - 2 * P, P, 5 * P);
+    ctx.fillStyle = "#ffffff"; ctx.fillRect(nx, ny, P, P);
+    // 2 tiny crackling spark pixels around each node
+    for (let s = 0; s < 2; s++) {
+      const a = (i * 2.3 + s * 3.14 + flick * .9), d = 4 + (s + (flick & 1)) * 2;
+      ctx.fillStyle = s ? "#ffffff" : pal.light;
+      ctx.fillRect(snap(nx + Math.cos(a) * d), snap(ny + Math.sin(a) * d), P, P);
+    }
+  }
+  ctx.globalAlpha = 1;
 }
 
 // ---------- HUD ----------

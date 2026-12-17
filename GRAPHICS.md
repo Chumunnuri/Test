@@ -19,34 +19,38 @@ Everything is drawn in `index.html` with a canvas. There are no image files: spr
 | Island, sea, roads, plaza, forests (built once into a canvas) | `buildTerrain()` |
 | HP bars, outlined text | `pbar()`, `label()` |
 | Main frame: terrain, units sorted by y, projectiles, fx | `draw()` |
-| Projectiles (arrows/bolts/stones, all share one look) | `draw()`, comment "projectiles: pixel arrows" |
+| Projectiles (per-unit distinct arrows, bolts, ice shards, lightning orbs, cannon/turret shots) | `draw()`, comment "projectiles: distinct per-unit pixel arrows" |
 | Storm (telegraph ring, "!", cloud, rain, bolts) | `stormZone`, `stormCloud`, `stormWarnRing`, `stormWarnBang`, `drawStorm` |
-| Frost witch field | `drawFrost` |
-| Cleric heal beam, knight aura, thorns, skeleton summon | `drawHeal`, `drawKnightAura`, `drawThorn`, `drawRaise` |
+| Frost witch field, ice block & stun stars | `drawFrost`, `drawIceBlock`, stun loop in `draw()` |
+| Cleric heal beam, shield bearer aura, thorns, skeleton summon | `drawHeal`, `drawKnightAura`, `drawThorn`, `drawRaise` |
+| Catapult warning ring, tumbling boulder, landing burst & fire pit | `cataWarnRing`, `cataBoulder`, `firePitScorch`, `fireFlame`, `drawFirePit`, `"cataboom"` |
+| Blacksmith shield & forge/shatter fx, chain lightning, charge dust/impact | `drawShield`, `"forge"`, `"shieldpop"`, `drawChain`, `"dust"`, `"chargehit"` |
 
 World scale: one art pixel = `P` (2) world pixels. Always snap to `P` and keep `imageSmoothingEnabled = false`.
 
-## Added on Dec 16 (placeholder art, worth a proper pass)
+## Art pass completed (Dec 17 — replaced Dec 16-17 placeholders)
 
-- **Skeleton archer** (`SPR.skelA`): copy of the skeleton with a bow (`w`) and arrow (`m`). Raised by the necromancer's "해골 궁수" research, together with a skeleton shield bearer.
-- **Skeleton shield bearer** (`SPR.skelS`, Dec 17): the skeleton frame behind a round team shield (`U`) with an iron boss (`m`). Rises in front of each skeleton archer.
+- **Native-scale sprites (`SPR_SC = {}`) & dark forged iron (`RAMP.M`)**: removed the non-integer `SPR_SC` scaling on `cav` (1.15×) and `dia` (1.35×) by authoring both sprites natively at their final pixel size so every unit shares one crisp `P` pixel grid with zero mixels. Added `RAMP.M` (dark forged iron) for sledgehammers, siege ironwork, wheel tires, and skeletal iron armour.
+- **Knight / cavalry** (`SPR.cav`, 46×23 body + 6-row gallop legs, native 1×): redrawn as an unmistakable charging warhorse & heavy knight — flowing dark tail, chestnut hindquarters & arched neck (`RAMP.H`), steel chamfron & bridle, draped team caparison (`T`) with gold trim (`g`), rider in plumed great helm with kite shield (`U` + gold cross), and a long horizontal couched lance with a gleaming steel tip and fluttering swallowtail team pennant. Two true 4-leg gallop frames (extended stride vs gathered stride, near legs `H` + far legs `h` + `k` hooves). Charge dust (`"dust"`) upgraded to directional 3-tone dust puffs + kicked-up turf; charge impact now uses dedicated fx kind `"chargehit"` (ink-backed white-gold cross flash, directional forward shockwave arc, and radiating metallic/team sparks).
+- **Catapult** (`SPR.dia`, 38×24 body + 6-row spoked wheel legs, native 1×): redrawn as a heavy siege mangonel with reinforced A-frame, leather bumper, rope torsion drum & iron ratchet winch, iron-strapped throwing cup holding a faceted boulder, heraldic team sideboards (`U` + gold diamond + iron bands), and 2 large spoked iron-rimmed wheels that rotate (`+` / `×`) between walk frames.
+  - **Lobbed stones (`shells`)**: altitude-scaled ground shadow, parabolic dust/fire trail, and cached 4-frame tumbling pixel boulder (`cataBoulder`, with molten cracks & flame crown when fire-pit research is unlocked).
+  - **Impact warning**: cached pixel-snapped dashed crimson ring with gold cardinal ticks and Bayer-dithered fill (`cataWarnRing`), Bresenham closing target ring, and center crosshair.
+  - **Landing burst (`"cataboom"`)**: billowing multi-puff dust/fire crater burst, expanding shockwave ring, and arcing rock/earth debris chunks.
+  - **Fire pit (`drawFirePit`, fx kind `"firepit"`)**: cached craggy scorched crater with glowing ember cracks (`firePitScorch`), 14 layered animated pixel flame sprites (2 sizes × 4 frames via `fireFlame`), and rising embers.
+- **Blacksmith** (`SPR.smith`, 20×16 body + 2-row boots): upgraded to a stout, broad-shouldered forge master with team cap + steel browband, bushy gold-clasped beard, steel pauldrons, riveted leather apron with iron belt, iron-shod boots, and a massive forged iron sledgehammer (`M`/`m`).
+- **Skeleton archer** (`SPR.skelA`, 14×11 body + 2-row legs) & **Skeleton shield bearer** (`SPR.skelS`, 14×11 body + 2-row legs): redrawn to share `SPR.skel`'s bone-white ivory skull (`BkBkB`), exposed ribcage, and bony legs while reading clearly by role — `skelA` has a tattered team hood, back quiver, recurved bow (`w`/`q`), and nocked steel-tipped arrow; `skelS` wears a battered iron skullcap, raises a short blade behind, and carries a tall iron-rimmed team heater shield (`U`/`M`/`m`).
+- **Blacksmith shield (`drawShield`), `"forge"` & `"shieldpop"`**: `drawShield` now draws a sleek 4-arc cyan-steel barrier ring with 2 orbiting faceted ward diamonds and a sweeping white glint (clean in both close-ups and dense armies); `"forge"` adds an anvil-strike cross flash at the smith, 6 arcing ink-backed molten embers, and a cyan quench ring on arrival; `"shieldpop"` bursts into a cyan flash ring + 10 tumbling ink-backed glass-steel shards.
+- **Chain lightning** (`drawChain`, fx kind `"chain"`): upgraded to 3-pass `spellPal` rendering (dark ink shadow -> team electric aura + crackling side-forks -> unbroken pure white core) plus flickering spark bursts at every jumped target node.
+- **Frost witch ice block (`drawIceBlock`) & stun marker**: `drawIceBlock` upgraded to a beveled crystalline pixel monolith with dark-ice outline, translucent ice body, diagonal glassy sheen streaks, snowy foot crust, and pulsing facet glints. Stun marker (`u.stunT > time`) upgraded to 3 orbiting ink-backed 4-point gold/frost pixel stars with trailing sparkles.
+- **Sniper aim line** (in `draw()`, comment "sniper aiming"): ink-backed dashed pixel sightline that tightens and brightens toward lock-on, paired with a converging 4-corner pixel lock-on reticle around the target.
+- **Distinct projectiles** (in `draw()`, comment "projectiles: distinct per-unit pixel arrows"): each shooter (`p.from.type`) now has its own pixel silhouette — living archer (`tri`) wood war arrow with steel tip & winged team fletching; skeleton archer (`skelA`) pale bone-shaft arrow with spectral-green & team wisp; sniper (`snipe`) steel piercing bolt with white/team wind tracer; storm mage (`star`) crackling team lightning orb; frost witch (`hex`) faceted ice shard; guard tower/castle turret banded stone-bolt; blood-mode castle cannon flaming dark-iron cannonball.
 - **Removed (Dec 17):** the weakening-arrow debuff pips (`vulnPip`/`drawVuln`) went with the 약화 화살 research, which is now 속사 (archer attack speed +30%, no visual).
-- **Chain lightning** (`drawChain`, fx kind `"chain"`): jagged team-coloured line with a white core, drawn through every unit the storm mage's bolt jumps to. Lives 0.3 s.
-- **Sniper aim line** (in `draw()`, comment "sniper aiming"): dotted team-colour line from the sniper to its target during the 0.5 s aim. It gets brighter as the shot nears.
 - **Tracking storm**: no new art. The storm's fx object follows its field (`f.fx.x/y` are updated in `update()`).
-- **Blacksmith** (`SPR.smith`): stocky figure with team cap, beard (`a`), leather apron (`l`) and hammer (`m`/`w`). New this evening.
-- **Blacksmith shield** (`drawShield`): ring of ink-outlined blue pixels that slowly turns around a shielded unit. Sparks fly from the smith when it gives one (fx kind `"forge"`) and shards burst when it breaks (fx kind `"shieldpop"`), both in `draw()`'s fx loop.
-- **Catapult** (`SPR_SC.dia = 1.35`): drawn 35% bigger than its art. `SPR_SC` scales any sprite. Its stones are `shells`, drawn in `draw()` as a lobbed stone with a ground shadow; the red impact circle with a closing yellow ring is drawn under the units (comment "catapult impact warning").
-- **Catapult fire pit** (`drawFirePit`, fx kind `"firepit"`): dark scorched ellipse with flickering pixel flames, drawn on the ground under units. Placeholder, could use a proper flame sprite.
-- **Knight / cavalry** (`SPR.cav`, 34x21 art + 4-row gallop legs, horse colour `RAMP.H`): plumed great helm, team tabard and kite shield with a gold cross, couched lance with a team pennant, chestnut horse in a team caparison with gold trim. Redrawn on Dec 16 after the first version looked bad. Charge dust is fx kind `"dust"` in `draw()`.
-- **Frost witch research**: growing frost field (the `stasis` fx gets `cur`, the share of its full radius shown; `drawFrost` clips to it), stun marker (3 yellow pixels circling above the head, in `draw()`), ice block (`drawIceBlock`, a pale-blue crystal box over the unit). All placeholders.
 - **Rename**: the old 기사 (`sq`) is now shown as 방패병; its sprite is unchanged.
 - **Corpse blast**: reuses the `"pop"` fx in the team colour with radius `BLAST_R`.
 
 ## Ideas left open
 
-- Projectiles all look like arrows: storm mage bolts, sniper bolts and skeleton arrows could each get their own look (`p.from.type` tells them apart).
 - The berserker's wider cleave (research) reuses the same `"cleave"` fx with a bigger `r`.
-
-- **Knight size (Dec 17):** `cav` body radius 18 → 21 and sprite drawn at 1.15× via `SPR_SC.cav`; the charge tramples anything within `CHARGE_REACH` (10) of the horse's body.
+- **Knight size & charge (Dec 17):** `cav` body radius 18 → 21 (drawn natively at 1×, `SPR_SC = {}`); the charge tramples anything within `CHARGE_REACH` (10) of the horse's body.
 - **Charge lane (Dec 17):** no visual on purpose (user asked); enemies are simply kept out of the strip (`lanes`).
