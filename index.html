@@ -324,7 +324,7 @@ const TYPES = {
   heal:  { shape: "cross",    r: 11, hp: 45,  dmg: 0,  cd: 1.0, range: 110, speed: 45, cost: 75, reward: 0, baseMul: 0, proj: false,
            ability: "heal", abCd: 1, abR: 140, abHeal: 6, targets: 2 },
   // blacksmith: heavy-armoured support brawler; every 8 s hands 2 nearby allies a shield that blocks one hit
-  smith: { shape: "square",   r: 13, hp: 180, dmg: 8,  cd: 1.2, range: 0,   speed: 66, cost: 120, reward: 0, baseMul: 1, proj: false,
+  smith: { shape: "square",   r: 13, hp: 180, dmg: 12, cd: 1.2, range: 0,   speed: 66, cost: 120, reward: 0, baseMul: 1, proj: false,
            ability: "shield", abCd: 8, abR: 120, targets: 2 },
   // knight (cavalry): strategic shock unit; every 10 s charges in a straight line at a key enemy 80-260 away,
   // 10 to everything it rides through, 60 to the target. a shield bearer in the way stops the charge and takes the blow
@@ -351,7 +351,7 @@ const ARMOR_K = { normal: "일반", light: "경장", heavy: "중장", struct: "�
 for (const k in TYPES) { TYPES[k].armor = ARMOR[k]; TYPES[k].atk = ATK[k] || "normal"; TYPES[k].baseMul = TYPES[k].dmg ? DMG_TABLE[TYPES[k].atk].struct : 0; }
 // iron body (research): flail men get their own stat block with 30% more hp, so every max-hp check just works
 const FLAIL_HP = 1.3, FLAIL_IRON = { ...TYPES.flail, hp: Math.round(TYPES.flail.hp * FLAIL_HP) };
-const FLAIL_LEN = 45, FLAIL_W = 9, FLAIL_SPLASH = .5, VULN_DUR = 3, VULN_TAKE = 1.3;
+const FLAIL_LEN = 45, FLAIL_W = 9, FLAIL_SPLASH = 1, FLAIL_EVERY = 3, FLAIL_KB_R = 40, FLAIL_KB = 24, VULN_DUR = 3, VULN_TAKE = 1.3;
 // iron body also makes the flail man immune to stuns, slows and knockback
 const ccImmune = o => o.type === "flail" && o.t === FLAIL_IRON;
 // gold-bought units (anything with a price) don't get the shared attack/defence/speed upgrades
@@ -935,7 +935,7 @@ function spawn(team, type) {
 
 // ---------- unit upgrades: one-time research per unit type ----------
 const UNIT_UPG = {
-  flail: [{ id: "sweep", name: "휩쓸기", cost: 150, desc: "공격이 대상 뒤 전방 일직선의 적에게도 50% 피해." },
+  flail: [{ id: "sweep", name: "휩쓸기", cost: 150, desc: "3번째 공격마다 대상 뒤 전방 일직선의 적에게도 100% 피해." },
           { id: "vuln", name: "약점 노출", cost: 150, desc: "공격받은 주 대상이 3초간 취약해져 받는 피해 +30%." },
           { id: "iron", name: "강철 육체", cost: 180, desc: "체력 +30%. 기절·둔화·넉백에 면역." }],
   tri: [{ id: "volley", name: "다발 사격", cost: 140, desc: "3번째 공격마다 주변 적 2기에게 화살을 더 쏨 (피해 50%)." },
@@ -1669,7 +1669,8 @@ function update(dt) {
             if (u.type === "flail") {
               if (hasUU(team, "flail", "vuln") && victim.alive) victim.vulnT = time + VULN_DUR;
               const ddx = victim.x - u.x, ddy = victim.y - u.y, dl = Math.hypot(ddx, ddy) || 1, ux = ddx / dl, uy = ddy / dl;
-              if (hasUU(team, "flail", "sweep")) {
+              const sweep = hasUU(team, "flail", "sweep") && (u.flailN = (u.flailN || 0) + 1) % FLAIL_EVERY === 0;
+              if (sweep) {
                 const len = dl + FLAIL_LEN;
                 near(u.x + ux * len / 2, u.y + uy * len / 2, len / 2 + 20, o => {
                   if (o === victim || !o.alive || o.isBase || o.team === u.team) return;
@@ -1677,7 +1678,15 @@ function update(dt) {
                   if (along > 0 && along < len && Math.abs(rx * -uy + ry * ux) < FLAIL_W + o.t.r) hit(u, o, t.dmg * FLAIL_SPLASH * (o.t.aoeRes || 1));
                 });
               }
-              if (fx.length < 400) fx.push({ kind: "flail", x: u.x, y: u.y, tx: victim.x, ty: victim.y, dx: ux, dy: uy, len: dl + (hasUU(team, "flail", "sweep") ? FLAIL_LEN : 0), sweep: hasUU(team, "flail", "sweep"), life: .25, color: team.color });
+              // every swing knocks the crowd around the target back (not heavy armour), cutting the target off
+              near(victim.x, victim.y, FLAIL_KB_R + 20, o => {
+                if (o === victim || !o.alive || o.isBase || o.team === u.team || o.t.armor === "heavy" || ccImmune(o)) return;
+                const kx = o.x - victim.x, ky = o.y - victim.y, kd = Math.hypot(kx, ky) || 1;
+                if (kd > FLAIL_KB_R + o.t.r) return;
+                const px = o.x + kx / kd * FLAIL_KB, py = o.y + ky / kd * FLAIL_KB;
+                if (!walled(o.x, o.y, px, py) && !inRock(px, py, o.t.r * .6)) { o.x = px; o.y = py; }
+              });
+              if (fx.length < 400) fx.push({ kind: "flail", x: u.x, y: u.y, tx: victim.x, ty: victim.y, dx: ux, dy: uy, len: dl + (sweep ? FLAIL_LEN : 0), sweep, kb: FLAIL_KB_R, life: .25, color: team.color });
             }
             // knight lance thrust: full damage to every enemy on a narrow line from the knight through the target and THRUST_LEN past it
             if (u.type === "cav") {
@@ -5365,7 +5374,7 @@ const TIPS = { tri: "기본 원거리 유닛.",
   star: "적이 몰린 곳에 번개 폭풍 (4초, 반경 80, 초당 30). 쿨타임 6초. 중첩 안 됨. 시전 0.75초 동안 이동 불가, 그 사이 기절하면 폭풍이 취소됨.",
   hex: "적이 몰린 곳에 서리장 (4초, 반경 105). 안의 적은 이속 -50%, 받는 피해 +50%, 주는 피해 -40%. 전략 유닛은 면역.",
   zerk: "가장 빠른 근접 돌격병. 주변 적에게 60% 광역 피해.",
-  flail: "사슬 철퇴를 휘두르는 근접 전사. 다른 근접보다 사거리가 조금 길고, 느리고 무거운 일격. 파쇄 공격이라 중장갑에 2.5배, 중장갑을 먼저 노림.",
+  flail: "사슬 철퇴를 휘두르는 근접 전사. 다른 근접보다 사거리가 조금 길고, 느리고 무거운 일격. 파쇄 공격이라 중장갑에 2.5배, 중장갑을 먼저 노림. 공격할 때마다 대상 주변의 적(중장갑 제외)을 밀쳐내 대상을 고립시킴.",
   necro: "공격 없음. 1.5초마다 해골 소환 (체력 20, 20초 유지, 1기당 8 · 진영당 40). 해골은 인구 0, 처치 보상 없음.",
   heal: "공격 없음. 주변 아군 2기를 초당 6 회복.",
   skelA: "강령술사가 소환하는 해골 궁수.",
