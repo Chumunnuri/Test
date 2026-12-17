@@ -349,11 +349,8 @@ const DMG_TABLE = {
 };
 const ARMOR_K = { normal: "일반", light: "경장", heavy: "중장", struct: "구조물" }, ATK_K = { normal: "일반", pierce: "관통", siege: "공성", crush: "파쇄" };
 for (const k in TYPES) { TYPES[k].armor = ARMOR[k]; TYPES[k].atk = ATK[k] || "normal"; TYPES[k].baseMul = TYPES[k].dmg ? DMG_TABLE[TYPES[k].atk].struct : 0; }
-// iron body (research): flail men get their own stat block with 30% more hp, so every max-hp check just works
-const FLAIL_HP = 1.3, FLAIL_IRON = { ...TYPES.flail, hp: Math.round(TYPES.flail.hp * FLAIL_HP) };
 const FLAIL_LEN = 45, FLAIL_W = 9, FLAIL_SPLASH = 1, FLAIL_EVERY = 3, FLAIL_KB_R = 40, FLAIL_KB = 24, VULN_DUR = 3, VULN_TAKE = 1.3;
-// iron body also makes the flail man immune to stuns, slows and knockback
-const ccImmune = o => o.type === "flail" && o.t === FLAIL_IRON;
+const CRIPPLE_DUR = 3, CRIPPLE_SLOW = .3; // crippling blows (research): whatever a flail man hits walks 30% slower for 3 s
 // gold-bought units (anything with a price) don't get the shared attack/defence/speed upgrades
 const bought = o => !!(o.t && o.t.cost);
 const atkMul = (a, v) => DMG_TABLE[(a.t && a.t.atk) || "normal"][v.t.armor || "normal"];
@@ -925,7 +922,7 @@ function init() {
 }
 
 function spawn(team, type) {
-  const t = type === "flail" && hasUU(team, "flail", "iron") ? FLAIL_IRON : TYPES[type];
+  const t = TYPES[type];
   const a = Math.random() * Math.PI * 2;
   units.push({ team: team.id, type, t, x: team.x + Math.cos(a) * (BASE_R + 6), y: team.y + Math.sin(a) * (BASE_R + 6),
     hp: t.hp, cd: Math.random() * t.cd, ab: t.ability === "charge" ? 0 : t.abCd || 0, alive: true, moving: true, jx: (Math.random() - .5) * 80, jy: (Math.random() - .5) * 80,
@@ -937,7 +934,7 @@ function spawn(team, type) {
 const UNIT_UPG = {
   flail: [{ id: "sweep", name: "휩쓸기", cost: 180, desc: "3번째 공격마다 대상 뒤 전방 일직선의 적에게도 100% 피해." },
           { id: "vuln", name: "약점 노출", cost: 150, desc: "공격받은 주 대상이 3초간 취약해져 받는 피해 +30%." },
-          { id: "iron", name: "강철 육체", cost: 180, desc: "체력 +30%. 기절·둔화·넉백에 면역." }],
+          { id: "cripple", name: "관절 부수기", cost: 180, desc: "철퇴에 맞은 적은 3초간 이동속도 -30%." }],
   tri: [{ id: "volley", name: "다발 사격", cost: 140, desc: "3번째 공격마다 주변 적 2기에게 화살을 더 쏨 (피해 50%)." },
         { id: "range", name: "장궁", cost: 140, desc: "사거리 +30" },
         { id: "rapid", name: "속사", cost: 160, desc: "궁수 공격 속도 +30%." }],
@@ -988,7 +985,6 @@ function researchUnit(team, type, id) {
   if (!team.alive || hasUU(team, type, id) || team.money < u.cost) { if (team.id === PLAYER && !hasUU(team, type, id)) sfx("deny"); return false; }
   team.money -= u.cost; team.uu[type + "." + id] = true; if (team.id === PLAYER) sfx("upgrade");
   if (type === "tri" && id === "range") for (const o of units) if (o.team === team.id && o.type === "tri") o.rb = ARCHER_RANGE;
-  if (type === "flail" && id === "iron") for (const o of units) if (o.team === team.id && o.type === "flail" && o.t !== FLAIL_IRON) { o.t = FLAIL_IRON; o.hp *= FLAIL_HP; }
   return true;
 }
 
@@ -1099,6 +1095,7 @@ function hit(attacker, victim, dmg, dot, skill) { // skill: ability damage ignor
   if (attacker.type === "snipe" && victim.t.armor === "light" && hasUU(teams[attacker.team], "snipe", "light")) dmg *= SNIPE_LIGHT;
   if (victim.weak > time) dmg *= WEAK_TAKE; // weakened units take extra damage
   if (victim.vulnT > time) dmg *= VULN_TAKE; // exposed by a flail man (research)
+  if (attacker.type === "flail" && !dot && hasUU(teams[attacker.team], "flail", "cripple")) victim.crippleT = time + CRIPPLE_DUR;
   // weakening arrows: every archer hit stacks +3% damage taken (max +60%) for 10 s
   // natural armour (knight): every direct hit is a few points smaller (never below 20%)
   if (!dot && victim.t.flat) dmg = Math.max(dmg * .2, dmg - victim.t.flat);
@@ -1126,7 +1123,7 @@ function hit(attacker, victim, dmg, dot, skill) { // skill: ability damage ignor
     }
     // ice shards (frost witch research): an enemy that dies inside a frost field bursts and stuns those around it
     for (const z of frosts) if (z.team !== victim.team && hasUU(teams[z.team], "hex", "shard") && Math.hypot(victim.x - z.x, victim.y - z.y) < (z.curR || z.r0)) {
-      near(victim.x, victim.y, SHARD_R + 20, o => { if (o.alive && o.team === victim.team && Math.hypot(o.x - victim.x, o.y - victim.y) < SHARD_R + o.t.r) if (!ccImmune(o)) o.stunT = Math.max(o.stunT || 0, time + SHARD_STUN); });
+      near(victim.x, victim.y, SHARD_R + 20, o => { if (o.alive && o.team === victim.team && Math.hypot(o.x - victim.x, o.y - victim.y) < SHARD_R + o.t.r) o.stunT = Math.max(o.stunT || 0, time + SHARD_STUN); });
       if (fx.length < 400) fx.push({ kind: "pop", x: victim.x, y: victim.y, life: .35, color: "#bfe6ff", r: SHARD_R });
       break;
     }
@@ -1176,14 +1173,14 @@ function chargeStep(u, dt) {
   if (fx.length < 400 && Math.random() < .6) fx.push({ kind: "dust", x: u.x - c.dx * 14, y: u.y + u.t.r - 4, life: .45, dx: c.dx, dy: c.dy, seed: Math.random() * 99 });
   const bonus = 0;
   // shock charge (research): where the charge ends, enemies around are stunned
-  const shock = () => { if (!hasUU(tm, "cav", "stun")) return; near(u.x, u.y, STUN_R + 30, o => { if (o.team !== u.team && o.alive && Math.hypot(o.x - u.x, o.y - u.y) < STUN_R + o.t.r && !ccImmune(o)) o.stunT = Math.max(o.stunT || 0, time + CAV_STUN); });
+  const shock = () => { if (!hasUU(tm, "cav", "stun")) return; near(u.x, u.y, STUN_R + 30, o => { if (o.team !== u.team && o.alive && Math.hypot(o.x - u.x, o.y - u.y) < STUN_R + o.t.r) o.stunT = Math.max(o.stunT || 0, time + CAV_STUN); });
     if (fx.length < 400) fx.push({ kind: "shock", x: u.x, y: u.y, r: STUN_R, life: .4, color: tm.color }); };
   near(u.x, u.y, u.t.r + CHARGE_W + 20, o => {
     if (!o.alive || o.team === u.team || c.hit.has(o) || Math.hypot(o.x - u.x, o.y - u.y) > u.t.r + o.t.r + CHARGE_REACH) return;
     c.hit.add(o); hit(u, o, CHARGE_PATH + bonus, false, true);
     // trampled: thrown aside, away from the line
     if (o.alive) { const side = (o.x - u.x) * -c.dy + (o.y - u.y) * c.dx >= 0 ? 1 : -1;
-      const push = TRAMPLE_PUSH * (o.type === "sq" ? SQ_PUSH : 1) * (ccImmune(o) ? 0 : 1), px = o.x - c.dy * side * push, py = o.y + c.dx * side * push; if (!walled(o.x, o.y, px, py)) { o.x = px; o.y = py; } }
+      const push = TRAMPLE_PUSH * (o.type === "sq" ? SQ_PUSH : 1), px = o.x - c.dy * side * push, py = o.y + c.dx * side * push; if (!walled(o.x, o.y, px, py)) { o.x = px; o.y = py; } }
   });
   const end = target => { hit(u, target, CHARGE_HIT + bonus, false, true); shake = Math.max(shake, 3); shock();
     if (u.hp < u.t.hp * CAV_BACK_HP) { u.backT = time + CAV_BACK_DUR; u.backX = c.sx; u.backY = c.sy; }
@@ -1503,7 +1500,7 @@ function ability(u, dt) {
     u.ab = t.abCd;
     const cx = c.x, cy = c.y, tm = teams[u.team], grow = hasUU(tm, "hex", "grow"), dur = t.dur + (grow ? FROST_GROW_DUR : 0);
     // flash freeze (research): everything caught at the cast is stunned for a moment
-    if (hasUU(tm, "hex", "stun")) near(cx, cy, t.abR, o => { if (o.team !== u.team && o.alive && !o.t.strat && Math.hypot(o.x - cx, o.y - cy) < t.abR && !ccImmune(o)) o.stunT = time + FROST_STUN; });
+    if (hasUU(tm, "hex", "stun")) near(cx, cy, t.abR, o => { if (o.team !== u.team && o.alive && !o.t.strat && Math.hypot(o.x - cx, o.y - cy) < t.abR) o.stunT = time + FROST_STUN; });
     const vis = { kind: "stasis", x: cx, y: cy, life: dur, dur, r: t.abR * (grow ? FROST_GROW : 1), cur: grow ? 1 / FROST_GROW : 1, color: tm.color, sx: u.x, sy: u.y };
     // the field weakens whoever is inside, newcomers included, until it fades; a growing field spreads to 1.5x its radius
     frosts.push({ team: u.team, x: cx, y: cy, r0: t.abR, grow, life: dur, dur, vis });
@@ -1680,7 +1677,7 @@ function update(dt) {
               }
               // every swing knocks the crowd around the target back (not heavy armour), cutting the target off
               near(victim.x, victim.y, FLAIL_KB_R + 20, o => {
-                if (o === victim || !o.alive || o.isBase || o.team === u.team || o.t.armor === "heavy" || ccImmune(o)) return;
+                if (o === victim || !o.alive || o.isBase || o.team === u.team || o.t.armor === "heavy") return;
                 const kx = o.x - victim.x, ky = o.y - victim.y, kd = Math.hypot(kx, ky) || 1;
                 if (kd > FLAIL_KB_R + o.t.r) return;
                 const px = o.x + kx / kd * FLAIL_KB, py = o.y + ky / kd * FLAIL_KB;
@@ -1742,7 +1739,7 @@ function update(dt) {
     let vx = 0, vy = 0;
     if (tx !== null) {
       const d = Math.hypot(tx - u.x, ty - u.y) || 1;
-      const sp = t.speed * (bought(u) ? 1 : 1 + .15 * team.mov) * (u.weak > time ? .5 : 1) * (u.rallyT > time ? 1 + RALLY_SPD : 1);
+      const sp = t.speed * (bought(u) ? 1 : 1 + .15 * team.mov) * (u.weak > time ? .5 : 1) * (u.crippleT > time ? 1 - CRIPPLE_SLOW : 1) * (u.rallyT > time ? 1 + RALLY_SPD : 1);
       let spd = sp;
       if (u.type === "cav" && !(u.backT > time)) { let mates = 0; near(u.x, u.y, CAV_ALONE, q => { if (q.alive && q.team === u.team && q !== u && !q.t.summon) mates++; }); if (mates >= 3) spd = Math.min(sp, CAV_ESCORT); }
       vx = (tx - u.x) / d * spd; vy = (ty - u.y) / d * spd;
@@ -1767,7 +1764,7 @@ function update(dt) {
     }
     // an enemy knight's charge lane: step back out to its nearer edge
     for (const l of lanes) {
-      if (l.team === u.team || l.tgt === u || time > l.until || ccImmune(u)) continue;
+      if (l.team === u.team || l.tgt === u || time > l.until) continue;
       const rx = nx - l.x, ry = ny - l.y, along = rx * l.dx + ry * l.dy, side = rx * -l.dy + ry * l.dx;
       if (along < 0 || along > Math.min(l.len, (time - l.born) * CHARGE_SPD - 20) || Math.abs(side) >= l.w + t.r) continue;
       const sgn = side >= 0 ? 1 : -1, ox = l.x + l.dx * along - l.dy * sgn * (l.w + t.r), oy = l.y + l.dy * along + l.dx * sgn * (l.w + t.r);
@@ -1852,7 +1849,7 @@ function update(dt) {
     const r = z.r0 * (z.grow ? 1 + (FROST_GROW - 1) * Math.min(1, (z.dur - z.life) / z.dur) : 1);
     z.curR = r;
     if (z.grow) z.vis.cur = r / (z.r0 * FROST_GROW);
-    near(z.x, z.y, r, o => { if (o.alive && o.team !== z.team && !o.t.strat && !ccImmune(o) && Math.hypot(o.x - z.x, o.y - z.y) < r) o.weak = Math.max(o.weak || 0, time + z.life); });
+    near(z.x, z.y, r, o => { if (o.alive && o.team !== z.team && !o.t.strat && Math.hypot(o.x - z.x, o.y - z.y) < r) o.weak = Math.max(o.weak || 0, time + z.life); });
   }
   frosts = frosts.filter(z => z.life > 0);
   // burning fields: damage every enemy unit standing inside (structures are not affected)
@@ -2418,25 +2415,14 @@ function buildAtlas() {
   const halo = k => k === "basic" || k === "skel" || k === "skelA" || k === "skelS" ? null : TYPES[k] && TYPES[k].strat ? "#f7cd4a" : "#fff8e6";
   const frames = k => SPR[k].legs.map(l => SPR[k].rows.concat(l));
   const mk = (k, r, col, fl, wh) => { const c = shade(r, col, fl, wh), h = halo(k); return h ? rim(c, wh ? "#ffffff" : h) : c; };
-  // iron body research visual variant for flail men: bolted dark-iron shoulder plates & iron-clad bracers
-  const ironRows = SPR.flail.rows.slice();
-  ironRows[4] = "..MMTTddddT.............";
-  ironRows[5] = ".MaMMMddddMM............";
-  ironRows[6] = "MM.ssrsssssMM...........";
-  ironRows[7] = "MM.sssrssss.MM..........";
-  ironRows[8] = "MM..sssrss..MM..........";
-  const ironFrames = SPR.flail.legs.map(l => ironRows.concat(l));
   const white = {}; // the hit-flash silhouettes don't depend on team colour: build them once
   for (const k in SPR) white[k] = [0, 1].map(fl => frames(k).map(r => mk(k, r, "#ffffff", fl, true)));
-  white.flailIron = [0, 1].map(fl => ironFrames.map(r => mk("flail", r, "#ffffff", fl, true)));
   atlas = COLORS.map(col => {
     const o = {};
     for (const k in SPR) {
       const f = [0, 1].map(fl => frames(k).map(r => mk(k, r, col, fl)));
       o[k] = { f, wf: white[k], w: f[0][0].width, h: f[0][0].height, sc: SPR_SC[k] || 1 };
     }
-    const fi = [0, 1].map(fl => ironFrames.map(r => mk("flail", r, col, fl)));
-    o.flailIron = { f: fi, wf: white.flailIron, w: fi[0][0].width, h: fi[0][0].height, sc: SPR_SC.flail || 1 };
     return o;
   });
 }
@@ -3332,9 +3318,8 @@ function label(text, x, y, size, color = "#fff") {
   ctx.fillStyle = color; ctx.fillText(text, x, y);
 }
 // a sprite stands with its feet at (x, y + r): soft pixel shadow, then the figure
-const sprKey = u => u.type === "flail" && u.t === FLAIL_IRON ? "flailIron" : u.type;
 function sprite(u, x, y) {
-  const a = atlas[u.team][sprKey(u)], fl = u.face < 0 ? 1 : 0, fr = u.mv ? ((time * 7 + u.jx) | 0) & 1 : 0;
+  const a = atlas[u.team][u.type], fl = u.face < 0 ? 1 : 0, fr = u.mv ? ((time * 7 + u.jx) | 0) & 1 : 0;
   const w = a.w * P * a.sc, h = a.h * P * a.sc, top = y + u.t.r - h;
   ctx.drawImage(a.f[fl][fr], x - w / 2, top, w, h);
   if (u.flashT && time - u.flashT < .07) { ctx.globalAlpha = .8; ctx.drawImage(a.wf[fl][fr], x - w / 2, top, w, h); ctx.globalAlpha = 1; }
@@ -4199,18 +4184,8 @@ function draw() {
       for (let k = 0; k < 16; k++) { const a = k / 16 * Math.PI * 2 + time; ctx.fillRect(u.x + Math.cos(a) * (u.t.r + 8) - P, u.y + u.t.r * .6 + Math.sin(a) * (u.t.r + 8) * .45 - P, 2 * P, 2 * P); }
     }
     const top = sprite(u, u.x, u.y);
-    if (u.type === "flail" && u.t === FLAIL_IRON) { // subtle periodic metallic sheen on iron-body shoulder plate
-      const ph = (time * .45 + (u.jx || 0) * .05) % 1;
-      if (ph < .09) {
-        const sx = snap(u.x + (u.face < 0 ? 6 : -8) * P), sy = snap(top + 6 * P);
-        ctx.globalAlpha = .85 * Math.sin(ph / .09 * Math.PI);
-        ctx.fillStyle = "#e6ecf3"; ctx.fillRect(sx - P, sy, 3 * P, P); ctx.fillRect(sx, sy - P, P, 3 * P);
-        ctx.fillStyle = "#ffffff"; ctx.fillRect(sx, sy, P, P);
-        ctx.globalAlpha = 1;
-      }
-    }
     if (u.weak > time) { // rimed over: a pale wash on the figure and ice crusted round the feet
-      const a = atlas[u.team][sprKey(u)], w = a.w * P, h = a.h * P; ctx.globalAlpha = .42; ctx.drawImage(a.wf[u.face < 0 ? 1 : 0][0], u.x - w / 2, top, w, h); ctx.globalAlpha = 1;
+      const a = atlas[u.team][u.type], w = a.w * P, h = a.h * P; ctx.globalAlpha = .42; ctx.drawImage(a.wf[u.face < 0 ? 1 : 0][0], u.x - w / 2, top, w, h); ctx.globalAlpha = 1;
       const fy = snap(u.y + u.t.r); ctx.fillStyle = "#e6fbff"; ctx.fillRect(snap(u.x) - 4 * P, fy - P, 8 * P, P); ctx.fillStyle = "#8fe0ff"; ctx.fillRect(snap(u.x) - 3 * P, fy - 2 * P, P, P); ctx.fillRect(snap(u.x) + 2 * P, fy - 3 * P, P, 2 * P); }
     const hasBar = u.type !== "basic" && !u.t.summon && u.hp < u.t.hp;
     if (hasBar) pbar(u.x, top - 3 * P, Math.max(20, u.t.r * 2), u.hp / u.t.hp);
