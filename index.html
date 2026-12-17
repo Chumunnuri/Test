@@ -214,6 +214,7 @@
   <button class="buy" data-type="smith"><i></i><b>대장장이</b><span></span><kbd>6</kbd></button>
   <button class="buy" data-type="necro"><i></i><b>강령술사</b><span></span><kbd>7</kbd></button>
   <button class="buy" data-type="snipe"><i></i><b>저격수</b><span></span><kbd>8</kbd></button>
+  <button class="buy" data-type="flail"><i></i><b>철퇴병</b><span></span><kbd>9</kbd></button>
   <button class="buy strat" data-type="hex"><i></i><b>서리마녀</b><span></span><kbd>Z</kbd></button>
   <button class="buy strat" data-type="cav"><i></i><b>기사</b><span></span><kbd>X</kbd></button>
   <button class="buy strat" data-type="star"><i></i><b>폭풍술사</b><span></span><kbd>C</kbd></button>
@@ -307,6 +308,9 @@ const TYPES = {
            ability: "stasis", abCd: 6, abR: 105, castR: 220, dur: 4 },
   // berserker: the fastest thing on the field, melee cleave that shreds packed backlines; folds to knights and frost
   zerk:  { shape: "axe",      r: 14, hp: 340, dmg: 22, cd: 1.1, range: 0,   speed: 124, cost: 125, reward: 0, baseMul: 1, proj: false, cleaveR: 30, cleave: .6 },
+  // flail man: hulking bare-chested brute swinging a chained flail; a little more reach than other melee, slow heavy blows
+  // that crush armour (x2 vs heavy) and go for heavy armour first
+  flail: { shape: "pentagon", r: 15, hp: 330, dmg: 33, cd: 1.5, range: 0,   speed: 70, cost: 130, reward: 0, baseMul: 1, proj: false, reach: 14, prefHeavy: 60 },
   // support: no attack, keeps nearby wounded allies alive
   // necromancer: no attack of its own; raises a skeleton every 1.5 s (max 8 alive, each crumbles after 20 s)
   necro: { shape: "skull",    r: 11, hp: 130,  dmg: 0,  cd: 1.0, range: 0,   speed: 45, cost: 140, reward: 0, baseMul: 0, proj: false, support: true,
@@ -335,16 +339,21 @@ for (const k in TYPES) if (TYPES[k].cost) TYPES[k].reward = Math.round(TYPES[k].
 // armour: normal (footmen, skeletons, archers, berserkers, sniper), light (the caster family only: cleric, necromancer, storm mage, frost witch),
 // heavy (knights, catapults), struct (castles, towers)
 // attack: normal by default, pierce (crossbow sniper), siege (catapult, blood-mode castle cannon)
-const ARMOR = { basic: "normal", skel: "normal", skelA: "normal", skelS: "heavy", tri: "normal", zerk: "normal", snipe: "normal", heal: "light", necro: "light", star: "light", hex: "light", sq: "heavy", dia: "struct", smith: "heavy", cav: "heavy" };
-const ATK = { snipe: "pierce", cav: "pierce", dia: "siege", smith: "crush" };
+const ARMOR = { basic: "normal", skel: "normal", skelA: "normal", skelS: "heavy", tri: "normal", zerk: "normal", snipe: "normal", heal: "light", necro: "light", star: "light", hex: "light", flail: "normal", sq: "heavy", dia: "struct", smith: "heavy", cav: "heavy" };
+const ATK = { snipe: "pierce", cav: "pierce", dia: "siege", smith: "crush", flail: "crush" };
 const DMG_TABLE = {
   normal: { normal: 1, light: 1, heavy: 1,  struct: .45 },
   pierce: { normal: 1, light: 3, heavy: .5, struct: .3 },
   siege:  { normal: 1, light: 1, heavy: 1,  struct: 2 },
-  crush:  { normal: 1, light: 1, heavy: 2,  struct: .45 }, // armour breaking: double damage to heavy armour
+  crush:  { normal: 1, light: 1, heavy: 2.5, struct: .45 }, // armour breaking: x2.5 to heavy armour
 };
 const ARMOR_K = { normal: "일반", light: "경장", heavy: "중장", struct: "구조물" }, ATK_K = { normal: "일반", pierce: "관통", siege: "공성", crush: "파쇄" };
 for (const k in TYPES) { TYPES[k].armor = ARMOR[k]; TYPES[k].atk = ATK[k] || "normal"; TYPES[k].baseMul = TYPES[k].dmg ? DMG_TABLE[TYPES[k].atk].struct : 0; }
+// iron body (research): flail men get their own stat block with 30% more hp, so every max-hp check just works
+const FLAIL_HP = 1.3, FLAIL_IRON = { ...TYPES.flail, hp: Math.round(TYPES.flail.hp * FLAIL_HP) };
+const FLAIL_LEN = 45, FLAIL_W = 9, FLAIL_SPLASH = .5, VULN_DUR = 3, VULN_TAKE = 1.3;
+// iron body also makes the flail man immune to stuns, slows and knockback
+const ccImmune = o => o.type === "flail" && o.t === FLAIL_IRON;
 // gold-bought units (anything with a price) don't get the shared attack/defence/speed upgrades
 const bought = o => !!(o.t && o.t.cost);
 const atkMul = (a, v) => DMG_TABLE[(a.t && a.t.atk) || "normal"][v.t.armor || "normal"];
@@ -364,7 +373,7 @@ const CHARGE_HOLD = 40, CHARGE_CLUMP = 70, FOLLOW_R = 130, FOLLOW_DUR = 2.5, SQ_
 // lance thrust: every swing runs through the target and hits everything on a narrow line behind it
 const THRUST_LEN = 50, THRUST_W = 6, CAV_SHOVE = .25; // enemies push a knight only a quarter as hard
 const CAV_ESCORT = 78, CAV_ALONE = 200, CAV_BACK_HP = .5, CAV_BACK_DUR = 2.5;
-const CHARGE_PRI = { star: 6, hex: 6, dia: 5, snipe: 5, heal: 4, necro: 4, smith: 3, cav: 3, tri: 2, zerk: 2, sq: 1 }; // sprites drawn bigger than their art      // siege shell splash vs units
+const CHARGE_PRI = { flail: 2, star: 6, hex: 6, dia: 5, snipe: 5, heal: 4, necro: 4, smith: 3, cav: 3, tri: 2, zerk: 2, sq: 1 }; // sprites drawn bigger than their art      // siege shell splash vs units
 let frosts = [];
 // knight charge lanes: for a moment after a charge, enemies are kept out of the trampled strip so allies can pour through
 let lanes = [];
@@ -383,7 +392,7 @@ const towersUp = id => towers.some(w => w.alive && w.team === id);
 const UPG_MAX = 5;
 const maxLv = kind => kind === "eco" ? 3 : UPG_MAX;
 const ECO_COST = [140, 210, 280]; // economy: +1 money/s per level
-const AI_WEIGHTS = [["tri", 20], ["sq", 13], ["zerk", 7], ["dia", 10], ["snipe", 5], ["heal", 6], ["necro", 6], ["star", 8], ["hex", 7],
+const AI_WEIGHTS = [["tri", 20], ["sq", 13], ["zerk", 7], ["flail", 6], ["dia", 10], ["snipe", 5], ["heal", 6], ["necro", 6], ["star", 8], ["hex", 7],
   ["atk", 9], ["def", 9], ["spd", 9], ["mov", 7], ["eco", 6]];
 const AI_TOTAL = AI_WEIGHTS.reduce((s, [, w]) => s + w, 0);
 // steep curve: level 1 is cheap, stacking levels gets expensive fast (80, 180, 300, 440, 600)
@@ -903,7 +912,7 @@ function init() {
 }
 
 function spawn(team, type) {
-  const t = TYPES[type];
+  const t = type === "flail" && hasUU(team, "flail", "iron") ? FLAIL_IRON : TYPES[type];
   const a = Math.random() * Math.PI * 2;
   units.push({ team: team.id, type, t, x: team.x + Math.cos(a) * (BASE_R + 6), y: team.y + Math.sin(a) * (BASE_R + 6),
     hp: t.hp, cd: Math.random() * t.cd, ab: t.ability === "charge" ? 0 : t.abCd || 0, alive: true, moving: true, jx: (Math.random() - .5) * 80, jy: (Math.random() - .5) * 80,
@@ -913,6 +922,9 @@ function spawn(team, type) {
 
 // ---------- unit upgrades: one-time research per unit type ----------
 const UNIT_UPG = {
+  flail: [{ id: "sweep", name: "휩쓸기", cost: 150, desc: "공격이 대상 뒤 전방 일직선의 적에게도 50% 피해." },
+          { id: "vuln", name: "약점 노출", cost: 150, desc: "공격받은 주 대상이 3초간 취약해져 받는 피해 +30%." },
+          { id: "iron", name: "강철 육체", cost: 180, desc: "체력 +30%. 기절·둔화·넉백에 면역." }],
   tri: [{ id: "volley", name: "다발 사격", cost: 140, desc: "3번째 공격마다 주변 적 2기에게 화살을 더 쏨 (피해 50%)." },
         { id: "range", name: "장궁", cost: 140, desc: "사거리 +30" },
         { id: "rapid", name: "속사", cost: 160, desc: "궁수 공격 속도 +30%." }],
@@ -963,13 +975,14 @@ function researchUnit(team, type, id) {
   if (!team.alive || hasUU(team, type, id) || team.money < u.cost) { if (team.id === PLAYER && !hasUU(team, type, id)) sfx("deny"); return false; }
   team.money -= u.cost; team.uu[type + "." + id] = true; if (team.id === PLAYER) sfx("upgrade");
   if (type === "tri" && id === "range") for (const o of units) if (o.team === team.id && o.type === "tri") o.rb = ARCHER_RANGE;
+  if (type === "flail" && id === "iron") for (const o of units) if (o.team === team.id && o.type === "flail" && o.t !== FLAIL_IRON) { o.t = FLAIL_IRON; o.hp *= FLAIL_HP; }
   return true;
 }
 
 // ---------- supply and upkeep (warcraft-style) ----------
 // every bought unit takes supply; the auto-spawned footmen don't. past each step, new units cost more
 // and the free footman stream slows down, so a huge elite army is possible but increasingly expensive
-const POP = { tri: 1, sq: 2, heal: 2, dia: 3, zerk: 3, smith: 3, necro: 3, snipe: 3, hex: 4, cav: 5, star: 5 };
+const POP = { tri: 1, sq: 2, heal: 2, dia: 3, zerk: 3, flail: 3, smith: 3, necro: 3, snipe: 3, hex: 4, cav: 5, star: 5 };
 const POP_MAX = 80;
 const SKEL_TEAM_MAX = 40;
 let SKEL_AHEAD = 40;    // skeletons rise this far in front of their necromancer // skeletons per team, however many necromancers raise them
@@ -1072,6 +1085,7 @@ function hit(attacker, victim, dmg, dot, skill) { // skill: ability damage ignor
   if (!skill) dmg *= atkMul(attacker, victim); // attack type vs armour type (normal attacks only)
   if (attacker.type === "snipe" && victim.t.armor === "light" && hasUU(teams[attacker.team], "snipe", "light")) dmg *= SNIPE_LIGHT;
   if (victim.weak > time) dmg *= WEAK_TAKE; // weakened units take extra damage
+  if (victim.vulnT > time) dmg *= VULN_TAKE; // exposed by a flail man (research)
   // weakening arrows: every archer hit stacks +3% damage taken (max +60%) for 10 s
   // natural armour (knight): every direct hit is a few points smaller (never below 20%)
   if (!dot && victim.t.flat) dmg = Math.max(dmg * .2, dmg - victim.t.flat);
@@ -1099,7 +1113,7 @@ function hit(attacker, victim, dmg, dot, skill) { // skill: ability damage ignor
     }
     // ice shards (frost witch research): an enemy that dies inside a frost field bursts and stuns those around it
     for (const z of frosts) if (z.team !== victim.team && hasUU(teams[z.team], "hex", "shard") && Math.hypot(victim.x - z.x, victim.y - z.y) < (z.curR || z.r0)) {
-      near(victim.x, victim.y, SHARD_R + 20, o => { if (o.alive && o.team === victim.team && Math.hypot(o.x - victim.x, o.y - victim.y) < SHARD_R + o.t.r) o.stunT = Math.max(o.stunT || 0, time + SHARD_STUN); });
+      near(victim.x, victim.y, SHARD_R + 20, o => { if (o.alive && o.team === victim.team && Math.hypot(o.x - victim.x, o.y - victim.y) < SHARD_R + o.t.r) if (!ccImmune(o)) o.stunT = Math.max(o.stunT || 0, time + SHARD_STUN); });
       if (fx.length < 400) fx.push({ kind: "pop", x: victim.x, y: victim.y, life: .35, color: "#bfe6ff", r: SHARD_R });
       break;
     }
@@ -1149,14 +1163,14 @@ function chargeStep(u, dt) {
   if (fx.length < 400 && Math.random() < .6) fx.push({ kind: "dust", x: u.x - c.dx * 14, y: u.y + u.t.r - 4, life: .45, dx: c.dx, dy: c.dy, seed: Math.random() * 99 });
   const bonus = 0;
   // shock charge (research): where the charge ends, enemies around are stunned
-  const shock = () => { if (!hasUU(tm, "cav", "stun")) return; near(u.x, u.y, STUN_R + 30, o => { if (o.team !== u.team && o.alive && Math.hypot(o.x - u.x, o.y - u.y) < STUN_R + o.t.r) o.stunT = Math.max(o.stunT || 0, time + CAV_STUN); });
+  const shock = () => { if (!hasUU(tm, "cav", "stun")) return; near(u.x, u.y, STUN_R + 30, o => { if (o.team !== u.team && o.alive && Math.hypot(o.x - u.x, o.y - u.y) < STUN_R + o.t.r && !ccImmune(o)) o.stunT = Math.max(o.stunT || 0, time + CAV_STUN); });
     if (fx.length < 400) fx.push({ kind: "shock", x: u.x, y: u.y, r: STUN_R, life: .4, color: tm.color }); };
   near(u.x, u.y, u.t.r + CHARGE_W + 20, o => {
     if (!o.alive || o.team === u.team || c.hit.has(o) || Math.hypot(o.x - u.x, o.y - u.y) > u.t.r + o.t.r + CHARGE_REACH) return;
     c.hit.add(o); hit(u, o, CHARGE_PATH + bonus, false, true);
     // trampled: thrown aside, away from the line
     if (o.alive) { const side = (o.x - u.x) * -c.dy + (o.y - u.y) * c.dx >= 0 ? 1 : -1;
-      const push = TRAMPLE_PUSH * (o.type === "sq" ? SQ_PUSH : 1), px = o.x - c.dy * side * push, py = o.y + c.dx * side * push; if (!walled(o.x, o.y, px, py)) { o.x = px; o.y = py; } }
+      const push = TRAMPLE_PUSH * (o.type === "sq" ? SQ_PUSH : 1) * (ccImmune(o) ? 0 : 1), px = o.x - c.dy * side * push, py = o.y + c.dx * side * push; if (!walled(o.x, o.y, px, py)) { o.x = px; o.y = py; } }
   });
   const end = target => { hit(u, target, CHARGE_HIT + bonus, false, true); shake = Math.max(shake, 3); shock();
     if (u.hp < u.t.hp * CAV_BACK_HP) { u.backT = time + CAV_BACK_DUR; u.backX = c.sx; u.backY = c.sy; }
@@ -1215,12 +1229,13 @@ function aiPick(team, S) {
   const share = k => (foe[k] || 0) / Math.max(1, teams.filter(t => t.alive).length - 1);   // per-enemy average count
   const strat = share("star") + share("hex"), light = strat + share("heal") + share("necro"), heavy = share("sq") + share("dia");
   const ranged = share("tri") + share("snipe") + share("dia"), mass = share("basic") + share("skel") + share("tri");
-  const own = k => mine[k] || 0, front = own("sq") + own("zerk"), back = own("tri") + own("snipe") + own("star") + own("hex") + own("dia") + own("heal") + own("necro");
+  const own = k => mine[k] || 0, front = own("sq") + own("zerk") + own("flail"), back = own("tri") + own("snipe") + own("star") + own("hex") + own("dia") + own("heal") + own("necro");
   const w = {
     tri: 18 * (1 + share("zerk") * .0) , sq: 11 * (front < back * .35 ? 2.2 : 1) * (1 + ranged / 20),
     zerk: 7 * (1 + ranged / 12 + light / 6), dia: 7 * (BLOOD ? .6 : towersUp(team.target) ? 1.8 : 1) * (1 + heavy / 10),
     snipe: 4 * (1 + strat * 1.5 + light / 6), heal: 6 * (own("heal") * 5 > back + front ? .3 : 1.3),
     necro: 5, smith: 5 * (1 + (own("star") + own("hex") + own("snipe") + own("dia")) / 6), cav: 5 * (1 + (share("star") + share("hex") + share("dia") + share("snipe") + share("heal")) / 4), star: 7 * (1 + mass / 60), hex: 6 * (1 + mass / 80 + heavy / 15),
+    flail: 5 * (1 + (share("sq") + share("cav") + share("smith") + share("skelS")) / 3),
   };
   // the army never stops wanting a bit of everything, but heavily repeated picks cool off
   for (const k in w) w[k] = w[k] * (plan.w[k] || 1) / (1 + own(k) / 12);
@@ -1475,7 +1490,7 @@ function ability(u, dt) {
     u.ab = t.abCd;
     const cx = c.x, cy = c.y, tm = teams[u.team], grow = hasUU(tm, "hex", "grow"), dur = t.dur + (grow ? FROST_GROW_DUR : 0);
     // flash freeze (research): everything caught at the cast is stunned for a moment
-    if (hasUU(tm, "hex", "stun")) near(cx, cy, t.abR, o => { if (o.team !== u.team && o.alive && !o.t.strat && Math.hypot(o.x - cx, o.y - cy) < t.abR) o.stunT = time + FROST_STUN; });
+    if (hasUU(tm, "hex", "stun")) near(cx, cy, t.abR, o => { if (o.team !== u.team && o.alive && !o.t.strat && Math.hypot(o.x - cx, o.y - cy) < t.abR && !ccImmune(o)) o.stunT = time + FROST_STUN; });
     const vis = { kind: "stasis", x: cx, y: cy, life: dur, dur, r: t.abR * (grow ? FROST_GROW : 1), cur: grow ? 1 / FROST_GROW : 1, color: tm.color, sx: u.x, sy: u.y };
     // the field weakens whoever is inside, newcomers included, until it fades; a growing field spreads to 1.5x its radius
     frosts.push({ team: u.team, x: cx, y: cy, r0: t.abR, grow, life: dur, dur, vis });
@@ -1555,7 +1570,7 @@ function update(dt) {
     }
     // find nearest enemy unit in aggro range
     // while moving, only fight what is right next to us (ranged units shoot on the move)
-    const range = t.range + (u.rb || 0) + (u.type === "snipe" && hasUU(team, "snipe", "range") ? SNIPE_RANGE : 0), reach = (range || (t.r + 3));
+    const range = t.range + (u.rb || 0) + (u.type === "snipe" && hasUU(team, "snipe", "range") ? SNIPE_RANGE : 0), reach = (range || (t.r + 3 + (t.reach || 0)));
     const reckless = !!t.summon;
     let best = null, bd = reckless ? SKEL_AGGRO + range : u.moving ? reach + 25 : AGGRO + range, bp = bd;
     near(u.x, u.y, bd, o => {
@@ -1563,7 +1578,7 @@ function update(dt) {
       // leash: after arriving, only fight enemies near the rally point, then come back
       if (!reckless && !u.moving && !following && Math.hypot(o.x - rx, o.y - ry) > LEASH + range) return;
       const d = Math.hypot(o.x - u.x, o.y - u.y) - o.t.r;
-      const pd = d - (t.prefStrat && o.t.armor === "light" ? 250 : 0) - (o.t.taunt && !t.prefStrat ? o.t.taunt : 0);
+      const pd = d - (t.prefStrat && o.t.armor === "light" ? 250 : 0) - (t.prefHeavy && o.t.armor === "heavy" ? t.prefHeavy : 0) - (o.t.taunt && !t.prefStrat ? o.t.taunt : 0);
       if (pd < bp) { bp = pd; bd = d; best = o; }
     });
     if (t.ability) ability(u, dt);
@@ -1636,6 +1651,20 @@ function update(dt) {
               const cr = t.cleaveR * (hasUU(team, "zerk", "reach") ? ZERK_REACH : 1);
               near(victim.x, victim.y, cr, o => { if (o !== victim && o.alive && !o.isBase && o.team !== u.team && Math.hypot(o.x - victim.x, o.y - victim.y) < cr + o.t.r) hit(u, o, t.dmg * t.cleave * (o.t.aoeRes || 1)); });
               fx.push({ kind: "cleave", x: victim.x, y: victim.y, life: .25, r: cr, face: victim.x >= u.x ? 1 : -1 });
+            }
+            // flail: exposes the main target (research) and sweeps a line on past it (research)
+            if (u.type === "flail") {
+              if (hasUU(team, "flail", "vuln") && victim.alive) victim.vulnT = time + VULN_DUR;
+              const ddx = victim.x - u.x, ddy = victim.y - u.y, dl = Math.hypot(ddx, ddy) || 1, ux = ddx / dl, uy = ddy / dl;
+              if (hasUU(team, "flail", "sweep")) {
+                const len = dl + FLAIL_LEN;
+                near(u.x + ux * len / 2, u.y + uy * len / 2, len / 2 + 20, o => {
+                  if (o === victim || !o.alive || o.isBase || o.team === u.team) return;
+                  const rx = o.x - u.x, ry = o.y - u.y, along = rx * ux + ry * uy;
+                  if (along > 0 && along < len && Math.abs(rx * -uy + ry * ux) < FLAIL_W + o.t.r) hit(u, o, t.dmg * FLAIL_SPLASH * (o.t.aoeRes || 1));
+                });
+              }
+              if (fx.length < 400) fx.push({ kind: "flail", x: u.x, y: u.y, tx: victim.x, ty: victim.y, dx: ux, dy: uy, len: dl + (hasUU(team, "flail", "sweep") ? FLAIL_LEN : 0), sweep: hasUU(team, "flail", "sweep"), life: .25, color: team.color });
             }
             // knight lance thrust: full damage to every enemy on a narrow line from the knight through the target and THRUST_LEN past it
             if (u.type === "cav") {
@@ -1716,7 +1745,7 @@ function update(dt) {
     }
     // an enemy knight's charge lane: step back out to its nearer edge
     for (const l of lanes) {
-      if (l.team === u.team || l.tgt === u || time > l.until) continue;
+      if (l.team === u.team || l.tgt === u || time > l.until || ccImmune(u)) continue;
       const rx = nx - l.x, ry = ny - l.y, along = rx * l.dx + ry * l.dy, side = rx * -l.dy + ry * l.dx;
       if (along < 0 || along > Math.min(l.len, (time - l.born) * CHARGE_SPD - 20) || Math.abs(side) >= l.w + t.r) continue;
       const sgn = side >= 0 ? 1 : -1, ox = l.x + l.dx * along - l.dy * sgn * (l.w + t.r), oy = l.y + l.dy * along + l.dx * sgn * (l.w + t.r);
@@ -1801,7 +1830,7 @@ function update(dt) {
     const r = z.r0 * (z.grow ? 1 + (FROST_GROW - 1) * Math.min(1, (z.dur - z.life) / z.dur) : 1);
     z.curR = r;
     if (z.grow) z.vis.cur = r / (z.r0 * FROST_GROW);
-    near(z.x, z.y, r, o => { if (o.alive && o.team !== z.team && !o.t.strat && Math.hypot(o.x - z.x, o.y - z.y) < r) o.weak = Math.max(o.weak || 0, time + z.life); });
+    near(z.x, z.y, r, o => { if (o.alive && o.team !== z.team && !o.t.strat && !ccImmune(o) && Math.hypot(o.x - z.x, o.y - z.y) < r) o.weak = Math.max(o.weak || 0, time + z.life); });
   }
   frosts = frosts.filter(z => z.life > 0);
   // burning fields: damage every enemy unit standing inside (structures are not affected)
@@ -5075,6 +5104,7 @@ const TIPS = { tri: "기본 원거리 유닛.",
   star: "적이 몰린 곳에 번개 폭풍 (4초, 반경 80, 초당 30). 쿨타임 6초. 중첩 안 됨. 시전 0.75초 동안 이동 불가, 그 사이 기절하면 폭풍이 취소됨.",
   hex: "적이 몰린 곳에 서리장 (4초, 반경 105). 안의 적은 이속 -50%, 받는 피해 +50%, 주는 피해 -40%. 전략 유닛은 면역.",
   zerk: "가장 빠른 근접 돌격병. 주변 적에게 60% 광역 피해.",
+  flail: "사슬 철퇴를 휘두르는 근접 전사. 다른 근접보다 사거리가 조금 길고, 느리고 무거운 일격. 파쇄 공격이라 중장갑에 2.5배, 중장갑을 먼저 노림.",
   necro: "공격 없음. 1.5초마다 해골 소환 (체력 20, 20초 유지, 1기당 8 · 진영당 40). 해골은 인구 0, 처치 보상 없음.",
   heal: "공격 없음. 주변 아군 2기를 초당 6 회복.",
   skelA: "강령술사가 소환하는 해골 궁수.",
@@ -5088,7 +5118,7 @@ const TIPS = { tri: "기본 원거리 유닛.",
   eco: "수입 초당 +1원. 최대 3단계." };
 // ---------- rich tooltip card ----------
 const tipEl = document.getElementById("tip");
-const NAMES_K = { tri: "궁수", sq: "방패병", cav: "기사", dia: "투석기", snipe: "저격수", star: "폭풍술사", hex: "서리마녀", heal: "사제", zerk: "광전사", necro: "강령술사", smith: "대장장이",
+const NAMES_K = { flail: "철퇴병", tri: "궁수", sq: "방패병", cav: "기사", dia: "투석기", snipe: "저격수", star: "폭풍술사", hex: "서리마녀", heal: "사제", zerk: "광전사", necro: "강령술사", smith: "대장장이",
   atk: "공격 업그레이드", def: "방어 업그레이드", spd: "생산 업그레이드", mov: "이속 업그레이드", eco: "경제 업그레이드" };
 const UPG_EFFECT = { atk: lv => `일반 공격 +${lv * 15}%`, def: lv => `받는 일반 공격 피해 -${lv * 10}%`, spd: lv => `생산 속도 +${lv * 20}%`,
   mov: lv => `이동 속도 +${lv * 15}%`, eco: lv => `수입 +${lv}원/초` };
@@ -5098,6 +5128,7 @@ function pixImg(key, make, size) {
   if (!iconCache[key]) iconCache[key] = make().toDataURL();
   return `<img src="${iconCache[key]}" width="${size}" height="${size}" alt="" style="image-rendering:pixelated;object-fit:contain">`;
 }
+if (!SPR.flail) SPR.flail = SPR.zerk; // placeholder until the flail man's own sprite
 const unitImg = (k, size = 34) => pixImg("u" + k, () => { const s = SPR[k]; return shade(s.rows.concat(s.legs[0]), COLORS[PLAYER], 0); }, size);
 const upgImg = (k, size = 34) => pixImg("g" + k, () => paint(ICONS[k], COLORS[PLAYER], 0), size);
 const COIN_IMG = () => upgImg("eco", 22);
@@ -5287,6 +5318,7 @@ addEventListener("keydown", e => {
   if (e.key === "6") buy(teams[PLAYER], "smith");
   if (e.key === "7") buy(teams[PLAYER], "necro");
   if (e.key === "8") buy(teams[PLAYER], "snipe");
+  if (e.key === "9") buy(teams[PLAYER], "flail");
   if (e.key === "z" || e.key === "Z") buy(teams[PLAYER], "hex");
   if (e.key === "x" || e.key === "X") buy(teams[PLAYER], "cav");
   if (e.key === "c" || e.key === "C") buy(teams[PLAYER], "star");
