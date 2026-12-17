@@ -250,6 +250,7 @@
     <h2>옵션</h2>
     <div class="lbl">게임 속도</div><div class="seg" data-set="speed"><button data-v="1">1배</button><button data-v="1.5">1.5배</button><button data-v="2">2배</button></div>
     <div class="lbl">화면 흔들림</div><div class="seg" data-set="shake"><button data-v="1">켜기</button><button data-v="0">끄기</button></div>
+    <div class="lbl">효과음</div><div class="seg" data-set="sound"><button data-v="0">끄기</button><button data-v="1">작게</button><button data-v="2">보통</button><button data-v="3">크게</button></div>
     <div class="lbl">하단 도움말</div><div class="seg" data-set="help"><button data-v="1">표시</button><button data-v="0">숨김</button></div>
     <button class="big" data-go="back">뒤로</button>
   </div>
@@ -421,10 +422,117 @@ const GOALS = ["1000", "10000", "time"], TIME_LIMIT = 600; // "time": most kills
 const DIFFS = { easy: { inc: .8, grace: 90, desc: "AI 수입 80%, 첫 공격까지 90초." },
   normal: { inc: 1, grace: 60, desc: "AI 수입 100%, 첫 공격까지 60초." },
   hard: { inc: 1.3, grace: 45, desc: "AI 수입 130%, 첫 공격까지 45초." } };
-const OPT = Object.assign({ mode: "siege", diff: "normal", goal: "600", speed: "1", shake: "1", help: "1" },
+const OPT = Object.assign({ mode: "siege", diff: "normal", goal: "600", speed: "1", shake: "1", help: "1", sound: "2" },
   (() => { try { return JSON.parse(localStorage.getItem("bloodisle.v1")) || {}; } catch (e) { return {}; } })());
 if (!MODES[OPT.mode]) OPT.mode = "siege"; if (!GOALS.includes(OPT.goal)) OPT.goal = "1000";
-const saveOpt = () => { try { localStorage.setItem("bloodisle.v1", JSON.stringify(OPT)); } catch (e) {} };
+const saveOpt = () => { try { localStorage.setItem("bloodisle.v1", JSON.stringify(OPT)); } catch (e) {} if (typeof sfxVolume === "function") sfxVolume(); };
+
+// ---------- sound: 8-bit effects synthesized with Web Audio (no files) ----------
+// engine: sfx(name, x, y, vol) plays the recipe SFX[name]; world-positioned sounds fade and pan with the camera and stay quiet off screen.
+// SFX_LIM caps how often one sound can start (gap, and at most `max` starts per 0.25 s) so a big fight doesn't turn into noise.
+// recipes only call the helpers below with a start time `at` and an output node `out`, so they can be redesigned freely.
+let AC = null, MASTER = null, NOISE = null;
+const SFX_VOL = { "0": 0, "1": .25, "2": .5, "3": .85 };
+function sfxVolume() { if (MASTER) MASTER.gain.value = SFX_VOL[OPT.sound] ?? .5; }
+function audioInit() {
+  if (AC) { if (AC.state === "suspended") AC.resume(); return; }
+  try {
+    AC = new (window.AudioContext || window.webkitAudioContext)();
+    MASTER = AC.createGain(); MASTER.connect(AC.destination); sfxVolume();
+    // NES-style noise: random values held for a few samples, crunchier than white noise
+    NOISE = AC.createBuffer(1, AC.sampleRate, AC.sampleRate);
+    const d = NOISE.getChannelData(0); let v = 0; for (let i = 0; i < d.length; i++) { if (i % 4 === 0) v = Math.random() * 2 - 1; d[i] = v; }
+  } catch (e) { AC = null; }
+}
+// a square/triangle/sawtooth blip with a pitch sweep f0 -> f1 and a fast decay
+function sTone(type, f0, f1, dur, vol, at, out) {
+  const o = AC.createOscillator(), g = AC.createGain();
+  o.type = type; o.frequency.setValueAtTime(f0, at); if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), at + dur);
+  g.gain.setValueAtTime(vol, at); g.gain.exponentialRampToValueAtTime(.001, at + dur);
+  o.connect(g); g.connect(out); o.start(at); o.stop(at + dur + .02);
+}
+// a burst of 8-bit noise through a low-pass filter sweeping f0 -> f1
+function sNoise(dur, vol, f0, f1, at, out) {
+  const n = AC.createBufferSource(), f = AC.createBiquadFilter(), g = AC.createGain();
+  n.buffer = NOISE; f.type = "lowpass"; f.frequency.setValueAtTime(f0, at); f.frequency.exponentialRampToValueAtTime(Math.max(40, f1), at + dur);
+  g.gain.setValueAtTime(vol, at); g.gain.exponentialRampToValueAtTime(.001, at + dur);
+  n.connect(f); f.connect(g); g.connect(out); n.start(at, Math.random() * .5); n.stop(at + dur + .02);
+}
+// a short run of notes (jingles, ui)
+function sNotes(type, notes, step, vol, at, out) { notes.forEach((f, i) => f && sTone(type, f, f, step * 1.6, vol, at + i * step, out)); }
+// placeholder recipes, to be redesigned (art pass): each is (at, out) => schedule sounds
+const SFX = {
+  arrow:   (at, o) => { sNoise(.06, .25, 6000, 2500, at, o); sTone("square", 1400, 700, .05, .05, at, o); },
+  snipe:   (at, o) => { sTone("square", 1800, 300, .12, .12, at, o); sNoise(.08, .3, 8000, 2000, at, o); },
+  zap:     (at, o) => { sTone("sawtooth", 1200, 400, .09, .08, at, o); sNoise(.05, .15, 9000, 4000, at, o); },
+  icebolt: (at, o) => { sTone("triangle", 2200, 1600, .08, .12, at, o); },
+  chain:   (at, o) => { for (let i = 0; i < 3; i++) sTone("sawtooth", 1600 - i * 250, 500, .05, .07, at + i * .03, o); },
+  launch:  (at, o) => { sNoise(.18, .35, 900, 200, at, o); sTone("square", 180, 90, .12, .08, at, o); },
+  boom:    (at, o) => { sNoise(.4, .6, 1400, 80, at, o); sTone("triangle", 120, 40, .3, .3, at, o); },
+  explode: (at, o) => { sNoise(.9, .8, 1800, 60, at, o); sTone("triangle", 90, 30, .7, .4, at, o); },
+  cannon:  (at, o) => { sNoise(.3, .5, 1200, 100, at, o); sTone("square", 140, 50, .2, .15, at, o); },
+  turret:  (at, o) => { sNoise(.1, .25, 3000, 800, at, o); },
+  thunder: (at, o) => { sTone("square", 880, 880, .08, .06, at, o); sTone("square", 880, 880, .08, .06, at + .15, o); sNoise(.6, .4, 2500, 150, at + .7, o); },
+  freeze:  (at, o) => { sNotes("triangle", [1568, 2093, 2637, 3136], .04, .1, at, o); },
+  fire:    (at, o) => { sNoise(.35, .25, 2500, 400, at, o); },
+  thrust:  (at, o) => { sNoise(.07, .25, 7000, 3000, at, o); sTone("square", 900, 1300, .05, .05, at, o); },
+  swing:   (at, o) => { sNoise(.12, .3, 2500, 600, at, o); },
+  clash:   (at, o) => { sTone("square", 300, 80, .18, .2, at, o); sNoise(.25, .45, 3000, 200, at, o); },
+  stun:    (at, o) => { sNotes("square", [1319, 1047, 1319, 1047], .05, .07, at, o); },
+  gallop:  (at, o) => { sNoise(.04, .2, 900, 300, at, o); sNoise(.04, .15, 900, 300, at + .07, o); },
+  horn:    (at, o) => { sNotes("sawtooth", [392, 523, 659], .09, .08, at, o); },
+  heal:    (at, o) => { sNotes("triangle", [1047, 1319, 1568], .05, .08, at, o); },
+  forge:   (at, o) => { sTone("square", 2400, 2200, .1, .08, at, o); sTone("square", 3200, 3000, .08, .05, at + .02, o); },
+  shatter: (at, o) => { sNoise(.15, .3, 9000, 3000, at, o); sTone("triangle", 2600, 1800, .1, .06, at, o); },
+  raise:   (at, o) => { sTone("square", 200, 400, .15, .07, at, o); sNoise(.12, .15, 1500, 600, at + .05, o); },
+  die:     (at, o) => { sTone("square", 400, 100, .12, .08, at, o); sNoise(.1, .15, 2000, 400, at, o); },
+  dieBig:  (at, o) => { sTone("square", 300, 50, .3, .15, at, o); sNoise(.3, .35, 1500, 150, at, o); },
+  burst:   (at, o) => { sNoise(.2, .3, 2500, 300, at, o); },
+  coin:    (at, o) => { sTone("square", 988, 988, .06, .06, at, o); sTone("square", 1319, 1319, .12, .06, at + .06, o); },
+  order:   (at, o) => { sTone("square", 660, 880, .05, .05, at, o); },
+  buy:     (at, o) => { sNotes("square", [523, 784], .05, .07, at, o); },
+  upgrade: (at, o) => { sNotes("square", [523, 659, 784, 1047], .06, .07, at, o); },
+  deny:    (at, o) => { sTone("square", 180, 140, .15, .08, at, o); },
+  ui:      (at, o) => { sTone("square", 880, 880, .03, .04, at, o); },
+  win:     (at, o) => { sNotes("square", [523, 659, 784, 1047, 0, 784, 1047], .12, .08, at, o); },
+  lose:    (at, o) => { sNotes("triangle", [392, 349, 311, 262], .22, .12, at, o); },
+};
+const SFX_LIM = { _: { gap: .03, max: 3 }, arrow: { gap: .04, max: 3 }, die: { gap: .05, max: 3 }, heal: { gap: .15, max: 1 }, gallop: { gap: .12, max: 1 },
+  swing: { gap: .06, max: 2 }, thrust: { gap: .06, max: 2 }, zap: { gap: .05, max: 2 }, turret: { gap: .1, max: 1 }, forge: { gap: .1, max: 1 }, coin: { gap: .06, max: 2 } };
+const sfxState = {};
+function sfx(name, x, y, vol = 1) {
+  if (!AC || AC.state !== "running" || !MASTER.gain.value || !SFX[name]) return;
+  const L = SFX_LIM[name] || SFX_LIM._, now = AC.currentTime, st = sfxState[name] || (sfxState[name] = { last: -9, win: -9, n: 0 });
+  if (now - st.last < L.gap) return;
+  if (now - st.win > .25) { st.win = now; st.n = 0; }
+  if (st.n >= L.max) return;
+  let pan = 0;
+  if (x !== undefined) { // world position: quieter the further off screen, panned left/right with the screen
+    const w = cv.width, h = cv.height, sx = x * scale + ox, sy = y * scale + oy;
+    const off = Math.hypot(Math.max(0, Math.abs(sx - w / 2) - w / 2), Math.max(0, Math.abs(sy - h / 2) - h / 2)) / Math.max(w, h);
+    if (off > .5) return;
+    vol *= 1 - off / .5; pan = Math.max(-1, Math.min(1, (sx - w / 2) / (w / 2))) * .5;
+  }
+  st.last = now; st.n++;
+  const g = AC.createGain(); g.gain.value = vol;
+  if (AC.createStereoPanner) { const p = AC.createStereoPanner(); p.pan.value = pan; g.connect(p); p.connect(MASTER); } else g.connect(MASTER);
+  SFX[name](now + .005, g);
+}
+// game events -> sounds: new projectiles, shells and effects are picked up once each, so the game logic needs no sound calls
+const SFX_FX = { cataboom: "boom", boom: "explode", chain: "chain", chargehit: "clash", cleave: "swing", firepit: "fire", forge: "forge", heal: "heal",
+  raise: "raise", shieldpop: "shatter", shock: "stun", stasis: "freeze", storm: "thunder", thrust: "thrust", dust: "gallop" };
+function sfxScan() {
+  if (!AC) return;
+  for (const p of projs) if (!p._s) { p._s = 1; const k = p.from && p.from.type, t = p.from && p.from.t;
+    sfx(t === CANNON ? "cannon" : t === TURRET ? "turret" : k === "snipe" ? "snipe" : k === "star" ? "zap" : k === "hex" ? "icebolt" : "arrow", p.x, p.y, p.extra ? .6 : 1); }
+  for (const sh of shells) if (!sh._s) { sh._s = 1; sfx("launch", sh.x0, sh.y0); }
+  for (const f of fx) if (!f._s) { f._s = 1;
+    if (f.kind === "coin") sfx("coin");
+    else if (f.kind === "order") sfx(f.horn ? "horn" : "order", f.horn ? f.x : undefined, f.y);
+    else if (f.kind === "shards") sfx(f.parts && f.parts.length > 4 ? "dieBig" : "die", f.x, f.y, f.parts && f.parts.length > 4 ? 1 : .6);
+    else if (f.kind === "pop") { if (f.r >= 40) sfx("burst", f.x, f.y); }
+    else if (SFX_FX[f.kind]) sfx(SFX_FX[f.kind], f.x ?? (f.pts && f.pts[0][0]), f.y ?? (f.pts && f.pts[0][1])); }
+}
 let BLOOD = false, TIMED = false, KILL_GOAL = 1000; // blood mode: nobody can be knocked out, first to KILL_GOAL kills wins
 // blood mode: each castle lobs a slow, near-lethal shell at intruders. it picks off campers one at a time,
 // so sitting in an enemy base costs you, but a big enough army can still push in for a while
@@ -518,8 +626,8 @@ const SMITH_MORE_CD = 2; // blacksmith research "more": shield every 6 s instead
 const REGEN = .08, REGEN_CALM = 3; // shield bearer research: 8% of max hp a second once out of combat for 3 s
 function researchUnit(team, type, id) {
   const u = UNIT_UPG[type].find(x => x.id === id);
-  if (!team.alive || hasUU(team, type, id) || team.money < u.cost) return false;
-  team.money -= u.cost; team.uu[type + "." + id] = true;
+  if (!team.alive || hasUU(team, type, id) || team.money < u.cost) { if (team.id === PLAYER && !hasUU(team, type, id)) sfx("deny"); return false; }
+  team.money -= u.cost; team.uu[type + "." + id] = true; if (team.id === PLAYER) sfx("upgrade");
   if (type === "tri" && id === "range") for (const o of units) if (o.team === team.id && o.type === "tri") o.rb = ARCHER_RANGE;
   return true;
 }
@@ -540,16 +648,16 @@ const baseCost = (team, type) => TYPES[type].cost;
 const unitCost = (team, type, pop = supply(team)) => { const st = UPKEEP[Math.max(0, upkeepOf(pop + POP[type]))]; return Math.round(baseCost(team, type) * st.price / 5) * 5; };
 function buy(team, type) {
   const t = TYPES[type], pop = supply(team), c = unitCost(team, type, pop);
-  if (!team.alive || team.money < c || pop + POP[type] > POP_MAX) return false;
-  team.money -= c; team.bought[type] = (team.bought[type] || 0) + 1;
+  if (!team.alive || team.money < c || pop + POP[type] > POP_MAX) { if (team.id === PLAYER) sfx("deny"); return false; }
+  team.money -= c; team.bought[type] = (team.bought[type] || 0) + 1; if (team.id === PLAYER) sfx("buy");
   spawn(team, type);
   return true;
 }
 
 function upgrade(team, kind) {
   const lv = team[kind], c = upgCost(lv, kind);
-  if (!team.alive || lv >= maxLv(kind) || team.money < c) return false;
-  team.money -= c; team[kind]++;
+  if (!team.alive || lv >= maxLv(kind) || team.money < c) { if (team.id === PLAYER) sfx("deny"); return false; }
+  team.money -= c; team[kind]++; if (team.id === PLAYER) sfx("upgrade");
   return true;
 }
 
@@ -676,7 +784,7 @@ function destroyBase(b, killer) {
 }
 
 function end(win, by) {
-  over = true;
+  over = true; sfx(win ? "win" : "lose");
   document.getElementById("result").textContent = TIMED ? (win ? "10분 최다 처치! 우승" : `${by.name.replace("(나)", "")} 진영이 최다 처치 (${by.kills || 0})`) : BLOOD ? (win ? `${KILL_GOAL}킬 달성! 우승` : `${by.name.replace("(나)", "")} 진영이 먼저 ${KILL_GOAL}킬`) : win ? "섬을 차지했어요" : "성이 무너졌어요";
   document.getElementById("result").style.color = win ? "#f7cd4a" : "#ff7a6a";
   const m = Math.floor(time / 60), sec = String(Math.floor(time % 60)).padStart(2, "0");
@@ -943,7 +1051,7 @@ function ability(u, dt) {
     // war horn (research): allies around the start point surge forward
     if (hasUU(tm, "cav", "rally")) {
       near(u.x, u.y, RALLY_R, o => { if (o.alive && o.team === u.team && o !== u && Math.hypot(o.x - u.x, o.y - u.y) < RALLY_R) o.rallyT = time + RALLY_DUR; });
-      fx.push({ kind: "order", x: u.x, y: u.y, life: .5, color: tm.color });
+      fx.push({ kind: "order", x: u.x, y: u.y, life: .5, color: tm.color, horn: true });
     }
   } else if (t.ability === "shield") {
     // forge a one-hit shield onto the two most valuable unshielded allies nearby (bought units first, the smith itself last)
@@ -2963,6 +3071,7 @@ function drawSoul(s) {
 }
 
 function draw() {
+  sfxScan();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.fillStyle = "#2c5f9e"; ctx.fillRect(0, 0, cv.width, cv.height);
   ctx.setTransform(scale, 0, 0, scale, ox, oy);
@@ -4316,7 +4425,7 @@ function syncSegs() {
   document.getElementById("diffDesc").textContent = (DIFFS[OPT.diff] || DIFFS.normal).desc;
   const nh = OPT.help === "0"; if (document.body.classList.contains("nohelp") !== nh) { document.body.classList.toggle("nohelp", nh); resize(); }
 }
-document.getElementById("menu").addEventListener("click", e => {
+document.getElementById("menu").addEventListener("click", e => { if (e.target.closest("button")) sfx("ui");
   const b = e.target.closest("button"); if (!b) return;
   const seg = b.parentElement.dataset.set;
   if (seg) { OPT[seg] = b.dataset.v; saveOpt(); syncSegs(); return; }
@@ -4351,6 +4460,8 @@ syncSegs();
 openMenu("main");
 document.getElementById("camHome").onclick = () => focusHome();
 document.getElementById("camAll").onclick = () => clampCam(zoom = 1);
+// sound can only start after a user gesture (browser rule); every tap or key makes sure it is running
+addEventListener("pointerdown", audioInit); addEventListener("keydown", audioInit);
 addEventListener("pointerdown", () => {
   if (!isPhone() || document.fullscreenElement || !document.documentElement.requestFullscreen) return;
   document.documentElement.requestFullscreen({ navigationUI: "hide" }).then(() => screen.orientation && screen.orientation.lock && screen.orientation.lock("landscape").catch(() => {})).catch(() => {});
