@@ -297,7 +297,7 @@ const TYPES = {
   basic: { shape: "circle",   r: 6,  hp: 30,  dmg: 6,  cd: 0.8, range: 0,   speed: 78, cost: 0,  reward: 1,  baseMul: 1, proj: false },
   tri:   { shape: "triangle", r: 10, hp: 70,  dmg: 13, cd: 1.0, range: 150, speed: 62, cost: 30, reward: 8,  baseMul: 1, proj: true },
   sq:    { shape: "square",   r: 24, hp: 380, dmg: 18, cd: 1.0, range: 0,   speed: 73, cost: 60, reward: 15, baseMul: 1, proj: false, taunt: 70, aoeRes: .3 },
-  dia:   { shape: "diamond",  r: 17, hp: 110, dmg: 50, cd: 4.0, range: 240, speed: 42, cost: 80, reward: 15, baseMul: 4.5, proj: true },
+  dia:   { shape: "diamond",  r: 17, hp: 110, dmg: 50, cd: 4.0, range: 240, speed: 42, cost: 100, reward: 15, baseMul: 4.5, proj: true },
   // counter unit: very long range, huge bonus damage vs strategic units
   snipe: { shape: "reticle",  r: 10, hp: 80,  dmg: 18, cd: 2.0, range: 261, speed: 50, cost: 150, reward: 40, baseMul: .5, proj: true, prefStrat: true },
   // strategic weapons: expensive, max 2 each per team, special abilities
@@ -398,7 +398,7 @@ const CAMP_BOUNTY = .5;    // kills made inside the victim's home zone pay half
 const AGGRO = 150, LEASH = 170;
 const SKEL_AGGRO = 230; // skeletons are reckless: they go for anything this close, marching or not, with no leash
 // ---------- terrain: walls between neighbouring bases, open in the middle ----------
-const WALL_IN = 330, WALL_OUT = RING + 130, INNER = WALL_IN - 70;
+const WALL_IN = 390, WALL_OUT = RING + 130, INNER = WALL_IN - 70;
 const rOf = (x, y) => Math.hypot(x - CX, y - CY);
 // plaza ring: six curved walls round the middle, centred on the wedge walls, with a gate facing each wedge
 // (nothing walks through them; arrows and stones fly over). each arc is a thick curved line with rounded ends.
@@ -856,7 +856,7 @@ function sfxScan() {
   for (const sh of shells) if (!sh._s) { sh._s = 1; sfx("launch", sh.x0, sh.y0); }
   for (const f of fx) if (!f._s) { f._s = 1;
     if (f.kind === "coin") sfx("coin");
-    else if (f.kind === "order") sfx(f.horn ? "horn" : "order", f.horn ? f.x : undefined, f.y);
+    else if (f.kind === "order") { if (!f.silent) sfx(f.horn ? "horn" : "order", f.horn ? f.x : undefined, f.y); }
     else if (f.kind === "shards") sfx(f.parts && f.parts.length > 4 ? "dieBig" : "die", f.x, f.y, f.parts && f.parts.length > 4 ? 1 : .6);
     else if (f.kind === "pop") { if (f.r >= 40) sfx("burst", f.x, f.y); }
     else if (SFX_FX[f.kind]) sfx(SFX_FX[f.kind], f.x ?? (f.pts && f.pts[0][0]), f.y ?? (f.pts && f.pts[0][1])); }
@@ -994,10 +994,23 @@ function upgrade(team, kind) {
   return true;
 }
 
+// backline units hold this far behind a rally point, on the side the army came from (toward home)
+const HOLD_BACK = { tri: 35, heal: 60, necro: 60, hex: 55, star: 55, snipe: 90, dia: 95 };
+function holdBack(team, u, x, y) {
+  const k = HOLD_BACK[u.type]; if (!k) return [x, y];
+  const tg = team.target, key = typeof tg === "object" ? tg.x + "," + tg.y : tg;
+  if (!team._hb || team._hb.key !== key || team._hb.hx !== team.x) {        // which way is home from the rally point (first step of the way back)
+    const ox = typeof tg === "object" ? tg.x : CX, oy = typeof tg === "object" ? tg.y : CY, [wx, wy] = route(ox, oy, team.x, team.y), d = Math.hypot(wx - ox, wy - oy) || 1;
+    team._hb = { key, hx: team.x, dx: (wx - ox) / d, dy: (wy - oy) / d };
+  }
+  let b = k; const nx = () => x + team._hb.dx * b, ny = () => y + team._hb.dy * b;
+  while (b > 0 && (walled(x, y, nx(), ny()) || inRock(nx(), ny(), u.t.r) || rOf(nx(), ny()) > FR - 30)) b -= 15;
+  return b > 0 ? [nx(), ny()] : [x, y];
+}
 function targetPoint(team, u) {
-  if (team.target === "center") return [CX + u.jx, CY + u.jy];
+  if (team.target === "center") return holdBack(team, u, CX + u.jx, CY + u.jy);
   if (team.target === "home") return [team.x + u.jx * .6, team.y + u.jy * .6];
-  if (typeof team.target === "object") return [team.target.x + u.jx * .6, team.target.y + u.jy * .6];
+  if (typeof team.target === "object") return team.target.unit ? [team.target.x + u.jx * .6, team.target.y + u.jy * .6] : holdBack(team, u, team.target.x + u.jx * .6, team.target.y + u.jy * .6);
   const b = teams[team.target];
   if (BLOOD) { const [px, py] = secPt(b.slot, RING - BLOOD_R - 50); return [px + u.jx * .6, py + u.jy * .6]; }
   // a shielded base: march on its nearest standing guard tower first
@@ -2492,9 +2505,11 @@ function buildTerrain() {
   const dith = (v, x, y, pal) => pal[Math.max(0, Math.min(pal.length - 1, Math.floor(v * pal.length + (BAY[(y & 3) * 4 + (x & 3)] / 16 - .5))))];
   const hexMemo = {}, put = (x, y, c) => { if (x < 0 || y < 0 || x >= TW || y >= TW) return; const i = (y * TW + x) * 4, v = hexMemo[c] || (hexMemo[c] = hex2(c)); d[i] = v[0]; d[i + 1] = v[1]; d[i + 2] = v[2]; d[i + 3] = 255; };
   const cx = CX / P, cy = CY / P, fr = FR / P, pr = PLAZA_R / P;
+  const ringR = 262 / P; // circular dirt path running around the outside of the stone ring
   const roads = [...Array(N)].map((_, i) => secPt(i, RING).map(v => v / P));
   const distSeg = (px, py, [ax, ay]) => { const bx = cx - ax, by = cy - ay, t = Math.max(0, Math.min(1, ((px - ax) * bx + (py - ay) * by) / (bx * bx + by * by)));
     return Math.hypot(px - ax - bx * t, py - ay - by * t); };
+  const smin = (a, b, k) => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k * .25; };
   const GRASS = ["#4c8a3c", "#579846", "#62a64f", "#6fb257"], DIRT = ["#a77a46", "#b88a53", "#c69a60"], SAND = ["#dcbd78", "#e6cb8a", "#efd89c"];
   const SHAL = ["#3f84c2", "#4a92cc"], STONE = ["#9e978a", "#aea698", "#bdb5a6"];
   // forests: a wood over each (straight) gameplay wall. its two flanks swell and pinch independently and side groves
@@ -2505,26 +2520,30 @@ function buildTerrain() {
   for (let i = 0; i < N; i++) {
     const a = wallA(i), at = (t, side, r) => groves.push([cx + Math.cos(a) * t - Math.sin(a) * side, cy + Math.sin(a) * t + Math.cos(a) * side, r]);
     for (let k = 0; k < 8; k++) at((WALL_IN + 40 + rnd() * (WALL_OUT - WALL_IN - 40)) / P, (rnd() < .5 ? -1 : 1) * (16 + rnd() * 16), 8 + rnd() * 9);
-    // the inner tip thins into a few small groves instead of stopping dead in front of the plaza
-    for (let k = 0; k < 3; k++) at(WALL_IN / P - 16 - k * 11 - rnd() * 5, (rnd() - .5) * 22, 6 - k * 1.4 + rnd() * 2);
+    // the inner tip thins into a few small flanking groves kept clear of the ring path (r > ~310)
+    for (let k = 0; k < 3; k++) at(WALL_IN / P + 2 + k * 8 + rnd() * 5, (rnd() - .5) * 24, 5.4 - k * .8 + rnd() * 1.8);
   }
   const wallCS = [...Array(N)].map((_, i) => [Math.cos(wallA(i)), Math.sin(wallA(i))]);
+  const fClear = 312 / P;
   const forest = (x, y) => {
     let best = -1e9;
     for (let i = 0; i < N; i++) {
       const [c, s] = wallCS[i], px = x - cx, py = y - cy, t = px * c + py * s, q = -px * s + py * c;
-      const t0 = WALL_IN / P - 8, t1 = WALL_OUT / P + 30;
-      if (t < t0 - 30 || t > t1 || Math.abs(q) > 80) continue;
+      const t0 = WALL_IN / P, t1 = WALL_OUT / P + 30;
+      if (t < t0 - 24 || t > t1 || Math.abs(q) > 80) continue;
       const u = Math.max(0, (t - t0) / (t1 - t0));
-      const hl = 11 + vn(t * 1.3 + i * 97, 3, 12) * 17 + u * 6, hr = 11 + vn(t * 1.3 + i * 41, 19, 12) * 17 + u * 6;
-      const mid = (vn(t * 1.2 + i * 53, 11, 18) - .5) * 2 * (Math.min(hl, hr) - 6);
+      const tip = Math.min(1, Math.max(0, (t - (t0 - 2)) / 24)), wSc = .5 + .5 * tip;
+      const hl = (11 + vn(t * 1.3 + i * 97, 3, 12) * 17 + u * 6) * wSc, hr = (11 + vn(t * 1.3 + i * 41, 19, 12) * 17 + u * 6) * wSc;
+      const mid = (vn(t * 1.2 + i * 53, 11, 18) - .5) * 2 * Math.max(0, Math.min(hl, hr) - 4);
       const dq = q - mid;
       let f = (dq > 0 ? hr - dq : hl + dq) + (vn(x, y, 4) - .5) * 6 + (vn(x + 300, y + 170, 11) - .5) * 5;
-      if (t < t0) f -= (t0 - t) * 1.2; else f = Math.max(f, 5 - Math.abs(q));
+      if (t < t0) f -= (t0 - t) * 2.5; else f = Math.max(f, 5 - Math.abs(q));
       best = Math.max(best, f);
     }
     for (const [bx, by, br] of groves) { if (Math.abs(x - bx) > br + 3 || Math.abs(y - by) > br + 3) continue;
       best = Math.max(best, br - Math.hypot(x - bx, y - by) + (vn(x, y, 4) - .5) * 5); }
+    const rr = Math.hypot(x - cx, y - cy);
+    if (rr < fClear) best -= (fClear - rr) * 3;
     return best;
   };
   // the field is sampled per pixel below and again by the tree planter, so work it out once
@@ -2544,11 +2563,36 @@ function buildTerrain() {
       c = dith(v, x, y, GRASS);
       const wd = wallD(x, y);
       if (wd < 15) c = dith(v * .6, x, y, ["#2a5a2c", "#336a31", "#3c7836"]);      // forest floor
-      const rw = Math.min(...roads.map(a => distSeg(x, y, a))) + (vn(x, y, 7) - .5) * 4,
+      const dRad = Math.min(...roads.map(a => distSeg(x, y, a)));
+      const dRing = Math.abs(r - ringR) + 1.5;                                     // ring track outside the stone walls
+      const wob = (vn(x, y, 7) - .5) * 4;
+      const rw = smin(dRad, dRing, 11) + wob,
         cl = Math.min(...roads.map(([ax, ay]) => Math.hypot(x - ax, y - ay))) + (vn(x + 99, y, 8) - .5) * 6;
-      if (rw < 11 || cl < 46) c = dith(vn(x, y, 5), x, y, DIRT);
-      else if (rw < 12.5 || cl < 47.5) c = "#8a6236";                              // trodden edge
+      const bayer = BAY[(y & 3) * 4 + (x & 3)];
+      if (rw < 11 || cl < 46) {
+        let dv = vn(x, y, 5);
+        // subtle twin trodden ruts around the circular ring path and gate approaches
+        const ringM = Math.max(0, Math.min(1, (dRad - 8) / 8)) * Math.max(0, 1 - Math.abs(r - ringR) / 11);
+        let rut = 0;
+        const rutWob = (vn(x + 170, y + 60, 12) - .5) * 1.4;
+        if (ringM > 0) {
+          const dr = Math.abs(r - ringR + rutWob);
+          const rd = Math.abs(dr - 4.0);
+          if (rd < 1.8) rut = (1 - rd / 1.8) * ringM;
+          else if (dr < 1.8) dv += .09 * ringM;                                    // slightly lighter worn centre strip
+        } else if (r > pr + 10 && r < ringR && dRad < 10) {
+          const gm = Math.min(1, (r - (pr + 10)) / 10) * Math.min(1, (ringR - r) / 12);
+          const gd = Math.abs(dRad + rutWob * .8 - 4.2);
+          if (gd < 1.6) rut = (1 - gd / 1.6) * gm * .65;
+        }
+        dv -= rut * .26;
+        c = (rut > .62 && vn(x + 210, y + 310, 4) < .34 && bayer < 4) ? "#8a6236" : dith(dv, x, y, DIRT);
+      }
+      else if (rw < 12.5 || cl < 47.5) {
+        c = (dRing < 16 && rw > 11.7 && bayer > 11) ? "#467f37" : "#8a6236";       // trodden edge with subtle dither on ring
+      }
       else if (rw < 14 || cl < 49) c = "#467f37";
+      else if (dRing < 17 && rw < 16.5 && bayer < (16.5 - rw) * 3.6) c = "#467f37"; // slightly worn grass shoulder
       if (r < pr + 6) {                                                             // plaza: rings of flagstones
         const ring = Math.floor(r / 7), ang = Math.atan2(y - cy, x - cx), seg = Math.floor((ang + Math.PI) / (Math.PI * 2) * (ring * 6 + 6));
         const mort = r % 7 < 1 || Math.abs(((ang + Math.PI) / (Math.PI * 2) * (ring * 6 + 6)) % 1) < .08;
@@ -2569,8 +2613,27 @@ function buildTerrain() {
     const i = (y * TW + x) * 4; d[i] *= k; d[i + 1] *= k; d[i + 2] *= k; };
   const bay = (x, y) => BAY[(y & 3) * 4 + (x & 3)] / 16 - .5;
   const tone = (v, x, y) => Math.max(1, Math.min(4, Math.floor(1 + v * 4 + bay(x, y) * .5)));
-  const onRoad = (x, y, m) => Math.min(...roads.map(a => distSeg(x, y, a))) < 14 + m || Math.min(...roads.map(([ax, ay]) => Math.hypot(x - ax, y - ay))) < 49 + m;
-  const ground = (x, y, m) => { const r = Math.hypot(x - cx, y - cy); return r < fr - 10 - m && r > pr + 12 + m && !onRoad(x, y, m); };
+  const onRoad = (x, y, m) => Math.min(...roads.map(a => distSeg(x, y, a))) < 14 + m
+    || Math.abs(Math.hypot(x - cx, y - cy) - ringR) < 13.5 + m
+    || Math.min(...roads.map(([ax, ay]) => Math.hypot(x - ax, y - ay))) < 49 + m;
+  const ground = (x, y, m) => { const r = Math.hypot(x - cx, y - cy); return r < fr - 10 - m && r > pr + 12 + m && !onRoad(x, y, m) && !inRock(x * P, y * P, 10 + m * P); };
+
+  // subtle trodden pebbles along the ring path shoulders and gate approaches
+  const PEB = ["#8f8679", "#9e978a", "#aea698"].map(hex2), PEB_SH = hex2("#8a6236");
+  for (let k = 0; k < 150; k++) {
+    const a = rnd() * Math.PI * 2, band = rnd();
+    const rr = band < .65
+      ? ringR + (rnd() < .5 ? -1 : 1) * (6.8 + rnd() * 4.4)
+      : band < .88 ? ringR + (rnd() - .5) * 14
+      : (ARC_R + 6) / P + rnd() * (ringR - ARC_R / P);
+    const px0 = Math.round(cx + Math.cos(a) * rr), py0 = Math.round(cy + Math.sin(a) * rr);
+    const dRadP = Math.min(...roads.map(p => distSeg(px0, py0, p)));
+    const dRingP = Math.abs(Math.hypot(px0 - cx, py0 - cy) - ringR) + 1.5;
+    const pebRw = smin(dRadP, dRingP, 11) + (vn(px0, py0, 7) - .5) * 4;
+    if (pebRw > 12.2 || inRock(px0 * P, py0 * P, 6)) continue;
+    px(px0, py0, PEB[(rnd() * PEB.length) | 0]);
+    if (rnd() < .32 && pebRw < 11.4) px(px0 + 1, py0, PEB_SH);
+  }
 
   // broadleaf crown: a few overlapping lobes lit from the upper left, with clumpy leaf noise and a dark rim on the shaded side
   function leafy(x, y, r, ramp, trunk) {
@@ -2641,13 +2704,18 @@ function buildTerrain() {
   const plant = o => { const k = key(Math.floor(o.x / CELL), Math.floor(o.y / CELL)); if (!bucket.has(k)) bucket.set(k, []); bucket.get(k).push(o); trees.push(o); };
   const smalls = [];
   for (const [x, y, f] of cands) {
+    const cr = Math.hypot(x - cx, y - cy);
+    // keep south-tip tree spires from overhanging the outer edge of the ring path
+    const southPad = y > cy ? ((y - cy) / (cr || 1)) * 5.5 : 0;
     if (f > 0) {
-      const r = 4 + Math.min(f, 14) / 14 * 4.5 + rnd() * 1.5;
+      if (cr < fClear + southPad) continue;
+      let r = 4 + Math.min(f, 14) / 14 * 4.5 + rnd() * 1.5;
+      if (cr < fClear + 14 + southPad) r = Math.min(r, 5.4);
       if (!crowded(x, y, r, .6)) plant({ x, y, r });
     } else if (ground(x, y, 2)) {
       const edge = 1 + f / 18; // 1 at the treeline, 0 far out
       const roll = rnd();
-      if (roll < .05 * edge * edge) { const r = 2.8 + rnd() * 2.5; if (!crowded(x, y, r, .9)) plant({ x, y, r, young: true }); }
+      if (roll < .05 * edge * edge && cr > fClear + 3 + southPad) { const r = 2.8 + rnd() * 2.5; if (!crowded(x, y, r, .9)) plant({ x, y, r, young: true }); }
       else if (roll < .05 * edge + .03 * edge && !crowded(x, y, 2.5, 1)) smalls.push([x, y, rnd()]);
     }
   }
@@ -2680,7 +2748,7 @@ function buildTerrain() {
     if (q <= 11) fpx(xx, yy, 1, 1, q > 9.5 ? "#4f493f" : q > 7.5 ? ((xx + yy) % 2 ? "#d6cebf" : "#c2baab") : q > 6.5 ? "#3a78b8" : (xx * 3 + yy * 5) % 7 === 0 ? "#a8dcf5" : "#4a92cc"); }
   fpx(-2, -4, 4, 6, "#4f493f"); fpx(-1, -5, 2, 6, "#d6cebf"); fpx(-1, -7, 2, 2, "#a8dcf5");
   // tufts and flowers only on open grass that no prop has taken
-  const open = (x, y) => { const r = Math.hypot(x - cx, y - cy); if (r > fr - 14 || r < pr + 12 || wallD(x, y) < 18) return false;
+  const open = (x, y) => { const r = Math.hypot(x - cx, y - cy); if (r > fr - 14 || r < pr + 12 || wallD(x, y) < 18 || Math.abs(r - ringR) < 16 || inRock(x * P, y * P, 12)) return false;
     for (let v = -3; v <= 2; v++) for (let u = -2; u <= 6; u++) if (cover[(Math.round(y) + v) * TW + Math.round(x) + u]) return false;
     return Math.min(...roads.map(a => distSeg(x, y, a))) > 18 && Math.min(...roads.map(([ax, ay]) => Math.hypot(x - ax, y - ay))) > 55; };
   // grass tufts and flower patches
@@ -2694,7 +2762,7 @@ function buildTerrain() {
     const x0 = rnd() * TW, y0 = rnd() * TW, col = ["#f4ecd8", "#f7cd4a", "#e88aa8", "#b9a6f0"][k % 4];
     if (!open(x0, y0)) continue;
     for (let j = 0; j < 7; j++) { const x = Math.round(x0 + (rnd() - .5) * 14), y = Math.round(y0 + (rnd() - .5) * 9);
-      if (x < 1 || y < 1 || x >= TW - 1 || y >= TW - 1 || cover[y * TW + x]) continue;
+      if (x < 1 || y < 1 || x >= TW - 1 || y >= TW - 1 || cover[y * TW + x] || Math.abs(Math.hypot(x - cx, y - cy) - ringR) < 14 || inRock(x * P, y * P, 10)) continue;
       g.fillStyle = col; g.fillRect(x - 1, y, 3, 1); g.fillRect(x, y - 1, 1, 3); g.fillStyle = "#f7cd4a"; g.fillRect(x, y, 1, 1); }
   }
 }
@@ -5203,7 +5271,7 @@ function clickAt(e) {
   }
   if (foc) me.target = { x: foc.x, y: foc.y, unit: foc };
   for (const u of units) if (u.team === PLAYER) u.moving = !foc;
-  fx.push({ kind: "order", x, y, life: .5, color: foc ? "#ff5a5a" : me.color });
+  fx.push({ kind: "order", x, y, life: .5, color: foc ? "#ff5a5a" : me.color, silent: !foc });
 }
 addEventListener("keydown", e => {
   if (e.key !== "Escape" && menuPage) return;
