@@ -236,7 +236,7 @@
 <div id="railR"><div id="upgBox" class="card"></div><div id="cam"><button id="camHome">내 성</button><button id="camAll">전체</button></div></div>
 <div id="tip" class="card"></div>
 <div id="uupg" class="card"></div>
-<div id="help">좌클릭(모바일은 탭) = 그곳으로 이동, 가는 길엔 붙은 적만 상대 · 적 유닛 좌클릭 = 집중 공격 · 적 성 좌클릭 = 공격 (수호탑 2개를 먼저 부숴야 성이 맞음) · 내 성 좌클릭 = 방어 · 옆 성은 숲에 막혀 중앙을 돌아감 · 우클릭 드래그 = 화면 이동 · 휠/핀치 = 확대 · 스페이스 = 전체 보기 · P = 일시정지</div>
+<div id="help">좌클릭(모바일은 탭) = 공격하며 이동 · Shift+좌클릭(모바일은 꾹 누르기) = 싸우지 않고 이동(후퇴) · 적 유닛 좌클릭 = 집중 공격 · 적 성 좌클릭 = 공격 (수호탑 2개를 먼저 부숴야 성이 맞음) · 내 성 좌클릭 = 방어 · 옆 성은 숲에 막혀 중앙을 돌아감 · 우클릭 드래그 = 화면 이동 · 휠/핀치 = 확대 · 스페이스 = 전체 보기 · P = 일시정지</div>
 <div id="menu" class="show"><div class="card">
   <div class="pg on" id="pgMain">
     <h1>블러드 아일</h1><p class="sub">피로 물든 섬, 마지막까지 서 있는 성이 주인이 된다</p>
@@ -367,7 +367,7 @@ const CATA_WIDE = 1.2, URGENT_MAX = 1, URGENT_AT = .9, VOLLEY_EVERY = 3, VOLLEY_
 const CATA_QUICK = .5, CATA_RELOAD = .75, FIRE_DUR = 5, FIRE_DPS = 3, FIRE_R = 42, FIRE_BLD = 2, PLATE = 3;
 let CATA_AIM = 1, CATA_R = 42, SHELL_SPD = 140, CATA_FALL = .5; // damage falls to 50% at the rim
 const SPR_SC = {};
-const CHARGE_REACH = 10; // the charge tramples anything within this of the horse's body (was 4)
+const CHARGE_REACH = 4; // the charge tramples anything within this of the horse's body
 const CHARGE_BACKUP = 140, CHARGE_MIN = 80, CHARGE_SPD = 520, CHARGE_PATH = 15, CHARGE_HIT = 70, CHARGE_W = 14;
 const STUN_R = 60, CAV_STUN = 1.5, TRAMPLE_PUSH = 34, CAV_QUICK = .7, RALLY_R = 130, RALLY_DUR = 3, RALLY_SPD = .6;
 // what a knight charges first: the backline that wins fights
@@ -1251,7 +1251,8 @@ function aiPick(team, S) {
     zerk: 7 * (1 + ranged / 12 + light / 6), dia: 7 * (BLOOD ? .6 : towersUp(team.target) ? 1.8 : 1) * (1 + heavy / 10),
     snipe: 4 * (1 + strat * 1.5 + light / 6), heal: 6 * (own("heal") * 5 > back + front ? .3 : 1.3),
     necro: 5, smith: 5 * (1 + (own("star") + own("hex") + own("snipe") + own("dia")) / 6), cav: 5 * (1 + (share("star") + share("hex") + share("dia") + share("snipe") + share("heal")) / 4), star: 7 * (1 + mass / 60), hex: 6 * (1 + mass / 80 + heavy / 15),
-    flail: 5 * (1 + (share("sq") + share("cav") + share("smith") + share("skelS")) / 3),
+    // flail men melt heavy armour: every enemy knight on the field is a strong reason to buy them
+    flail: 6 * (1 + (share("sq") + share("smith") + share("skelS")) / 3 + (foe.cav || 0) * 1.5),
   };
   // the army never stops wanting a bit of everything, but heavily repeated picks cool off
   for (const k in w) w[k] = w[k] * (plan.w[k] || 1) / (1 + own(k) / 12);
@@ -1597,6 +1598,9 @@ function update(dt) {
       const pd = d - (t.prefStrat && o.t.armor === "light" ? 250 : 0) - (t.prefHeavy && o.t.armor === "heavy" ? t.prefHeavy : 0) - (o.t.taunt && !t.prefStrat ? o.t.taunt : 0);
       if (pd < bp) { bp = pd; bd = d; best = o; }
     });
+    // pure move order (long press / shift+click): on the way there, nobody stops to fight or shoots; skeletons are too mindless to listen
+    const pureMove = u.moving && !reckless && typeof team.target === "object" && team.target.move;
+    if (pureMove) best = null;
     if (t.ability) ability(u, dt);
     // nearby enemy base
     for (const b of teams.concat(towers)) {
@@ -1607,7 +1611,7 @@ function update(dt) {
       if (d < AGGRO && (d < bd || (u.type === "dia" && d < t.range + 40))) { bd = d; best = b; }
     }
     // siege units: any enemy structure within reach comes first, even mid-march; stop and shell it
-    if (u.type === "dia") {
+    if (u.type === "dia" && !pureMove) {
       let sb = null, sd = t.range + 30;
       for (const b of teams.concat(towers)) {
         if (BLOOD || !b.alive || b.id === u.team || walled(u.x, u.y, b.x, b.y) || (!b.isTower && towersUp(b.id))) continue;
@@ -4589,7 +4593,7 @@ function draw() {
     } else if (f.kind === "stasis") { drawFrost(f, 1);
     } else if (f.kind === "order") {
       const k = 1 - f.life / .5, r = 20 * (1 - k) + 6;
-      ctx.globalAlpha = 1 - k; ctx.fillStyle = "#fff";
+      ctx.globalAlpha = 1 - k; ctx.fillStyle = f.move ? "#8ff07a" : "#fff";
       for (let j = 0; j < 8; j++) { const a = j * Math.PI / 4; ctx.fillRect(f.x + Math.cos(a) * r - P, f.y + Math.sin(a) * r - P, 2 * P, 2 * P); }
     } else if (f.kind === "storm") { drawStorm(f, 1);
     } else if (f.kind === "heal") { drawHeal(f);
@@ -5504,7 +5508,8 @@ function hud() {
 
 // ---------- input ----------
 const ptrs = new Map();
-let dragMoved = 0, pinchD = 0;
+let dragMoved = 0, pinchD = 0, pressT = 0, pressFired = false;
+const LONG_PRESS = 450; // ms
 cv.addEventListener("wheel", e => {
   e.preventDefault();
   zoomAt(e.clientX * dpr, e.clientY * dpr, Math.exp(-e.deltaY * .0015));
@@ -5512,11 +5517,14 @@ cv.addEventListener("wheel", e => {
 cv.addEventListener("contextmenu", e => e.preventDefault());
 cv.addEventListener("pointerdown", e => {
   // mouse: left button gives orders, right button only drags the view; touch: tap gives orders
-  if (e.pointerType === "mouse" && e.button === 0) { clickAt(e); return; }
+  if (e.pointerType === "mouse" && e.button === 0) { clickAt(e, e.shiftKey); return; }
   if (e.pointerType === "mouse" && e.button !== 2) return;
   cv.setPointerCapture(e.pointerId);
   ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
-  if (ptrs.size === 1) dragMoved = 0;
+  if (ptrs.size === 1) { dragMoved = 0; pressFired = false; clearTimeout(pressT);
+    // touch long press (held still) = pure move order, fired while still held so it feels immediate
+    if (e.pointerType !== "mouse") { const cx = e.clientX, cy = e.clientY; pressT = setTimeout(() => { if (ptrs.size === 1 && dragMoved <= 6) { pressFired = true; clickAt({ clientX: cx, clientY: cy }, true); if (navigator.vibrate) navigator.vibrate(15); } }, LONG_PRESS); } }
+  else clearTimeout(pressT);
   if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinchD = Math.hypot(a.x - b.x, a.y - b.y); dragMoved = 99; }
 });
 cv.addEventListener("pointermove", e => {
@@ -5538,11 +5546,13 @@ const endPtr = e => {
   if (!ptrs.has(e.pointerId)) return;
   ptrs.delete(e.pointerId);
   if (ptrs.size < 2) pinchD = 0;
-  if (e.type === "pointerup" && ptrs.size === 0 && dragMoved <= 6 && e.pointerType !== "mouse") clickAt(e);
+  if (ptrs.size === 0) clearTimeout(pressT);
+  if (e.type === "pointerup" && ptrs.size === 0 && dragMoved <= 6 && e.pointerType !== "mouse" && !pressFired) clickAt(e);
 };
 cv.addEventListener("pointerup", endPtr);
 cv.addEventListener("pointercancel", endPtr);
-function clickAt(e) {
+// tap / left click = attack-move (or focus/attack what's under it); long press / shift+click = pure move
+function clickAt(e, move = false) {
   if (over) return;
   const x = (e.clientX * dpr - ox) / scale, y = (e.clientY * dpr - oy) / scale;
   const me = teams[PLAYER];
@@ -5562,9 +5572,10 @@ function clickAt(e) {
     const d = Math.hypot(o.x - x, o.y - y) - o.t.r;
     if (d < fd) { fd = d; foc = o; }
   }
+  if (move) { foc = null; me.target = { x: Math.max(20, Math.min(W - 20, x)), y: Math.max(20, Math.min(H - 20, y)), move: true }; }
   if (foc) me.target = { x: foc.x, y: foc.y, unit: foc };
   for (const u of units) if (u.team === PLAYER) u.moving = !foc;
-  fx.push({ kind: "order", x, y, life: .5, color: foc ? "#ff5a5a" : me.color, silent: !foc });
+  fx.push({ kind: "order", x, y, life: .5, color: foc ? "#ff5a5a" : me.color, silent: !foc, move });
 }
 addEventListener("keydown", e => {
   if (e.key !== "Escape" && menuPage) return;
