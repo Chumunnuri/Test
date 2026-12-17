@@ -297,7 +297,7 @@ const TYPES = {
   basic: { shape: "circle",   r: 6,  hp: 30,  dmg: 6,  cd: 0.8, range: 0,   speed: 78, cost: 0,  reward: 1,  baseMul: 1, proj: false },
   tri:   { shape: "triangle", r: 10, hp: 70,  dmg: 13, cd: 1.0, range: 150, speed: 62, cost: 30, reward: 8,  baseMul: 1, proj: true },
   sq:    { shape: "square",   r: 24, hp: 380, dmg: 18, cd: 1.0, range: 0,   speed: 73, cost: 60, reward: 15, baseMul: 1, proj: false, taunt: 70, aoeRes: .3 },
-  dia:   { shape: "diamond",  r: 17, hp: 110, dmg: 50, cd: 4.0, range: 240, speed: 42, cost: 100, reward: 15, baseMul: 4.5, proj: true },
+  dia:   { shape: "diamond",  r: 17, hp: 60, dmg: 50, cd: 4.0, range: 240, speed: 42, cost: 100, reward: 15, baseMul: 2, proj: true },
   // counter unit: very long range, huge bonus damage vs strategic units
   snipe: { shape: "reticle",  r: 10, hp: 80,  dmg: 18, cd: 2.0, range: 261, speed: 50, cost: 150, reward: 40, baseMul: .5, proj: true, prefStrat: true },
   // strategic weapons: expensive, max 2 each per team, special abilities
@@ -306,7 +306,7 @@ const TYPES = {
   hex:   { shape: "hexagon",  r: 18, hp: 210, dmg: 20, cd: 1.0, range: 200, speed: 44, cost: 220, reward: 50, baseMul: 1, proj: true, strat: true,
            ability: "stasis", abCd: 6, abR: 105, castR: 220, dur: 4 },
   // berserker: the fastest thing on the field, melee cleave that shreds packed backlines; folds to knights and frost
-  zerk:  { shape: "axe",      r: 14, hp: 340, dmg: 22, cd: 1.1, range: 0,   speed: 95, cost: 120, reward: 0, baseMul: 1, proj: false, cleaveR: 30, cleave: .6 },
+  zerk:  { shape: "axe",      r: 14, hp: 340, dmg: 22, cd: 1.1, range: 0,   speed: 124, cost: 125, reward: 0, baseMul: 1, proj: false, cleaveR: 30, cleave: .6 },
   // support: no attack, keeps nearby wounded allies alive
   // necromancer: no attack of its own; raises a skeleton every 1.5 s (max 8 alive, each crumbles after 20 s)
   necro: { shape: "skull",    r: 11, hp: 130,  dmg: 0,  cd: 1.0, range: 0,   speed: 45, cost: 140, reward: 0, baseMul: 0, proj: false, support: true,
@@ -335,14 +335,15 @@ for (const k in TYPES) if (TYPES[k].cost) TYPES[k].reward = Math.round(TYPES[k].
 // armour: normal (footmen, skeletons, archers, berserkers, sniper), light (the caster family only: cleric, necromancer, storm mage, frost witch),
 // heavy (knights, catapults), struct (castles, towers)
 // attack: normal by default, pierce (crossbow sniper), siege (catapult, blood-mode castle cannon)
-const ARMOR = { basic: "normal", skel: "normal", skelA: "normal", skelS: "heavy", tri: "normal", zerk: "normal", snipe: "normal", heal: "light", necro: "light", star: "light", hex: "light", sq: "heavy", dia: "heavy", smith: "heavy", cav: "heavy" };
-const ATK = { snipe: "pierce", cav: "pierce", dia: "siege" };
+const ARMOR = { basic: "normal", skel: "normal", skelA: "normal", skelS: "heavy", tri: "normal", zerk: "normal", snipe: "normal", heal: "light", necro: "light", star: "light", hex: "light", sq: "heavy", dia: "struct", smith: "heavy", cav: "heavy" };
+const ATK = { snipe: "pierce", cav: "pierce", dia: "siege", smith: "crush" };
 const DMG_TABLE = {
-  normal: { normal: 1, light: 1, heavy: 1,  struct: .35 },
-  pierce: { normal: 1, light: 3, heavy: .5, struct: .25 },
-  siege:  { normal: 1, light: 1, heavy: 1,  struct: 4.5 },
+  normal: { normal: 1, light: 1, heavy: 1,  struct: .45 },
+  pierce: { normal: 1, light: 3, heavy: .5, struct: .3 },
+  siege:  { normal: 1, light: 1, heavy: 1,  struct: 2 },
+  crush:  { normal: 1, light: 1, heavy: 2,  struct: .45 }, // armour breaking: double damage to heavy armour
 };
-const ARMOR_K = { normal: "일반", light: "경장", heavy: "중장", struct: "구조물" }, ATK_K = { normal: "일반", pierce: "관통", siege: "공성" };
+const ARMOR_K = { normal: "일반", light: "경장", heavy: "중장", struct: "구조물" }, ATK_K = { normal: "일반", pierce: "관통", siege: "공성", crush: "파쇄" };
 for (const k in TYPES) { TYPES[k].armor = ARMOR[k]; TYPES[k].atk = ATK[k] || "normal"; TYPES[k].baseMul = TYPES[k].dmg ? DMG_TABLE[TYPES[k].atk].struct : 0; }
 // gold-bought units (anything with a price) don't get the shared attack/defence/speed upgrades
 const bought = o => !!(o.t && o.t.cost);
@@ -351,7 +352,7 @@ let CLUMP_STEP = .05, CLUMP_MAX = 1;      // nova: +5% damage per enemy caught, 
 let SPLASH_R = 55, SPLASH_MUL = .6;
 // catapult: 1 s windup, then a slow lobbed stone at a fixed ground point (marked until it lands); everything inside is hit
 const CATA_WIDE = 1.2, URGENT_MAX = 1, URGENT_AT = .9, VOLLEY_EVERY = 3, VOLLEY_N = 2, VOLLEY_MUL = .5, SHARD_R = 45, SHARD_STUN = .5;
-const CATA_QUICK = .5, CATA_RELOAD = .75, FIRE_DUR = 5, FIRE_DPS = 3, FIRE_R = 42, PLATE = 3;
+const CATA_QUICK = .5, CATA_RELOAD = .75, FIRE_DUR = 5, FIRE_DPS = 3, FIRE_R = 42, FIRE_BLD = 2, PLATE = 3;
 let CATA_AIM = 1, CATA_R = 42, SHELL_SPD = 140, CATA_FALL = .5; // damage falls to 50% at the rim
 const SPR_SC = {};
 const CHARGE_REACH = 10; // the charge tramples anything within this of the horse's body (was 4)
@@ -938,7 +939,7 @@ const UNIT_UPG = {
         { id: "wide", name: "산탄", cost: 160, desc: "착탄 반경 +20% (불구덩이 포함)." }],
   zerk: [{ id: "reach", name: "넓은 휘두르기", cost: 140, desc: "광역 공격 범위 +25%." },
         { id: "drain", name: "피의 갈증", cost: 200, desc: "주 대상에게 준 피해의 30% 회복." },
-        { id: "rush", name: "돌진", cost: 160, desc: "이동속도 +30%." }],
+        { id: "rage", name: "광분", cost: 160, desc: "생명력이 낮을수록 공격 속도 증가, 생명력 10% 이하에서 최대 +100%." }],
   smith: [{ id: "more", name: "다중 단조", cost: 140, desc: "보호막 대상 2 → 3기, 쿨타임 8 → 6초." },
         { id: "double", name: "단단한 보호막", cost: 160, desc: "보호막이 공격을 2번까지 막음." },
         { id: "spike", name: "가시 방패", cost: 160, desc: "보호막을 때린 적에게 피해 10 반사." }],
@@ -947,7 +948,7 @@ const UNIT_UPG = {
         { id: "rate", name: "빠른 소환", cost: 160, desc: "소환 속도 +25%." }],
 };
 const SMITH_HP = 1.33, SPIKE_DMG = 10;
-const ZERK_REACH = 1.25, ZERK_DRAIN = .3, ZERK_RUSH = .3;
+const ZERK_REACH = 1.25, ZERK_DRAIN = .3, RAGE_MAX = 1, RAGE_AT = .9; // rage: +100% attack speed once 90% of hp is gone
 const BLAST_R = 28, BLAST_DMG = 3, SKEL_ARCHER_EVERY = 4, RAISE_RATE = 1.25;
 const SNIPE_AIM = .5, SNIPE_RANGE = Math.round(261 * .25), SNIPE_LIGHT = 2;
 const CHAIN_N = 5, CHAIN_FALL = .9, CHAIN_R = 90, FOLLOW_SPD = 28, QUICK_CD = .75;
@@ -1621,7 +1622,8 @@ function update(dt) {
       if (bd <= reach) {
         if (u.cd <= 0) {
           u.fightT = time;
-          u.cd = t.cd / (u.type === "tri" && hasUU(team, "tri", "rapid") ? ARCHER_RAPID : 1);
+          u.cd = t.cd / (u.type === "tri" && hasUU(team, "tri", "rapid") ? ARCHER_RAPID : 1)
+            / (u.type === "zerk" && hasUU(team, "zerk", "rage") ? 1 + RAGE_MAX * Math.min(1, (1 - u.hp / t.hp) / RAGE_AT) : 1);
           const victim = best;
           if (t.proj) projs.push({ x: u.x, y: u.y, tgt: victim, from: u, dmg: t.dmg, color: team.color, big: u.type === "dia" });
           else {
@@ -1689,7 +1691,7 @@ function update(dt) {
     let vx = 0, vy = 0;
     if (tx !== null) {
       const d = Math.hypot(tx - u.x, ty - u.y) || 1;
-      const sp = t.speed * (bought(u) ? 1 : 1 + .15 * team.mov) * (u.weak > time ? .5 : 1) * (u.type === "zerk" && hasUU(team, "zerk", "rush") ? 1 + ZERK_RUSH : 1) * (u.rallyT > time ? 1 + RALLY_SPD : 1);
+      const sp = t.speed * (bought(u) ? 1 : 1 + .15 * team.mov) * (u.weak > time ? .5 : 1) * (u.rallyT > time ? 1 + RALLY_SPD : 1);
       let spd = sp;
       if (u.type === "cav" && !(u.backT > time)) { let mates = 0; near(u.x, u.y, CAV_ALONE, q => { if (q.alive && q.team === u.team && q !== u && !q.t.summon) mates++; }); if (mates >= 3) spd = Math.min(sp, CAV_ESCORT); }
       vx = (tx - u.x) / d * spd; vy = (ty - u.y) / d * spd;
@@ -1816,6 +1818,8 @@ function update(dt) {
     near(f.x, f.y, f.r, o => { if (o.alive && o.team !== f.team && Math.hypot(o.x - f.x, o.y - f.y) < f.r + o.t.r * .5) {
       if (f.src.type === "star") { if (o.stormT === time) return; o.stormT = time; } // overlapping storms don't stack: one burn per tick
       hit(f.src, o, f.dps * dt * (o.t.aoeRes || 1), true); } });
+    // fire pit: burns enemy buildings too, at double damage
+    if (f.src.type === "dia" && !BLOOD) for (const b of [...teams, ...towers]) if (b.alive && b.id !== f.team && b.team !== f.team && Math.hypot(b.x - f.x, b.y - f.y) < f.r + (b.isTower ? TOWER_R : BASE_R)) hit(f.src, b, f.dps * dt * FIRE_BLD, true);
   }
   fields = fields.filter(f => f.life > 0);
   shake *= Math.pow(.02, dt); if (OPT.shake === "0") shake = 0;
@@ -5066,11 +5070,11 @@ const popEl = document.getElementById("pop"), moneyEl = document.getElementById(
 const btns = [...document.querySelectorAll(".buy")];
 const TIPS = { tri: "기본 원거리 유닛.",
   sq: "탱커. 근처 적이 먼저 노림. 광역 피해 70% 감소. 기사 돌격에 밀려나는 거리 절반.",
-  dia: "4초마다 1초 조준 후 지점 포격 (피해 50). 이동 중에도 사거리 안에 적이 들어오면 멈춰서 포격. 착탄 지점(반경 42, 경고 표시)의 모든 적에게 피해, 가장자리는 50%. 건물에 4.5배.",
+  dia: "4초마다 1초 조준 후 지점 포격 (피해 50). 이동 중에도 사거리 안에 적이 들어오면 멈춰서 포격. 착탄 지점(반경 42, 경고 표시)의 모든 적에게 피해, 가장자리는 50%. 건물에 2배. 방어 타입 구조물: 일반 공격에 강하고 공성·스킬에 약함.",
   snipe: "경장(마법사 계열)을 우선 조준. 쏘기 전 0.5초 멈춰 조준.",
   star: "적이 몰린 곳에 번개 폭풍 (4초, 반경 80, 초당 30). 쿨타임 6초. 중첩 안 됨. 시전 0.75초 동안 이동 불가, 그 사이 기절하면 폭풍이 취소됨.",
   hex: "적이 몰린 곳에 서리장 (4초, 반경 105). 안의 적은 이속 -50%, 받는 피해 +50%, 주는 피해 -40%. 전략 유닛은 면역.",
-  zerk: "빠른 근접 돌격병. 주변 적에게 60% 광역 피해.",
+  zerk: "가장 빠른 근접 돌격병. 주변 적에게 60% 광역 피해.",
   necro: "공격 없음. 1.5초마다 해골 소환 (체력 20, 20초 유지, 1기당 8 · 진영당 40). 해골은 인구 0, 처치 보상 없음.",
   heal: "공격 없음. 주변 아군 2기를 초당 6 회복.",
   skelA: "강령술사가 소환하는 해골 궁수.",
