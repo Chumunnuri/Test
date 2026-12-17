@@ -351,8 +351,8 @@ let CLUMP_STEP = .05, CLUMP_MAX = 1;      // nova: +5% damage per enemy caught, 
 let SPLASH_R = 55, SPLASH_MUL = .6;
 // catapult: 1 s windup, then a slow lobbed stone at a fixed ground point (marked until it lands); everything inside is hit
 const CATA_WIDE = 1.2, URGENT_MAX = 1, URGENT_AT = .9, VOLLEY_EVERY = 3, VOLLEY_N = 2, VOLLEY_MUL = .5, SHARD_R = 45, SHARD_STUN = .5;
-const CATA_QUICK = .5, CATA_RELOAD = .75, FIRE_DUR = 5, FIRE_DPS = 3, FIRE_R = 50, PLATE = 3;
-let CATA_AIM = 1, CATA_R = 50, SHELL_SPD = 140, CATA_FALL = .5; // damage falls to 50% at the rim
+const CATA_QUICK = .5, CATA_RELOAD = .75, FIRE_DUR = 5, FIRE_DPS = 3, FIRE_R = 42, PLATE = 3;
+let CATA_AIM = 1, CATA_R = 42, SHELL_SPD = 140, CATA_FALL = .5; // damage falls to 50% at the rim
 const SPR_SC = {};
 const CHARGE_REACH = 10; // the charge tramples anything within this of the horse's body (was 4)
 const CHARGE_BACKUP = 140, CHARGE_MIN = 80, CHARGE_SPD = 520, CHARGE_PATH = 15, CHARGE_HIT = 70, CHARGE_W = 14;
@@ -400,16 +400,60 @@ const SKEL_AGGRO = 230; // skeletons are reckless: they go for anything this clo
 // ---------- terrain: walls between neighbouring bases, open in the middle ----------
 const WALL_IN = 330, WALL_OUT = RING + 130, INNER = WALL_IN - 70;
 const rOf = (x, y) => Math.hypot(x - CX, y - CY);
-// plaza obstacles: rock outcrops between the roads (nothing can walk through them; arrows and stones fly over)
-const OBST_R = 108, OBST = [...Array(6)].map((_, i) => { const a = Math.PI / 2 + Math.PI / 3 * (i + .5); return { x: CX + Math.cos(a) * OBST_R, y: CY + Math.sin(a) * OBST_R, r: 24 }; });
-const inRock = (x, y, pad = 0) => OBST.find(o => Math.hypot(x - o.x, y - o.y) < o.r + pad);
+// plaza ring: six curved walls round the middle, centred on the wedge walls, with a gate facing each wedge
+// (nothing walks through them; arrows and stones fly over). each arc is a thick curved line with rounded ends.
+const ARC_R = 200, ARC_T = 9, ARC_HALF = 16 * Math.PI / 180;
+const ARCS = [...Array(6)].map((_, i) => Math.PI / 2 + Math.PI / 3 * (i + .5));
+const angD = (a, b) => { let d = (a - b) % (2 * Math.PI); if (d > Math.PI) d -= 2 * Math.PI; if (d < -Math.PI) d += 2 * Math.PI; return d; };
+// nearest point on any arc to (x, y) and its distance
+function arcNear(x, y) {
+  const th = Math.atan2(y - CY, x - CX); let best = null, bd = 1e9;
+  for (const a of ARCS) {
+    const c = a + Math.max(-ARC_HALF, Math.min(ARC_HALF, angD(th, a))), px = CX + Math.cos(c) * ARC_R, py = CY + Math.sin(c) * ARC_R, d = Math.hypot(x - px, y - py);
+    if (d < bd) { bd = d; best = [px, py]; }
+  }
+  return [best[0], best[1], bd];
+}
+const OBST = []; // old plaza rocks (art code below still loops over this; empty now)
+const inRock = (x, y, pad = 0) => arcNear(x, y)[2] < ARC_T + pad;
+// does the straight walk from a to b run into a plaza wall? (r is the walker's radius)
+function arcBlocked(ax, ay, bx, by, r = 0) {
+  const m = ARC_T + r * .8, ra = rOf(ax, ay), rb = rOf(bx, by);
+  if (ra < ARC_R - m && rb < ARC_R - m) return false;                 // a chord between two inside points stays inside
+  const dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy || 1, f = Math.max(0, Math.min(1, ((CX - ax) * dx + (CY - ay) * dy) / L2));
+  if (Math.hypot(ax + dx * f - CX, ay + dy * f - CY) > ARC_R + m) return false; // never comes near the ring
+  const n = Math.ceil(Math.sqrt(L2) / 8);
+  for (let k = 1; k <= n; k++) { const q = k / n; if (arcNear(ax + dx * q, ay + dy * q)[2] < m) return true; }
+  return false;
+}
+// a gate faces each wedge: points just outside (+1) and just inside (-1) the ring
+const gateP = (i, side) => secPt(i, ARC_R + side * 42);
+// waypoint through a gate when the straight way to (tx, ty) runs into the plaza ring
+function viaGate(x, y, tx, ty, r) {
+  if (!arcBlocked(x, y, tx, ty, r)) return [tx, ty];
+  const g0 = sector(x, y), [gx, gy] = secPt(g0, ARC_R);
+  let inside = rOf(x, y) < ARC_R;
+  if (Math.hypot(x - gx, y - gy) < 46) {                             // in a gate: pick the side to come out on
+    const pi = gateP(g0, -1), po = gateP(g0, 1);
+    const P = !arcBlocked(pi[0], pi[1], tx, ty, r) ? pi : !arcBlocked(po[0], po[1], tx, ty, r) ? po
+      : Math.hypot(pi[0] - tx, pi[1] - ty) < Math.hypot(po[0] - tx, po[1] - ty) ? pi : po;
+    if (Math.hypot(P[0] - x, P[1] - y) > 12) return P;
+    inside = P === pi;
+  }
+  const s = inside ? -1 : 1;
+  let bi = 0, bc = 1e9;
+  for (let i = 0; i < N; i++) { const [ax, ay] = gateP(i, s), [bx, by] = gateP(i, -s), c = Math.hypot(ax - x, ay - y) + Math.hypot(tx - bx, ty - by); if (c < bc) { bc = c; bi = i; } }
+  const near = gateP(bi, s);
+  return Math.hypot(near[0] - x, near[1] - y) < 30 ? gateP(bi, -s) : near;
+}
 // sector i is the 60° wedge centred on base i
 const sector = (x, y) => (((Math.round((Math.atan2(y - CY, x - CX) - Math.PI / 2) / STEP) % N) + N) % N);
 const secPt = (i, r) => { const a = Math.PI / 2 + STEP * i; return [CX + Math.cos(a) * r, CY + Math.sin(a) * r]; };
 // true when a wall separates the two points (both out in the walled ring, different wedges)
 const walled = (ax, ay, bx, by) => rOf(ax, ay) > WALL_IN && rOf(bx, by) > WALL_IN && sector(ax, ay) !== sector(bx, by);
 // next waypoint on the way from the unit to (tx, ty): out of a wedge only through the middle
-function route(x, y, tx, ty) {
+function route(x, y, tx, ty, r = 12) { const [wx, wy] = route0(x, y, tx, ty); return viaGate(x, y, wx, wy, r); }
+function route0(x, y, tx, ty) {
   const su = sector(x, y), sd = sector(tx, ty), ru = rOf(x, y), rd = rOf(tx, ty);
   if (su === sd || rd <= WALL_IN && ru <= WALL_IN) return [tx, ty];
   if (ru > WALL_IN - 20) return secPt(su, INNER);           // leave own wedge toward the centre
@@ -890,7 +934,7 @@ const UNIT_UPG = {
         { id: "quick", name: "연속 돌격", cost: 160, desc: "돌격 쿨타임 10 → 7초." },
         { id: "rally", name: "돌격 나팔", cost: 200, desc: "돌격할 때 출발 지점 주변 아군 이동속도 +60%, 3초." }],
   dia: [{ id: "quick", name: "빠른 장전", cost: 140, desc: "조준 1 → 0.5초, 재장전 4 → 3초." },
-        { id: "fire", name: "불구덩이", cost: 200, desc: "착탄 지점에 5초간 불구덩이 (반경 50), 매초 피해 3." },
+        { id: "fire", name: "불구덩이", cost: 200, desc: "착탄 지점에 5초간 불구덩이 (반경 42), 매초 피해 3." },
         { id: "wide", name: "산탄", cost: 160, desc: "착탄 반경 +20% (불구덩이 포함)." }],
   zerk: [{ id: "reach", name: "넓은 휘두르기", cost: 140, desc: "광역 공격 범위 +25%." },
         { id: "drain", name: "피의 갈증", cost: 200, desc: "주 대상에게 준 피해의 30% 회복." },
@@ -1321,7 +1365,7 @@ function ability(u, dt) {
     near(u.x, u.y, holdR, o => {
       if (!o.alive || o.team === u.team || o.t.armor !== "light" || o.t.summon || o.iceT > time) return;
       const d = Math.hypot(o.x - u.x, o.y - u.y);
-      if (d < CHARGE_MIN || d > holdR || walled(u.x, u.y, o.x, o.y)) return;
+      if (d < CHARGE_MIN || d > holdR || walled(u.x, u.y, o.x, o.y) || arcBlocked(u.x, u.y, o.x, o.y, t.r * .6)) return;
       if (d > reachR) { lightNear = true; return; }
       const sc = (o.castT > time ? 1e4 : 0) + (CHARGE_PRI[o.type] || 1) * 100 - d * .2; // a mage mid-cast comes first
       if (sc > ts) { ts = sc; tg = o; }
@@ -1335,7 +1379,7 @@ function ability(u, dt) {
       near(u.x, u.y, reachR, o => {
         if (!o.alive || o.team === u.team || o.t.summon || o.iceT > time) return;
         const d = Math.hypot(o.x - u.x, o.y - u.y);
-        if (d >= CHARGE_MIN && d <= reachR && !walled(u.x, u.y, o.x, o.y)) cands.push([o, d]);
+        if (d >= CHARGE_MIN && d <= reachR && !walled(u.x, u.y, o.x, o.y) && !arcBlocked(u.x, u.y, o.x, o.y, t.r * .6)) cands.push([o, d]);
       });
       cands.sort((a, b) => a[1] - b[1]);
       for (const [o, d] of cands.slice(0, CHARGE_CANDS)) {
@@ -1647,8 +1691,8 @@ function update(dt) {
       }
     });
     let nx = Math.max(10, Math.min(W - 10, u.x + vx * dt)), ny = Math.max(10, Math.min(H - 10, u.y + vy * dt));
-    // rocks: step back out to the rim, so units slide around them
-    for (const o of OBST) { const dx = nx - o.x, dy = ny - o.y, d = Math.hypot(dx, dy), min = o.r + t.r * .8; if (d < min) { const k = min / (d || 1); nx = o.x + (d ? dx : 1) * k; ny = o.y + dy * k; } }
+    // plaza ring walls: step back out to the nearest face, so units slide along them
+    { const [px, py, d] = arcNear(nx, ny), min = ARC_T + t.r * .8; if (d < min) { const k = min / (d || 1); nx = px + (d ? nx - px : 1) * k; ny = py + (ny - py) * k; } }
     // walls block movement: slide along them, or stay put
     if (walled(u.x, u.y, nx, ny)) {
       if (!walled(u.x, u.y, nx, u.y)) ny = u.y;
@@ -3823,6 +3867,10 @@ function draw() {
 
   // plaza rock bases (cast shadow, paving cracks, scattered pebbles) under ground spells and units
   for (const rk of rockArt) ctx.drawImage(rk.base, rk.dx, rk.dy, rk.w, rk.h);
+  // plaza ring walls (placeholder look until the art pass)
+  ctx.lineCap = "round";
+  for (const a of ARCS) { ctx.beginPath(); ctx.arc(CX, CY, ARC_R, a - ARC_HALF, a + ARC_HALF); ctx.strokeStyle = "#3a3440"; ctx.lineWidth = ARC_T * 2 + 4; ctx.stroke(); ctx.strokeStyle = "#8d8796"; ctx.lineWidth = ARC_T * 2 - 2; ctx.stroke(); }
+  ctx.lineCap = "butt";
   // spells on the ground go under everyone
   for (const f of fx) { if (f.kind === "storm") drawStorm(f, 0); else if (f.kind === "stasis") drawFrost(f, 0); else if (f.kind === "firepit") drawFirePit(f); }
   ctx.globalAlpha = 1;
@@ -4867,7 +4915,7 @@ const popEl = document.getElementById("pop"), moneyEl = document.getElementById(
 const btns = [...document.querySelectorAll(".buy")];
 const TIPS = { tri: "기본 원거리 유닛.",
   sq: "탱커. 근처 적이 먼저 노림. 광역 피해 70% 감소. 기사 돌격에 밀려나는 거리 절반.",
-  dia: "4초마다 1초 조준 후 지점 포격 (피해 50). 이동 중에도 사거리 안에 적이 들어오면 멈춰서 포격. 착탄 지점(반경 50, 경고 표시)의 모든 적에게 피해, 가장자리는 50%. 건물에 4.5배.",
+  dia: "4초마다 1초 조준 후 지점 포격 (피해 50). 이동 중에도 사거리 안에 적이 들어오면 멈춰서 포격. 착탄 지점(반경 42, 경고 표시)의 모든 적에게 피해, 가장자리는 50%. 건물에 4.5배.",
   snipe: "경장(마법사 계열)을 우선 조준. 쏘기 전 0.5초 멈춰 조준.",
   star: "적이 몰린 곳에 번개 폭풍 (4초, 반경 80, 초당 30). 쿨타임 6초. 중첩 안 됨. 시전 0.75초 동안 이동 불가, 그 사이 기절하면 폭풍이 취소됨.",
   hex: "적이 몰린 곳에 서리장 (4초, 반경 105). 안의 적은 이속 -50%, 받는 피해 +50%, 주는 피해 -40%. 전략 유닛은 면역.",
