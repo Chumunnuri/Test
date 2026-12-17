@@ -694,6 +694,19 @@ const SFX = {
     sNoiseF("bandpass", .135, .16, 1600 * p, 340 * p, 1.0, at, o, .014);
     sTone("triangle", 240 * p, 86 * p, .105, .105, at + .005, o, .006);
   },
+  flail:   (at, o) => {
+    const p = sPitch(1, .06);
+    // chain rattle + heavy swing whoosh
+    sArp("p12", [2150 * p, 1480 * p, 2680 * p], .014, .055, .036, at, o, .002);
+    sNoiseF("bandpass", .068, .105, 1100 * p, 2400 * p, 1.5, at, o, .01);
+    // heavy metallic crunch ("clank-thud")
+    const imp = at + .052;
+    sTone("triangle", 155 * p, 42 * p, .17, .195, imp, o, .002);
+    sTone("p12", 780 * p, 490 * p, .095, .058, imp, o, .002);
+    sTone("p12", 1190 * p, 740 * p, .075, .042, imp + .005, o, .002);
+    sNoiseF("bandpass", .135, .145, 2200 * p, 320 * p, 1.0, imp, o, .002);
+    sNoiseF("lowpass", .15, .11, 780 * p, 110 * p, .7, imp + .004, o, .002);
+  },
   // support, shields & necromancy
   heal:    (at, o) => {
     const p = sPitch(1, .03);
@@ -832,7 +845,7 @@ const SFX_LIM = {
   turret: { gap: .10, max: 1 }, launch: { gap: .08, max: 2 }, boom: { gap: .08, max: 2 },
   explode: { gap: .12, max: 2 }, fire: { gap: .12, max: 1 }, thunder: { gap: .15, max: 1 },
   freeze: { gap: .12, max: 1 }, stun: { gap: .12, max: 1 }, clash: { gap: .08, max: 2 },
-  thrust: { gap: .07, max: 2 }, swing: { gap: .07, max: 2 }, gallop: { gap: .16, max: 1 },
+  thrust: { gap: .07, max: 2 }, swing: { gap: .07, max: 2 }, flail: { gap: .09, max: 2 }, gallop: { gap: .16, max: 1 },
   horn: { gap: .25, max: 1 }, heal: { gap: .18, max: 1 }, forge: { gap: .12, max: 1 },
   shatter: { gap: .08, max: 2 }, raise: { gap: .12, max: 1 }, burst: { gap: .08, max: 2 },
   die: { gap: .06, max: 2 }, dieBig: { gap: .08, max: 2 }, coin: { gap: .07, max: 2 },
@@ -857,7 +870,7 @@ function sfx(name, x, y, vol = 1) {
   SFX[name](now + .005, g);
 }
 // game events -> sounds: new projectiles, shells and effects are picked up once each, so the game logic needs no sound calls
-const SFX_FX = { cataboom: "boom", boom: "explode", chain: "chain", chargehit: "clash", cleave: "swing", firepit: "fire", forge: "forge", heal: "heal",
+const SFX_FX = { cataboom: "boom", boom: "explode", chain: "chain", chargehit: "clash", cleave: "swing", firepit: "fire", flail: "flail", forge: "forge", heal: "heal",
   raise: "raise", shieldpop: "shatter", shock: "stun", stasis: "freeze", storm: "thunder", thrust: "thrust", dust: "gallop" };
 function sfxScan() {
   if (!AC) return;
@@ -2149,6 +2162,33 @@ const SPR = {
     ".UU.ssUUss.UU..........",
     "...ss.UU.ss............",
   ], legs: [[ "..lll....lll...........", ".llll....llll.........." ], [ "...lll..lll............", "...lll..lll............" ]] },
+  flail: { rows: [ // flail man: hulking stooped executioner-brute, plain dark hood, bare scarred chest, heavy leather butcher's apron, chained spiked iron ball hung low
+    "......dddd..............",
+    ".....dddddd.............",
+    "....dddddkk.............",
+    "...ddddddkk.............",
+    "..ssTTddddT.............",
+    ".sssssddddss............",
+    "ss.ssrsssssss...........",
+    "ll.sssrssss.ss..........",
+    "ll..sssrss..ll..........",
+    "ee..ssssss..lleww.......",
+    "....TTTTTTTT..ewwwwM....",
+    "...llTTMMTTll......a....",
+    "...llllllllll......m....",
+    "..llllllllllll.....a....",
+    "..llMllllllMll...aMMMa..",
+    "..llllllllllll...MMMMM..",
+    "..llUUUUUUUUll.aaMMMMMaa",
+    "...ddd....ddd....MMMMM..",
+    "...TTT....TTT....aMMMa..",
+  ], legs: [[
+    "..lll......lll.....a....",
+    ".llll......llll.........",
+  ], [
+    "...lll....lll.......a...",
+    "...lll....lll...........",
+  ]] },
   heal: { rows: [ // cleric: white cowl, broad team stole and hem, lantern staff
     "............ggg.",
     "....eeee...gccg.",
@@ -2366,17 +2406,28 @@ function shade(rows, color, flip, white) {
 }
 let atlas = null;
 function buildAtlas() {
-  const halo = k => k === "basic" || k === "skel" || k === "skelA" || k === "skelS" ? null : TYPES[k].strat ? "#f7cd4a" : "#fff8e6";
+  const halo = k => k === "basic" || k === "skel" || k === "skelA" || k === "skelS" ? null : TYPES[k] && TYPES[k].strat ? "#f7cd4a" : "#fff8e6";
   const frames = k => SPR[k].legs.map(l => SPR[k].rows.concat(l));
   const mk = (k, r, col, fl, wh) => { const c = shade(r, col, fl, wh), h = halo(k); return h ? rim(c, wh ? "#ffffff" : h) : c; };
+  // iron body research visual variant for flail men: bolted dark-iron shoulder plates & iron-clad bracers
+  const ironRows = SPR.flail.rows.slice();
+  ironRows[4] = "..MMTTddddT.............";
+  ironRows[5] = ".MaMMMddddMM............";
+  ironRows[6] = "MM.ssrsssssMM...........";
+  ironRows[7] = "MM.sssrssss.MM..........";
+  ironRows[8] = "MM..sssrss..MM..........";
+  const ironFrames = SPR.flail.legs.map(l => ironRows.concat(l));
   const white = {}; // the hit-flash silhouettes don't depend on team colour: build them once
   for (const k in SPR) white[k] = [0, 1].map(fl => frames(k).map(r => mk(k, r, "#ffffff", fl, true)));
+  white.flailIron = [0, 1].map(fl => ironFrames.map(r => mk("flail", r, "#ffffff", fl, true)));
   atlas = COLORS.map(col => {
     const o = {};
     for (const k in SPR) {
       const f = [0, 1].map(fl => frames(k).map(r => mk(k, r, col, fl)));
       o[k] = { f, wf: white[k], w: f[0][0].width, h: f[0][0].height, sc: SPR_SC[k] || 1 };
     }
+    const fi = [0, 1].map(fl => ironFrames.map(r => mk("flail", r, col, fl)));
+    o.flailIron = { f: fi, wf: white.flailIron, w: fi[0][0].width, h: fi[0][0].height, sc: SPR_SC.flail || 1 };
     return o;
   });
 }
@@ -3272,8 +3323,9 @@ function label(text, x, y, size, color = "#fff") {
   ctx.fillStyle = color; ctx.fillText(text, x, y);
 }
 // a sprite stands with its feet at (x, y + r): soft pixel shadow, then the figure
+const sprKey = u => u.type === "flail" && u.t === FLAIL_IRON ? "flailIron" : u.type;
 function sprite(u, x, y) {
-  const a = atlas[u.team][u.type], fl = u.face < 0 ? 1 : 0, fr = u.mv ? ((time * 7 + u.jx) | 0) & 1 : 0;
+  const a = atlas[u.team][sprKey(u)], fl = u.face < 0 ? 1 : 0, fr = u.mv ? ((time * 7 + u.jx) | 0) & 1 : 0;
   const w = a.w * P * a.sc, h = a.h * P * a.sc, top = y + u.t.r - h;
   ctx.drawImage(a.f[fl][fr], x - w / 2, top, w, h);
   if (u.flashT && time - u.flashT < .07) { ctx.globalAlpha = .8; ctx.drawImage(a.wf[fl][fr], x - w / 2, top, w, h); ctx.globalAlpha = 1; }
@@ -4138,12 +4190,23 @@ function draw() {
       for (let k = 0; k < 16; k++) { const a = k / 16 * Math.PI * 2 + time; ctx.fillRect(u.x + Math.cos(a) * (u.t.r + 8) - P, u.y + u.t.r * .6 + Math.sin(a) * (u.t.r + 8) * .45 - P, 2 * P, 2 * P); }
     }
     const top = sprite(u, u.x, u.y);
+    if (u.type === "flail" && u.t === FLAIL_IRON) { // subtle periodic metallic sheen on iron-body shoulder plate
+      const ph = (time * .45 + (u.jx || 0) * .05) % 1;
+      if (ph < .09) {
+        const sx = snap(u.x + (u.face < 0 ? 6 : -8) * P), sy = snap(top + 6 * P);
+        ctx.globalAlpha = .85 * Math.sin(ph / .09 * Math.PI);
+        ctx.fillStyle = "#e6ecf3"; ctx.fillRect(sx - P, sy, 3 * P, P); ctx.fillRect(sx, sy - P, P, 3 * P);
+        ctx.fillStyle = "#ffffff"; ctx.fillRect(sx, sy, P, P);
+        ctx.globalAlpha = 1;
+      }
+    }
     if (u.weak > time) { // rimed over: a pale wash on the figure and ice crusted round the feet
-      const a = atlas[u.team][u.type], w = a.w * P, h = a.h * P; ctx.globalAlpha = .42; ctx.drawImage(a.wf[u.face < 0 ? 1 : 0][0], u.x - w / 2, top, w, h); ctx.globalAlpha = 1;
+      const a = atlas[u.team][sprKey(u)], w = a.w * P, h = a.h * P; ctx.globalAlpha = .42; ctx.drawImage(a.wf[u.face < 0 ? 1 : 0][0], u.x - w / 2, top, w, h); ctx.globalAlpha = 1;
       const fy = snap(u.y + u.t.r); ctx.fillStyle = "#e6fbff"; ctx.fillRect(snap(u.x) - 4 * P, fy - P, 8 * P, P); ctx.fillStyle = "#8fe0ff"; ctx.fillRect(snap(u.x) - 3 * P, fy - 2 * P, P, P); ctx.fillRect(snap(u.x) + 2 * P, fy - 3 * P, P, 2 * P); }
     const hasBar = u.type !== "basic" && !u.t.summon && u.hp < u.t.hp;
     if (hasBar) pbar(u.x, top - 3 * P, Math.max(20, u.t.r * 2), u.hp / u.t.hp);
     if (u.shield) drawShield(u, top);
+    if (u.vulnT > time) drawVuln(u, top, hasBar);
     if (u.iceT > time) drawIceBlock(u, top);
     else if (u.stunT > time) {
       // classic 16-bit orbiting pixel stun stars (ink-backed gold + frost glints in 3D ellipse)
@@ -4429,6 +4492,7 @@ function draw() {
         ctx.fillRect(sx, sy, P, P);
       }
     } else if (f.kind === "thrust") { drawThrust(f);
+    } else if (f.kind === "flail") { drawFlail(f);
     } else if (f.kind === "shock") { drawShock(f);
     } else if (f.kind === "cataboom") { // catapult stone impact: billowing dust/fire cloud, expanding shock ring, arcing boulders
       const k = Math.max(0, Math.min(1, 1 - f.life / .4)), sd = f.seed || (f.x * .3 + f.y * .7);
@@ -5094,6 +5158,203 @@ function drawShock(f) {
   ctx.globalAlpha = 1;
 }
 
+// flail man attack: heavy arcing chain-and-ball swing slamming onto the target + crushed-armour chips, plus ground shockwave streak when sweep is researched
+function drawFlail(f) {
+  const k = Math.max(0, Math.min(1, 1 - f.life / .25)), pal = spellPal(f.color);
+  const dx = f.dx !== undefined ? f.dx : 1, dy = f.dy !== undefined ? f.dy : 0;
+  const dl = Math.hypot((f.tx ?? f.x) - f.x, (f.ty ?? f.y) - f.y) || 1;
+  const ux = dx / (Math.hypot(dx, dy) || 1), uy = dy / (Math.hypot(dx, dy) || 1);
+  const px = -uy, py = ux, side = ux >= 0 ? -1 : 1;
+  const ox = f.x, oy = f.y - 2 * P;
+  const tx = f.tx !== undefined ? f.tx : f.x + ux * dl, ty = (f.ty !== undefined ? f.ty : f.y + uy * dl) - P;
+  const sd = f.x * .31 + f.y * .67;
+
+  // Quadratic arc control points: windup from behind/above -> high apex -> slamming down onto (tx, ty)
+  const wx0 = ox - ux * 6 + px * side * 16, wy0 = oy - uy * 6 + py * side * 16 - 10;
+  const cx = (ox + tx) * .5 + px * side * 17, cy = (oy + ty) * .5 + py * side * 17 - 15;
+  const arcPt = t => {
+    const it = 1 - t;
+    return [it * it * wx0 + 2 * it * t * cx + t * t * tx, it * it * wy0 + 2 * it * t * cy + t * t * ty];
+  };
+
+  // 1) Heavy arcing swing wake, taut chain & spiked iron ball slamming onto target
+  const sw = Math.min(1, k / .34);
+  const swingA = k < .34 ? 1 : Math.max(0, 1 - (k - .34) / .32);
+  if (swingA > .02) {
+    const t0 = Math.max(0, sw - .72), segs = 12;
+    // dark ink backing & heavy steel-iron wake along the arc
+    for (let i = 0; i <= segs; i++) {
+      const u = i / segs, tt = t0 + (sw - t0) * u;
+      const [ax, ay] = arcPt(tt);
+      const sx = snap(ax), sy = snap(ay);
+      ctx.globalAlpha = swingA * (.25 + .65 * u);
+      ctx.fillStyle = INK;
+      ctx.fillRect(sx - P, sy - P, 3 * P, 3 * P);
+      ctx.globalAlpha = swingA * (.35 + .65 * u);
+      ctx.fillStyle = u > .72 ? "#e6ecf3" : u > .42 ? "#94a0b8" : pal.main;
+      ctx.fillRect(sx, sy, u > .55 ? 2 * P : P, u > .55 ? 2 * P : P);
+    }
+    // chain links from attacker's hand to the iron ball
+    const [bx, by] = arcPt(sw);
+    const links = 6;
+    const chx = (ox + bx) * .5 + px * side * (1 - sw * .65) * 7;
+    const chy = (oy + by) * .5 + py * side * (1 - sw * .65) * 7 - (1 - sw * .65) * 6;
+    for (let i = 1; i < links; i++) {
+      const u = i / links, iu = 1 - u;
+      const lx = snap(iu * iu * ox + 2 * iu * u * chx + u * u * bx);
+      const ly = snap(iu * iu * oy + 2 * iu * u * chy + u * u * by);
+      ctx.globalAlpha = swingA * .9;
+      ctx.fillStyle = INK; ctx.fillRect(lx - P, ly - P, 3 * P, 3 * P);
+      ctx.globalAlpha = swingA;
+      ctx.fillStyle = i % 2 ? "#c9c4ba" : "#414859";
+      ctx.fillRect(lx, ly, P, P);
+    }
+    // spiked iron ball slamming into target
+    const bix = snap(bx), biy = snap(by);
+    ctx.globalAlpha = swingA;
+    ctx.fillStyle = INK;
+    ctx.fillRect(bix - 2 * P, biy - 2 * P, 5 * P, 5 * P);
+    ctx.fillStyle = "#414859";
+    ctx.fillRect(bix - P, biy - P, 3 * P, 3 * P);
+    ctx.fillStyle = "#94a0b8";
+    ctx.fillRect(bix - P, biy - P, 2 * P, P);
+    ctx.fillStyle = "#e6ecf3";
+    // 4 crisp steel spikes
+    ctx.fillRect(bix - 2 * P, biy, P, P); ctx.fillRect(bix + 2 * P, biy, P, P);
+    ctx.fillRect(bix, biy - 2 * P, P, P); ctx.fillRect(bix, biy + 2 * P, P, P);
+  }
+
+  // 2) Heavy slam impact at (tx, ty): warm glint, dust puffs, metallic sparks & crushed-armour chips
+  if (k >= .16) {
+    const ik = Math.min(1, (k - .16) / .84), ia = ik < .45 ? 1 : (1 - ik) / .55;
+    const ix = snap(tx), iy = snap(ty);
+    // crisp punchy impact flash
+    if (ik < .36) {
+      const fa = 1 - ik / .36;
+      ctx.globalAlpha = fa * .9; ctx.fillStyle = INK;
+      ctx.fillRect(ix - 3 * P, iy - P, 7 * P, 3 * P);
+      ctx.fillRect(ix - P, iy - 3 * P, 3 * P, 7 * P);
+      ctx.globalAlpha = fa;
+      ctx.fillStyle = "#ffe066";
+      ctx.fillRect(ix - 2 * P, iy, 5 * P, P);
+      ctx.fillRect(ix, iy - 2 * P, P, 5 * P);
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(ix, iy, P, P);
+    }
+    // small ground dust puffs kicking off the slam
+    for (let j = 0; j < 3; j++) {
+      const sgn = j - 1;
+      const dxp = ux * (2 + ik * 7) + px * sgn * (4 + ik * 9);
+      const dyp = uy * (2 + ik * 7) + py * sgn * (4 + ik * 9) - ik * 5;
+      const px0 = snap(ix + dxp), py0 = snap(iy + dyp + 2 * P);
+      const sz = ik < .55 ? 2 * P : P;
+      ctx.globalAlpha = ia * .72; ctx.fillStyle = "#6f5a40"; ctx.fillRect(px0, py0 + P, sz, P);
+      ctx.globalAlpha = ia * .88; ctx.fillStyle = j === 1 ? "#ebe0c4" : "#c9a878"; ctx.fillRect(px0, py0, sz, sz);
+    }
+    // metallic sparks + tumbling crushed-armour chips arcing out with gravity
+    for (let j = 0; j < 7; j++) {
+      const a = Math.atan2(uy, ux) + (j - 3) * .58 + (hash(sd + j * 3.1) - .5) * .35;
+      const spd = 12 + hash(sd + j * 7.3) * 16;
+      const hop = (14 + hash(sd + j * 5.7) * 10) * ik - 22 * ik * ik;
+      const sx = snap(ix + Math.cos(a) * spd * ik), sy = snap(iy + Math.sin(a) * spd * .7 * ik - hop);
+      const isChip = j % 2 === 0;
+      const cw = isChip && ik < .7 ? 2 * P : P;
+      ctx.globalAlpha = ia * .85; ctx.fillStyle = INK; ctx.fillRect(sx, sy + P, cw, P);
+      ctx.globalAlpha = ia;
+      ctx.fillStyle = isChip ? (j % 4 === 0 ? "#e6ecf3" : "#6f7a8c") : (j % 3 === 1 ? "#ffe066" : "#ff8a2a");
+      ctx.fillRect(sx, sy, cw, P);
+    }
+  }
+
+  // 3) Sweep research ("휩쓸기"): short low ground-hugging shockwave streak along the line past the target
+  if (f.sweep && k >= .15) {
+    const sk = Math.min(1, (k - .15) / .85), sa = sk < .45 ? 1 : (1 - sk) / .55;
+    const extra = Math.max(12, (f.len || dl + FLAIL_LEN) - dl);
+    const reach = extra * Math.min(1, sk * 1.65);
+    const head = dl + reach, tail = dl + Math.max(0, (sk - .22) * extra * .75);
+    const span = Math.max(2 * P, head - tail);
+    const steps = Math.max(5, Math.ceil(span / (P * 1.1)));
+    // dark ink backing along the swept ground furrow
+    ctx.globalAlpha = sa * .75; ctx.fillStyle = INK;
+    for (let i = 0; i <= steps; i++) {
+      const u = i / steps, d = tail + span * u;
+      const gx = snap(ox + ux * d), gy = snap(oy + uy * d + 2 * P);
+      const w = u > .68 ? 2 : 1;
+      ctx.fillRect(gx - P, gy - P, (w + 2) * P, 3 * P);
+    }
+    // iron-and-team shockwave streak with bright leading tip
+    ctx.globalAlpha = sa * .95;
+    for (let i = 0; i <= steps; i++) {
+      const u = i / steps, d = tail + span * u;
+      const gx = snap(ox + ux * d), gy = snap(oy + uy * d + 2 * P);
+      ctx.fillStyle = u > .8 ? "#ffffff" : u > .52 ? "#ffe066" : u > .25 ? pal.light : "#656f85";
+      ctx.fillRect(gx, gy, P, P);
+      if (u > .4 && u < .92) {
+        ctx.fillStyle = u > .72 ? pal.light : pal.main;
+        ctx.fillRect(snap(gx + px * P), snap(gy + py * P), P, P);
+        ctx.fillRect(snap(gx - px * P), snap(gy - py * P), P, P);
+      }
+    }
+    // 2 pairs of kicked-up ground dust & crushed-iron sparks skimming past the target
+    for (let j = 0; j < 4; j++) {
+      const sgn = j % 2 ? 1 : -1;
+      const fd = dl + extra * (.28 + (j >> 1) * .42) * Math.min(1, sk * 1.4);
+      const lat = sgn * (3 + sk * 6) * P;
+      const dx0 = snap(ox + ux * fd + px * lat), dy0 = snap(oy + uy * fd + py * lat + 2 * P - sk * 4 * P);
+      ctx.globalAlpha = sa * .85;
+      ctx.fillStyle = j < 2 ? "#c9a878" : "#e6ecf3";
+      ctx.fillRect(dx0, dy0, P, P);
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+
+// vulnerable / exposed ("약점 노출"): cached compact cracked-shield glyph flickering subtly above exposed units
+const vulnIconCache = [null, null];
+function vulnIcon(fr) {
+  const idx = fr & 1;
+  if (vulnIconCache[idx]) return vulnIconCache[idx];
+  const SH = [
+    ".kkkkkk.",
+    "kmmrrMMk",
+    "kmrrmMMk",
+    "kmmrrMMk",
+    "kMMmrrMk",
+    ".kMMrMk.",
+    "..krrk..",
+    "...kk...",
+  ];
+  const pal = idx
+    ? { k: INK, m: "#c8d2de", M: "#656f85", r: "#ff4838" }
+    : { k: INK, m: "#d8e0ea", M: "#768298", r: "#ff8c3a" };
+  return vulnIconCache[idx] = blob(8, 8, g => {
+    SH.forEach((row, y) => {
+      for (let x = 0; x < 8; x++) {
+        const ch = row[x]; if (ch === ".") continue;
+        g.fillStyle = pal[ch]; g.fillRect(x, y, 1, 1);
+      }
+    });
+    // bright core glint along the jagged fracture
+    g.fillStyle = idx ? "#ffe066" : "#ffffff";
+    g.fillRect(3, 2, 1, 1); g.fillRect(4, 3, 1, 1);
+  });
+}
+function drawVuln(u, top, hasBar) {
+  const left = u.vulnT - time;
+  const fade = left < .4 ? Math.max(0, left / .4) : 1;
+  const pulse = ((time * 7 + (u.jx || 0)) | 0) & 1;
+  const icon = vulnIcon(pulse), iw = icon.width * P, ih = icon.height * P;
+  const offY = (hasBar ? 5 : 2) * P + (u.stunT > time ? 5 * P : 0);
+  const vx = snap(u.x - iw / 2), vy = snap(top - offY - ih + (pulse ? -P : 0));
+  ctx.globalAlpha = (.82 + .18 * pulse) * fade;
+  ctx.drawImage(icon, vx, vy, iw, ih);
+  // tiny crimson crack flicker pixel beside the icon
+  ctx.globalAlpha = .75 * fade;
+  ctx.fillStyle = pulse ? "#ff4838" : "#ffe066";
+  ctx.fillRect(vx + (pulse ? iw : -P), vy + 3 * P, P, P);
+  ctx.globalAlpha = 1;
+}
+
 // ---------- HUD ----------
 const popEl = document.getElementById("pop"), moneyEl = document.getElementById("money"), targetEl = document.getElementById("target");
 const btns = [...document.querySelectorAll(".buy")];
@@ -5128,7 +5389,6 @@ function pixImg(key, make, size) {
   if (!iconCache[key]) iconCache[key] = make().toDataURL();
   return `<img src="${iconCache[key]}" width="${size}" height="${size}" alt="" style="image-rendering:pixelated;object-fit:contain">`;
 }
-if (!SPR.flail) SPR.flail = SPR.zerk; // placeholder until the flail man's own sprite
 const unitImg = (k, size = 34) => pixImg("u" + k, () => { const s = SPR[k]; return shade(s.rows.concat(s.legs[0]), COLORS[PLAYER], 0); }, size);
 const upgImg = (k, size = 34) => pixImg("g" + k, () => paint(ICONS[k], COLORS[PLAYER], 0), size);
 const COIN_IMG = () => upgImg("eco", 22);
