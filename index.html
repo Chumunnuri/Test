@@ -5428,9 +5428,15 @@ function openUnitUpg(type, b) {
   if (uupgType === type) return closeUnitUpg();
   uupgType = type; uupgKey = ""; renderUnitUpg(); uupgEl.classList.add("show");
   const r = b.getBoundingClientRect(), w = uupgEl.offsetWidth, h = uupgEl.offsetHeight;
-  const m = document.body.classList.contains("m");
-  uupgEl.style.left = (m ? r.right + 8 : Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2))) + "px";
-  uupgEl.style.top = (m ? Math.max(6, Math.min(innerHeight - h - 6, r.top)) : r.bottom + 8) + "px";
+  const m = document.body.classList.contains("m"), p = document.body.classList.contains("p");
+  const cx = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2));
+  if (p) { // phone held upright: the shop spans the screen, so open above the bottom panels, centred on the button
+    const panelTop = Math.min(document.getElementById("railR").getBoundingClientRect().top, r.top);
+    uupgEl.style.left = cx + "px"; uupgEl.style.top = Math.max(6, panelTop - h - 6) + "px";
+  } else {
+    uupgEl.style.left = (m ? r.right + 8 : cx) + "px";
+    uupgEl.style.top = (m ? Math.max(6, Math.min(innerHeight - h - 6, r.top)) : r.bottom + 8) + "px";
+  }
   tipEl.classList.remove("show");
 }
 function closeUnitUpg() { uupgType = null; uupgEl.classList.remove("show"); }
