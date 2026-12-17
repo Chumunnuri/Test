@@ -355,9 +355,9 @@ let CATA_AIM = 1, CATA_R = 50, SHELL_SPD = 140, CATA_FALL = .5; // damage falls 
 const SPR_SC = {};
 const CHARGE_REACH = 10; // the charge tramples anything within this of the horse's body (was 4)
 const CHARGE_BACKUP = 140, CHARGE_MIN = 80, CHARGE_SPD = 520, CHARGE_PATH = 15, CHARGE_HIT = 70, CHARGE_W = 14;
-const STUN_R = 60, CAV_STUN = 1.5, TRAMPLE_PUSH = 34, LANCE_RANGE = 80, RALLY_R = 130, RALLY_DUR = 3, RALLY_SPD = .6;
+const STUN_R = 60, CAV_STUN = 1.5, TRAMPLE_PUSH = 34, CAV_QUICK = .7, RALLY_R = 130, RALLY_DUR = 3, RALLY_SPD = .6;
 // what a knight charges first: the backline that wins fights
-const CHARGE_HOLD = 40, LANCE_HOLD = 60, CHARGE_CLUMP = 70, FOLLOW_R = 130, FOLLOW_DUR = 2.5, SQ_PUSH = .5, CHARGE_WAIT = 3, CHARGE_CANDS = 12;
+const CHARGE_HOLD = 40, CHARGE_CLUMP = 70, FOLLOW_R = 130, FOLLOW_DUR = 2.5, SQ_PUSH = .5, CHARGE_WAIT = 3, CHARGE_CANDS = 12;
 // between charges the knight rides with its army instead of racing ahead alone, and pulls back after a charge when hurt
 // lance thrust: every swing runs through the target and hits everything on a narrow line behind it
 const THRUST_LEN = 50, THRUST_W = 6, CAV_SHOVE = .25; // enemies push a knight only a quarter as hard
@@ -490,7 +490,7 @@ const UNIT_UPG = {
         { id: "grow", name: "번지는 서리", cost: 160, desc: "지속 +1.5초, 범위가 점점 커져 반경 1.5배까지." },
         { id: "shard", name: "얼음 파편", cost: 180, desc: "서리장 안에서 죽은 적이 터져 반경 45의 적을 0.5초 기절." }],
   cav: [{ id: "stun", name: "충격 돌격", cost: 180, desc: "돌격이 끝난 지점 반경 60의 적 1.5초 기절. 폭풍 시전 중인 폭풍술사는 폭풍이 취소됨." },
-        { id: "lance", name: "긴 돌격", cost: 160, desc: "돌격 사거리 260 → 340." },
+        { id: "quick", name: "연속 돌격", cost: 160, desc: "돌격 쿨타임 10 → 7초." },
         { id: "rally", name: "돌격 나팔", cost: 200, desc: "돌격할 때 출발 지점 주변 아군 이동속도 +60%, 3초." }],
   dia: [{ id: "quick", name: "빠른 장전", cost: 140, desc: "조준 1 → 0.5초, 재장전 4 → 3초." },
         { id: "fire", name: "불구덩이", cost: 200, desc: "착탄 지점에 5초간 불구덩이 (반경 50), 매초 피해 3." },
@@ -895,7 +895,7 @@ function ability(u, dt) {
   } else if (t.ability === "charge") {
     if (u.charge) return;
     if (u.moving && teams[u.team].target === "home") { u.ab = .3; return; } // falling back home: no charging back into the enemy
-    const tm = teams[u.team], lance = hasUU(tm, "cav", "lance"), reachR = t.castR + (lance ? LANCE_RANGE : 0), holdR = reachR + (lance ? LANCE_HOLD : CHARGE_HOLD);
+    const tm = teams[u.team], reachR = t.castR, holdR = reachR + CHARGE_HOLD;
     // only once the fight is on: a few of our own units already fighting around the knight or the target, so it doesn't land alone
     const mates = (x, y) => { let m = 0; near(x, y, CHARGE_BACKUP, q => { if (q.alive && q.team === u.team && q !== u && Math.hypot(q.x - x, q.y - y) < CHARGE_BACKUP) m++; }); return m; };
     if (mates(u.x, u.y) < 3) { u.ab = .3; return; }
@@ -932,7 +932,7 @@ function ability(u, dt) {
       u.holdT = 0;
     }
     if (!tg) { u.ab = .3; return; } // nothing worth it: look again shortly
-    u.ab = t.abCd;
+    u.ab = t.abCd * (hasUU(tm, "cav", "quick") ? CAV_QUICK : 1);
     const d = Math.hypot(tg.x - u.x, tg.y - u.y);
     u.charge = { tgt: tg, dx: (tg.x - u.x) / d, dy: (tg.y - u.y) / d, left: d + 30, hit: new Set([tg]), sx: u.x, sy: u.y };
     lanes = lanes.filter(l => time <= l.until);
