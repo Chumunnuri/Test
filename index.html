@@ -444,61 +444,342 @@ function audioInit() {
     const d = NOISE.getChannelData(0); let v = 0; for (let i = 0; i < d.length; i++) { if (i % 4 === 0) v = Math.random() * 2 - 1; d[i] = v; }
   } catch (e) { AC = null; }
 }
-// a square/triangle/sawtooth blip with a pitch sweep f0 -> f1 and a fast decay
-function sTone(type, f0, f1, dur, vol, at, out) {
-  const o = AC.createOscillator(), g = AC.createGain();
-  o.type = type; o.frequency.setValueAtTime(f0, at); if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), at + dur);
-  g.gain.setValueAtTime(vol, at); g.gain.exponentialRampToValueAtTime(.001, at + dur);
+// NES-style 12.5% / 25% pulse waves cached lazily per AudioContext (works with OfflineAudioContext too)
+const sPulseCache = new WeakMap();
+function sPulse(duty) {
+  let m = sPulseCache.get(AC); if (!m) { m = {}; sPulseCache.set(AC, m); }
+  if (!m[duty]) {
+    const N = 24, re = new Float32Array(N + 1), im = new Float32Array(N + 1);
+    for (let n = 1; n <= N; n++) re[n] = (2 / (n * Math.PI)) * Math.sin(n * Math.PI * duty);
+    m[duty] = AC.createPeriodicWave(re, im);
+  }
+  return m[duty];
+}
+function sWave(o, type) {
+  if (type === "p25") o.setPeriodicWave(sPulse(.25));
+  else if (type === "p12") o.setPeriodicWave(sPulse(.125));
+  else o.type = type;
+}
+function sPitch(f, pct = .06) { return f * (1 + (Math.random() * 2 - 1) * pct); }
+// a square/pulse/triangle/sawtooth blip with pitch sweep f0 -> f1 and click-free decay
+function sTone(type, f0, f1, dur, vol, at, out, atk = .003) {
+  const o = AC.createOscillator(), g = AC.createGain(), a = Math.min(atk, dur * .4);
+  sWave(o, type); o.frequency.setValueAtTime(Math.max(20, f0), at);
+  if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), at + dur);
+  g.gain.setValueAtTime(.0001, at); g.gain.linearRampToValueAtTime(Math.max(.0002, vol), at + a);
+  g.gain.exponentialRampToValueAtTime(.001, at + dur); g.gain.linearRampToValueAtTime(0, at + dur + .006);
   o.connect(g); g.connect(out); o.start(at); o.stop(at + dur + .02);
 }
-// a burst of 8-bit noise through a low-pass filter sweeping f0 -> f1
-function sNoise(dur, vol, f0, f1, at, out) {
-  const n = AC.createBufferSource(), f = AC.createBiquadFilter(), g = AC.createGain();
-  n.buffer = NOISE; f.type = "lowpass"; f.frequency.setValueAtTime(f0, at); f.frequency.exponentialRampToValueAtTime(Math.max(40, f1), at + dur);
-  g.gain.setValueAtTime(vol, at); g.gain.exponentialRampToValueAtTime(.001, at + dur);
+// filtered 8-bit noise (lowpass/bandpass/highpass) sweeping f0 -> f1 with Q control and looping buffer
+function sNoiseF(ftype, dur, vol, f0, f1, q, at, out, atk = .003) {
+  const n = AC.createBufferSource(), f = AC.createBiquadFilter(), g = AC.createGain(), a = Math.min(atk, dur * .4);
+  n.buffer = NOISE; n.loop = true; f.type = ftype; f.Q.setValueAtTime(q, at);
+  f.frequency.setValueAtTime(Math.max(40, f0), at);
+  if (f1 !== f0) f.frequency.exponentialRampToValueAtTime(Math.max(40, f1), at + dur);
+  g.gain.setValueAtTime(.0001, at); g.gain.linearRampToValueAtTime(Math.max(.0002, vol), at + a);
+  g.gain.exponentialRampToValueAtTime(.001, at + dur); g.gain.linearRampToValueAtTime(0, at + dur + .006);
   n.connect(f); f.connect(g); g.connect(out); n.start(at, Math.random() * .5); n.stop(at + dur + .02);
 }
+// a burst of 8-bit noise through a low-pass filter sweeping f0 -> f1
+function sNoise(dur, vol, f0, f1, at, out) { sNoiseF("lowpass", dur, vol, f0, f1, .7, at, out); }
+// single-oscillator NES arpeggio (classic chiptune shimmer / chord / zap)
+function sArp(type, notes, step, dur, vol, at, out, atk = .003) {
+  const o = AC.createOscillator(), g = AC.createGain(), a = Math.min(atk, dur * .4);
+  sWave(o, type);
+  for (let i = 0; i * step < dur; i++) o.frequency.setValueAtTime(Math.max(20, notes[i % notes.length]), at + i * step);
+  g.gain.setValueAtTime(.0001, at); g.gain.linearRampToValueAtTime(Math.max(.0002, vol), at + a);
+  g.gain.exponentialRampToValueAtTime(.001, at + dur); g.gain.linearRampToValueAtTime(0, at + dur + .006);
+  o.connect(g); g.connect(out); o.start(at); o.stop(at + dur + .02);
+}
+// sustained NES vibrato / warble tone (horn, magic, dizzy stun, held jingle finales)
+function sVib(type, f0, f1, dur, vol, rate, depth, at, out, atk = .008) {
+  const o = AC.createOscillator(), lfo = AC.createOscillator(), lg = AC.createGain(), g = AC.createGain(), a = Math.min(atk, dur * .35);
+  sWave(o, type); o.frequency.setValueAtTime(Math.max(20, f0), at);
+  if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), at + dur);
+  lfo.type = "sine"; lfo.frequency.setValueAtTime(rate, at); lg.gain.setValueAtTime(depth, at);
+  lfo.connect(lg); lg.connect(o.frequency);
+  g.gain.setValueAtTime(.0001, at); g.gain.linearRampToValueAtTime(Math.max(.0002, vol), at + a);
+  g.gain.linearRampToValueAtTime(Math.max(.0002, vol * .68), at + dur * .62);
+  g.gain.exponentialRampToValueAtTime(.001, at + dur); g.gain.linearRampToValueAtTime(0, at + dur + .006);
+  o.connect(g); g.connect(out); o.start(at); lfo.start(at); o.stop(at + dur + .02); lfo.stop(at + dur + .02);
+}
 // a short run of notes (jingles, ui)
-function sNotes(type, notes, step, vol, at, out) { notes.forEach((f, i) => f && sTone(type, f, f, step * 1.6, vol, at + i * step, out)); }
-// placeholder recipes, to be redesigned (art pass): each is (at, out) => schedule sounds
+function sNotes(type, notes, step, vol, at, out) {
+  notes.forEach((f, i) => f && sTone(type, f, f, step * 1.5, vol, at + i * step, out, .005));
+}
+// 8-bit / NES-chiptune sound recipes: each is (at, out) => schedule sounds
 const SFX = {
-  arrow:   (at, o) => { sNoise(.06, .25, 6000, 2500, at, o); sTone("square", 1400, 700, .05, .05, at, o); },
-  snipe:   (at, o) => { sTone("square", 1800, 300, .12, .12, at, o); sNoise(.08, .3, 8000, 2000, at, o); },
-  zap:     (at, o) => { sTone("sawtooth", 1200, 400, .09, .08, at, o); sNoise(.05, .15, 9000, 4000, at, o); },
-  icebolt: (at, o) => { sTone("triangle", 2200, 1600, .08, .12, at, o); },
-  chain:   (at, o) => { for (let i = 0; i < 3; i++) sTone("sawtooth", 1600 - i * 250, 500, .05, .07, at + i * .03, o); },
-  launch:  (at, o) => { sNoise(.18, .35, 900, 200, at, o); sTone("square", 180, 90, .12, .08, at, o); },
-  boom:    (at, o) => { sNoise(.4, .6, 1400, 80, at, o); sTone("triangle", 120, 40, .3, .3, at, o); },
-  explode: (at, o) => { sNoise(.9, .8, 1800, 60, at, o); sTone("triangle", 90, 30, .7, .4, at, o); },
-  cannon:  (at, o) => { sNoise(.3, .5, 1200, 100, at, o); sTone("square", 140, 50, .2, .15, at, o); },
-  turret:  (at, o) => { sNoise(.1, .25, 3000, 800, at, o); },
-  thunder: (at, o) => { sTone("square", 880, 880, .08, .06, at, o); sTone("square", 880, 880, .08, .06, at + .15, o); sNoise(.6, .4, 2500, 150, at + .7, o); },
-  freeze:  (at, o) => { sNotes("triangle", [1568, 2093, 2637, 3136], .04, .1, at, o); },
-  fire:    (at, o) => { sNoise(.35, .25, 2500, 400, at, o); },
-  thrust:  (at, o) => { sNoise(.07, .25, 7000, 3000, at, o); sTone("square", 900, 1300, .05, .05, at, o); },
-  swing:   (at, o) => { sNoise(.12, .3, 2500, 600, at, o); },
-  clash:   (at, o) => { sTone("square", 300, 80, .18, .2, at, o); sNoise(.25, .45, 3000, 200, at, o); },
-  stun:    (at, o) => { sNotes("square", [1319, 1047, 1319, 1047], .05, .07, at, o); },
-  gallop:  (at, o) => { sNoise(.04, .2, 900, 300, at, o); sNoise(.04, .15, 900, 300, at + .07, o); },
-  horn:    (at, o) => { sNotes("sawtooth", [392, 523, 659], .09, .08, at, o); },
-  heal:    (at, o) => { sNotes("triangle", [1047, 1319, 1568], .05, .08, at, o); },
-  forge:   (at, o) => { sTone("square", 2400, 2200, .1, .08, at, o); sTone("square", 3200, 3000, .08, .05, at + .02, o); },
-  shatter: (at, o) => { sNoise(.15, .3, 9000, 3000, at, o); sTone("triangle", 2600, 1800, .1, .06, at, o); },
-  raise:   (at, o) => { sTone("square", 200, 400, .15, .07, at, o); sNoise(.12, .15, 1500, 600, at + .05, o); },
-  die:     (at, o) => { sTone("square", 400, 100, .12, .08, at, o); sNoise(.1, .15, 2000, 400, at, o); },
-  dieBig:  (at, o) => { sTone("square", 300, 50, .3, .15, at, o); sNoise(.3, .35, 1500, 150, at, o); },
-  burst:   (at, o) => { sNoise(.2, .3, 2500, 300, at, o); },
-  coin:    (at, o) => { sTone("square", 988, 988, .06, .06, at, o); sTone("square", 1319, 1319, .12, .06, at + .06, o); },
-  order:   (at, o) => { sTone("square", 660, 880, .05, .05, at, o); },
-  buy:     (at, o) => { sNotes("square", [523, 784], .05, .07, at, o); },
-  upgrade: (at, o) => { sNotes("square", [523, 659, 784, 1047], .06, .07, at, o); },
-  deny:    (at, o) => { sTone("square", 180, 140, .15, .08, at, o); },
-  ui:      (at, o) => { sTone("square", 880, 880, .03, .04, at, o); },
-  win:     (at, o) => { sNotes("square", [523, 659, 784, 1047, 0, 784, 1047], .12, .08, at, o); },
-  lose:    (at, o) => { sNotes("triangle", [392, 349, 311, 262], .22, .12, at, o); },
+  // projectiles & defences
+  arrow:   (at, o) => {
+    const p = sPitch(1, .08);
+    sNoiseF("bandpass", .055, .13, 2500 * p, 1050 * p, 1.4, at, o, .003);
+    sTone("p12", 520 * p, 240 * p, .042, .044, at, o, .002);
+  },
+  snipe:   (at, o) => {
+    const p = sPitch(1, .04);
+    sTone("p12", 1420 * p, 240 * p, .095, .095, at, o, .002);
+    sTone("triangle", 270 * p, 82 * p, .09, .14, at, o, .002);
+    sNoiseF("bandpass", .07, .14, 4600 * p, 1400 * p, 1.2, at, o, .002);
+  },
+  zap:     (at, o) => {
+    const p = sPitch(1, .07);
+    sArp("p12", [1120 * p, 1680 * p, 640 * p, 390 * p], .016, .08, .095, at, o, .002);
+    sNoiseF("highpass", .048, .07, 3600 * p, 1700 * p, .6, at, o, .002);
+  },
+  icebolt: (at, o) => {
+    const p = sPitch(1, .05);
+    sTone("triangle", 1760 * p, 1245 * p, .09, .11, at, o, .004);
+    sTone("p12", 2637 * p, 2349 * p, .065, .042, at + .01, o, .003);
+    sNoiseF("highpass", .055, .042, 5000 * p, 2900 * p, .6, at, o, .004);
+  },
+  chain:   (at, o) => {
+    const p = sPitch(1, .06);
+    sArp("p12", [1960 * p, 1260 * p, 1620 * p, 940 * p, 1300 * p, 660 * p], .018, .135, .12, at, o, .002);
+    sNoiseF("bandpass", .04, .125, 4800 * p, 2100 * p, 1.6, at, o, .002);
+    sNoiseF("bandpass", .04, .105, 4100 * p, 1700 * p, 1.6, at + .055, o, .002);
+  },
+  turret:  (at, o) => {
+    const p = sPitch(1, .05);
+    sTone("triangle", 215 * p, 76 * p, .095, .15, at, o, .002);
+    sNoiseF("bandpass", .08, .135, 1450 * p, 440 * p, 1.1, at, o, .002);
+    sTone("p25", 430 * p, 175 * p, .055, .06, at, o, .002);
+  },
+  cannon:  (at, o) => {
+    sTone("triangle", 158, 36, .34, .29, at, o, .003);
+    sTone("p25", 240, 50, .16, .13, at, o, .002);
+    sNoiseF("bandpass", .075, .21, 2100, 560, .9, at, o, .002);
+    sNoiseF("lowpass", .40, .28, 1200, 88, .7, at + .012, o, .004);
+  },
+  // siege, destruction & fire
+  launch:  (at, o) => {
+    const p = sPitch(1, .04);
+    sArp("p25", [135 * p, 165 * p, 195 * p, 225 * p], .019, .078, .095, at, o, .004);
+    sTone("triangle", 178 * p, 72 * p, .095, .18, at + .062, o, .003);
+    sNoiseF("bandpass", .10, .18, 380 * p, 1120 * p, 1.1, at + .048, o, .018);
+    sNoiseF("bandpass", .16, .16, 1120 * p, 270 * p, 1.0, at + .125, o, .012);
+  },
+  boom:    (at, o) => {
+    sTone("triangle", 126, 32, .36, .25, at, o, .003);
+    sNoiseF("lowpass", .44, .26, 1400, 72, .7, at, o, .003);
+    sNoiseF("bandpass", .12, .14, 1750, 380, 1.0, at + .008, o, .003);
+    sNoiseF("bandpass", .048, .065, 2400, 920, 1.4, at + .17, o, .003);
+    sNoiseF("bandpass", .048, .052, 2000, 800, 1.4, at + .26, o, .003);
+  },
+  explode: (at, o) => {
+    sTone("p25", 260, 46, .18, .15, at, o, .002);
+    sNoiseF("bandpass", .11, .21, 2600, 440, .8, at, o, .002);
+    sTone("triangle", 98, 26, .84, .34, at + .008, o, .004);
+    sNoiseF("lowpass", 1.02, .34, 1800, 62, .7, at + .008, o, .004);
+    sNoiseF("lowpass", .52, .21, 1100, 78, .8, at + .20, o, .012);
+    sTone("triangle", 74, 28, .50, .15, at + .22, o, .01);
+    sNoiseF("lowpass", .56, .16, 820, 58, .7, at + .42, o, .015);
+  },
+  fire:    (at, o) => {
+    sNoiseF("bandpass", .13, .13, 360, 1300, .8, at, o, .035);
+    sNoiseF("lowpass", .36, .16, 1450, 260, .6, at + .065, o, .018);
+    sNoiseF("highpass", .03, .048, 3800, 2400, .5, at + .11, o, .003);
+    sNoiseF("highpass", .028, .042, 4200, 2600, .5, at + .20, o, .003);
+    sNoiseF("highpass", .03, .038, 3600, 2200, .5, at + .29, o, .003);
+  },
+  // magic, abilities & melee
+  thunder: (at, o) => {
+    // 0.75 s warning telegraph: 3 rising pings + building static hiss
+    sTone("p25", 587, 610, .095, .072, at, o, .004);
+    sTone("p25", 740, 770, .095, .082, at + .24, o, .004);
+    sTone("p25", 880, 940, .115, .092, at + .48, o, .004);
+    sNoiseF("bandpass", .68, .085, 780, 3000, 1.2, at + .04, o, .42);
+    // 0.75 s storm strike: sharp bolt rip + rolling thunder
+    const s = at + .75;
+    sNoiseF("bandpass", .10, .27, 4400, 880, .8, s, o, .002);
+    sTone("p12", 1820, 145, .16, .15, s, o, .002);
+    sTone("triangle", 112, 34, .52, .26, s + .01, o, .004);
+    sNoiseF("lowpass", .72, .29, 1550, 72, .7, s + .02, o, .006);
+  },
+  freeze:  (at, o) => {
+    sArp("triangle", [1047, 1319, 1568, 2093, 2637, 3136], .028, .27, .12, at, o, .005);
+    sArp("p12", [2093, 2637, 3136, 4186], .032, .21, .048, at + .02, o, .005);
+    sNoiseF("highpass", .30, .075, 3600, 1500, .6, at, o, .035);
+  },
+  stun:    (at, o) => {
+    sTone("triangle", 460, 270, .08, .12, at, o, .003);
+    sVib("p25", 1175, 988, .28, .10, 22, 90, at + .02, o, .005);
+    sVib("triangle", 587, 494, .26, .088, 22, 45, at + .03, o, .005);
+  },
+  clash:   (at, o) => {
+    const p = sPitch(1, .04);
+    sTone("triangle", 195 * p, 48 * p, .21, .21, at, o, .002);
+    sTone("p12", 920 * p, 620 * p, .135, .075, at, o, .002);
+    sTone("p12", 1360 * p, 890 * p, .115, .055, at + .006, o, .002);
+    sNoiseF("bandpass", .21, .18, 2300 * p, 360 * p, .9, at, o, .002);
+  },
+  thrust:  (at, o) => {
+    const p = sPitch(1, .06);
+    sNoiseF("bandpass", .068, .12, 4200 * p, 1750 * p, 1.4, at, o, .002);
+    sTone("p12", 790 * p, 1320 * p, .048, .058, at, o, .002);
+    sTone("triangle", 265 * p, 120 * p, .044, .08, at, o, .002);
+  },
+  gallop:  (at, o) => {
+    const p = sPitch(1, .08);
+    sNoiseF("bandpass", .038, .105, 680 * p, 260 * p, 1.3, at, o, .002);
+    sTone("triangle", 148 * p, 70 * p, .034, .08, at, o, .002);
+    sNoiseF("bandpass", .036, .088, 780 * p, 300 * p, 1.3, at + .068, o, .002);
+    sTone("triangle", 168 * p, 80 * p, .032, .065, at + .068, o, .002);
+  },
+  horn:    (at, o) => {
+    sTone("p25", 293.7, 293.7, .105, .105, at, o, .008);
+    sTone("p25", 392.0, 392.0, .115, .115, at + .085, o, .008);
+    sVib("p25", 587.3, 587.3, .38, .12, 6.2, 8.5, at + .175, o, .012);
+    sVib("triangle", 293.7, 293.7, .38, .135, 6.2, 4.2, at + .175, o, .012);
+    sNoiseF("bandpass", .058, .055, 920, 580, 1.3, at, o, .006);
+  },
+  swing:   (at, o) => {
+    const p = sPitch(1, .07);
+    sNoiseF("bandpass", .135, .16, 1600 * p, 340 * p, 1.0, at, o, .014);
+    sTone("triangle", 240 * p, 86 * p, .105, .105, at + .005, o, .006);
+  },
+  // support, shields & necromancy
+  heal:    (at, o) => {
+    const p = sPitch(1, .03);
+    sTone("triangle", 784 * p, 784 * p, .09, .08, at, o, .008);
+    sTone("triangle", 987.8 * p, 987.8 * p, .095, .08, at + .042, o, .008);
+    sTone("triangle", 1318.5 * p, 1318.5 * p, .125, .076, at + .084, o, .008);
+  },
+  forge:   (at, o) => {
+    const p = sPitch(1, .04);
+    sNoiseF("bandpass", .028, .11, 4100 * p, 1800 * p, 1.6, at, o, .002);
+    sTone("p12", 1760 * p, 1730 * p, .17, .078, at, o, .002);
+    sTone("triangle", 2640 * p, 2610 * p, .14, .07, at, o, .002);
+    sTone("p12", 3520 * p, 3480 * p, .095, .038, at + .012, o, .002);
+  },
+  shatter: (at, o) => {
+    const p = sPitch(1, .05);
+    sNoiseF("highpass", .145, .13, 6000 * p, 2100 * p, .6, at, o, .002);
+    sTone("triangle", 520 * p, 180 * p, .065, .10, at, o, .002);
+    sTone("p12", 2900 * p, 2200 * p, .058, .06, at, o, .002);
+    sTone("p12", 2320 * p, 1650 * p, .058, .054, at + .035, o, .002);
+    sTone("p12", 1840 * p, 1220 * p, .064, .048, at + .072, o, .002);
+  },
+  raise:   (at, o) => {
+    const p = sPitch(1, .05);
+    sVib("p25", 168 * p, 349 * p, .23, .085, 14, 16, at, o, .018);
+    sTone("triangle", 112 * p, 196 * p, .21, .10, at, o, .015);
+    sNoiseF("bandpass", .03, .088, 2200 * p, 1200 * p, 2.4, at + .09, o, .002);
+    sNoiseF("bandpass", .03, .078, 1900 * p, 1020 * p, 2.4, at + .145, o, .002);
+  },
+  burst:   (at, o) => {
+    const p = sPitch(1, .05);
+    sTone("triangle", 265 * p, 62 * p, .15, .18, at, o, .002);
+    sNoiseF("bandpass", .18, .18, 3100 * p, 450 * p, .9, at, o, .002);
+    sNoiseF("highpass", .09, .08, 4600 * p, 1900 * p, .6, at + .012, o, .002);
+  },
+  // deaths, economy & orders
+  die:     (at, o) => {
+    const p = sPitch(1, .09);
+    sTone("triangle", 310 * p, 92 * p, .095, .105, at, o, .002);
+    sNoiseF("lowpass", .08, .09, 1250 * p, 280 * p, .7, at, o, .002);
+  },
+  dieBig:  (at, o) => {
+    const p = sPitch(1, .04);
+    sTone("p25", 360 * p, 170 * p, .10, .10, at, o, .003);
+    sTone("p25", 210 * p, 58 * p, .23, .11, at + .075, o, .004);
+    sTone("triangle", 185 * p, 46 * p, .26, .16, at + .01, o, .004);
+    sNoiseF("lowpass", .25, .16, 1400 * p, 180 * p, .7, at + .02, o, .004);
+  },
+  coin:    (at, o) => {
+    sTone("p25", 987.8, 987.8, .054, .086, at, o, .002);
+    sTone("p25", 1318.5, 1318.5, .15, .09, at + .046, o, .002);
+    sTone("triangle", 1318.5, 1318.5, .13, .048, at + .046, o, .003);
+  },
+  order:   (at, o) => {
+    sTone("p25", 587.3, 587.3, .04, .088, at, o, .002);
+    sTone("p25", 880.0, 880.0, .076, .092, at + .032, o, .002);
+    sTone("triangle", 440.0, 440.0, .065, .05, at + .032, o, .003);
+  },
+  // UI
+  buy:     (at, o) => {
+    sTone("p25", 523.3, 523.3, .054, .098, at, o, .003);
+    sTone("triangle", 261.6, 261.6, .054, .082, at, o, .003);
+    sTone("p25", 784.0, 784.0, .11, .105, at + .046, o, .003);
+    sTone("triangle", 392.0, 392.0, .10, .085, at + .046, o, .003);
+  },
+  upgrade: (at, o) => {
+    const mel = [[523.3, 0, .068], [659.3, .055, .068], [784.0, .11, .068], [1046.5, .165, .085], [1318.5, .235, .24]];
+    for (const [f, t, d] of mel) sTone("p25", f, f, d, .098, at + t, o, .003);
+    sTone("triangle", 261.6, 261.6, .115, .092, at, o, .004);
+    sTone("triangle", 392.0, 392.0, .125, .092, at + .11, o, .004);
+    sTone("triangle", 523.3, 523.3, .24, .105, at + .235, o, .004);
+    sArp("p12", [1046.5, 1318.5, 1568.0, 2093.0], .024, .19, .048, at + .235, o, .004);
+  },
+  deny:    (at, o) => {
+    sTone("p25", 220, 196, .072, .12, at, o, .003);
+    sTone("p25", 165, 130, .135, .13, at + .075, o, .003);
+    sTone("triangle", 110, 88, .135, .115, at + .075, o, .003);
+  },
+  ui:      (at, o) => {
+    sTone("p25", 987.8, 1174.7, .03, .072, at, o, .002);
+    sTone("triangle", 493.9, 659.3, .024, .048, at, o, .002);
+  },
+  // victory & defeat jingles (~2.6 s)
+  win:     (at, o) => {
+    // heroic C-major NES castle fanfare (melody + harmony + march bass + snare)
+    const mel = [
+      [392.0, 0, .095], [523.3, .10, .095], [659.3, .20, .095],
+      [784.0, .30, .28], [659.3, .60, .095], [784.0, .70, .29],
+      [880.0, 1.02, .145], [784.0, 1.18, .125], [698.5, 1.32, .145], [784.0, 1.48, .26],
+      [987.8, 1.76, .145],
+    ];
+    for (const [f, t, d] of mel) sTone("p25", f, f, d, .105, at + t, o, .005);
+    sVib("p25", 1046.5, 1046.5, .74, .115, 6.2, 11, at + 1.92, o, .01);
+    const har = [
+      [329.6, .30, .26], [329.6, .60, .095], [493.9, .70, .27],
+      [523.3, 1.02, .145], [493.9, 1.18, .125], [440.0, 1.32, .145], [493.9, 1.48, .25],
+      [587.3, 1.76, .145],
+    ];
+    for (const [f, t, d] of har) sTone("p12", f, f, d, .052, at + t, o, .005);
+    sArp("p12", [523.3, 659.3, 784.0, 1046.5], .038, .68, .048, at + 1.94, o, .008);
+    const bas = [
+      [130.8, .30, .35], [196.0, .70, .29], [174.6, 1.02, .43],
+      [196.0, 1.48, .26], [196.0, 1.76, .145],
+    ];
+    for (const [f, t, d] of bas) sTone("triangle", f, f, d, .135, at + t, o, .006);
+    sVib("triangle", 130.8, 130.8, .76, .145, 5.5, 1.6, at + 1.92, o, .01);
+    for (const t of [.30, .60, .70, 1.02, 1.48, 1.76, 1.92])
+      sNoiseF("bandpass", .055, .072, 2500, 1100, 1.2, at + t, o, .002);
+  },
+  lose:    (at, o) => {
+    // solemn C-minor NES defeat dirge (melody + harmony + tolling bass + muffled drum)
+    const mel = [
+      [392.0, 0, .28], [349.2, .30, .28], [311.1, .60, .37], [293.7, 1.00, .22],
+      [311.1, 1.24, .22], [293.7, 1.48, .29],
+    ];
+    for (const [f, t, d] of mel) sTone("p25", f, f, d, .092, at + t, o, .008);
+    sVib("p25", 261.6, 261.6, .80, .098, 4.8, 4.5, at + 1.80, o, .015);
+    const har = [
+      [311.1, 0, .27], [293.7, .30, .27], [261.6, .60, .35], [246.9, 1.00, .21],
+      [261.6, 1.24, .21], [246.9, 1.48, .27],
+    ];
+    for (const [f, t, d] of har) sTone("p12", f, f, d, .046, at + t, o, .008);
+    sVib("p12", 196.0, 196.0, .76, .048, 4.8, 3.0, at + 1.80, o, .015);
+    const bas = [
+      [130.8, 0, .57], [103.8, .60, .39], [98.0, 1.00, .75],
+    ];
+    for (const [f, t, d] of bas) sTone("triangle", f, f, d, .135, at + t, o, .01);
+    sVib("triangle", 130.8, 130.8, .82, .14, 4.2, 1.4, at + 1.80, o, .015);
+    for (const t of [0, .60, 1.00, 1.80])
+      sNoiseF("lowpass", .145, .085, 380, 85, .7, at + t, o, .006);
+  },
 };
-const SFX_LIM = { _: { gap: .03, max: 3 }, arrow: { gap: .04, max: 3 }, die: { gap: .05, max: 3 }, heal: { gap: .15, max: 1 }, gallop: { gap: .12, max: 1 },
-  swing: { gap: .06, max: 2 }, thrust: { gap: .06, max: 2 }, zap: { gap: .05, max: 2 }, turret: { gap: .1, max: 1 }, forge: { gap: .1, max: 1 }, coin: { gap: .06, max: 2 } };
+const SFX_LIM = {
+  _: { gap: .03, max: 3 }, arrow: { gap: .05, max: 3 }, snipe: { gap: .06, max: 2 },
+  zap: { gap: .06, max: 2 }, icebolt: { gap: .07, max: 2 }, chain: { gap: .08, max: 2 },
+  turret: { gap: .10, max: 1 }, launch: { gap: .08, max: 2 }, boom: { gap: .08, max: 2 },
+  explode: { gap: .12, max: 2 }, fire: { gap: .12, max: 1 }, thunder: { gap: .15, max: 1 },
+  freeze: { gap: .12, max: 1 }, stun: { gap: .12, max: 1 }, clash: { gap: .08, max: 2 },
+  thrust: { gap: .07, max: 2 }, swing: { gap: .07, max: 2 }, gallop: { gap: .16, max: 1 },
+  horn: { gap: .25, max: 1 }, heal: { gap: .18, max: 1 }, forge: { gap: .12, max: 1 },
+  shatter: { gap: .08, max: 2 }, raise: { gap: .12, max: 1 }, burst: { gap: .08, max: 2 },
+  die: { gap: .06, max: 2 }, dieBig: { gap: .08, max: 2 }, coin: { gap: .07, max: 2 },
+};
 const sfxState = {};
 function sfx(name, x, y, vol = 1) {
   if (!AC || AC.state !== "running" || !MASTER.gain.value || !SFX[name]) return;
