@@ -142,6 +142,12 @@
   body.m #railR #target { display: none; } body.m.d #railR #target { display: block; align-self: stretch; min-width: 0; text-align: center; font-size: 12px; padding: 7px 6px; background: var(--wood2); border: 3px solid var(--ink); box-shadow: inset 2px 2px 0 var(--wood3); }
   body.m.d #railL .buy span small { display: block; font-size: 10px; opacity: .85; }
   body.m.d #railL .buy .ub { top: -9px; bottom: auto; left: -7px; }
+  /* never squeeze the shop rows (labels would slide under the next row): rows keep their height, the rail scrolls; short windows get a compact shop */
+  body.m.d #railL { grid-auto-rows: max-content; }
+  @media (max-height: 860px) { body.m.d #railL { gap: 7px 8px; padding: 8px 10px 10px; } body.m.d #railL .buy { padding: 4px 2px 3px; row-gap: 1px; }
+    body.m.d #railL .buy > i img { width: 30px; height: 30px; } body.m.d #railL .buy span small { display: none; } }
+  @media (max-height: 660px) { body.m.d #railL { gap: 6px 8px; } body.m.d #railL .buy > i img { width: 24px; height: 24px; }
+    body.m.d #railL .buy b { font-size: 11px; } body.m.d #railL .buy span { font-size: 10px; } body.m.d #railL #money { font-size: 18px; } }
   body.m.d #score h2 { font-size: 16px; } body.m.d #score h2 small { font-size: 11px; } body.m.d #score .r { font-size: 13px; padding: 2px 0; } body.m.d #score .r b { font-size: 13px; } body.m.d #score .r i { width: 10px; height: 10px; }
   body.m.d #help { display: block !important; left: 196px; right: 196px; max-width: none; width: auto; }
   body.m.d.nohelp #help, body.m.d.min #help, body.m.d.min #railL, body.m.d.min #railR { display: none !important; }
