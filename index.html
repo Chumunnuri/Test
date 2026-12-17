@@ -343,13 +343,13 @@ const DMG_TABLE = {
 };
 const ARMOR_K = { normal: "일반", light: "경장", heavy: "중장", struct: "구조물" }, ATK_K = { normal: "일반", pierce: "관통", siege: "공성" };
 for (const k in TYPES) { TYPES[k].armor = ARMOR[k]; TYPES[k].atk = ATK[k] || "normal"; TYPES[k].baseMul = TYPES[k].dmg ? DMG_TABLE[TYPES[k].atk].struct : 0; }
-const TOUGH_SMITH = { ...TYPES.smith, hp: Math.round(TYPES.smith.hp * 1.33) }; // blacksmith research "tough"
 // gold-bought units (anything with a price) don't get the shared attack/defence/speed upgrades
 const bought = o => !!(o.t && o.t.cost);
 const atkMul = (a, v) => DMG_TABLE[(a.t && a.t.atk) || "normal"][v.t.armor || "normal"];
 let CLUMP_STEP = .05, CLUMP_MAX = 1;      // nova: +5% damage per enemy caught, up to double
 let SPLASH_R = 55, SPLASH_MUL = .6;
 // catapult: 1 s windup, then a slow lobbed stone at a fixed ground point (marked until it lands); everything inside is hit
+const CATA_WIDE = 1.2, URGENT_MAX = 1, URGENT_AT = .9, FOCUS_STEP = .05, FOCUS_MAX = 6, SHARD_R = 45, SHARD_STUN = .5;
 const CATA_QUICK = .5, CATA_RELOAD = .75, FIRE_DUR = 5, FIRE_DPS = 3, FIRE_R = 50, PLATE = 3;
 let CATA_AIM = 1, CATA_R = 50, SHELL_SPD = 140, CATA_FALL = .5; // damage falls to 50% at the rim
 const SPR_SC = {};
@@ -461,7 +461,7 @@ function init() {
 }
 
 function spawn(team, type) {
-  const t = type === "smith" && hasUU(team, "smith", "tough") ? TOUGH_SMITH : TYPES[type];
+  const t = TYPES[type];
   const a = Math.random() * Math.PI * 2;
   units.push({ team: team.id, type, t, x: team.x + Math.cos(a) * (BASE_R + 6), y: team.y + Math.sin(a) * (BASE_R + 6),
     hp: t.hp, cd: Math.random() * t.cd, ab: t.ability === "charge" ? 0 : t.abCd || 0, alive: true, moving: true, jx: (Math.random() - .5) * 80, jy: (Math.random() - .5) * 80,
@@ -471,7 +471,7 @@ function spawn(team, type) {
 
 // ---------- unit upgrades: one-time research per unit type ----------
 const UNIT_UPG = {
-  tri: [{ id: "cheap", name: "보급 개선", cost: 110, desc: "궁수 가격 -10원." },
+  tri: [{ id: "focus", name: "집중 사격", cost: 140, desc: "같은 대상을 맞힐 때마다 피해 +5%, 최대 +30%. 대상을 바꾸면 초기화." },
         { id: "range", name: "장궁", cost: 140, desc: "사거리 +30" },
         { id: "rapid", name: "속사", cost: 160, desc: "궁수 공격 속도 +30%." }],
   sq:  [{ id: "thorns", name: "가시 갑옷", cost: 140, desc: "근접 공격한 적에게 피해 3 반사." },
@@ -479,27 +479,27 @@ const UNIT_UPG = {
         { id: "aura", name: "방어 오라", cost: 200, desc: "주변 아군 받는 피해 -1. 중첩됨." }],
   heal: [{ id: "triage", name: "다중 치유", cost: 140, desc: "치유 대상 2 → 4기." },
         { id: "power", name: "치유 강화", cost: 110, desc: "회복량 +33%." },
-        { id: "soul", name: "영혼 잔류", cost: 180, desc: "죽으면 10초간 영혼으로 남아 치유. 공격받지 않음." }],
-  star: [{ id: "chain", name: "연쇄 번개", cost: 200, desc: "기본 공격이 5번 튕김. 튕길 때마다 피해 -10%." },
+        { id: "urgent", name: "응급 치유", cost: 160, desc: "대상이 잃은 체력에 비례해 치유량 증가, 체력 10% 미만이면 최대 +100%." }],
+  star: [{ id: "chain", name: "낙뢰 전이", cost: 200, desc: "폭풍 안의 적을 기본 공격하면 주변 적에게 5번 튕김. 튕길 때마다 피해 -10%." },
         { id: "follow", name: "추적 폭풍", cost: 180, desc: "폭풍이 적을 천천히 따라감." },
         { id: "quick", name: "폭풍 가속", cost: 180, desc: "폭풍 쿨타임 -25%." }],
   snipe: [{ id: "light", name: "마법사 사냥", cost: 180, desc: "경장 대상 피해 +100%." },
         { id: "range", name: "긴 조준경", cost: 160, desc: "사거리 +25%." },
-        { id: "move", name: "무빙샷", cost: 200, desc: "조준 정지 없이 이동 중 사격." }],
+        { id: "reload", name: "약점 포착", cost: 180, desc: "경장을 처치하면 즉시 재장전." }],
   hex: [{ id: "stun", name: "순간 빙결", cost: 180, desc: "시전할 때 범위 안의 적 1초 기절." },
         { id: "grow", name: "번지는 서리", cost: 160, desc: "지속 +1.5초, 범위가 점점 커져 반경 1.5배까지." },
-        { id: "ice", name: "얼음 방패", cost: 200, desc: "체력 20% 아래로 떨어지면 5초간 스스로 빙결해 무적. 쿨타임 60초." }],
+        { id: "shard", name: "얼음 파편", cost: 180, desc: "서리장 안에서 죽은 적이 터져 반경 45의 적을 0.5초 기절." }],
   cav: [{ id: "stun", name: "충격 돌격", cost: 180, desc: "돌격이 끝난 지점 반경 60의 적 1.5초 기절. 폭풍 시전 중인 폭풍술사는 폭풍이 취소됨." },
         { id: "lance", name: "긴 돌격", cost: 160, desc: "돌격 사거리 260 → 340." },
         { id: "rally", name: "돌격 나팔", cost: 200, desc: "돌격할 때 출발 지점 주변 아군 이동속도 +60%, 3초." }],
   dia: [{ id: "quick", name: "빠른 장전", cost: 140, desc: "조준 1 → 0.5초, 재장전 4 → 3초." },
         { id: "fire", name: "불구덩이", cost: 200, desc: "착탄 지점에 5초간 불구덩이 (반경 50), 매초 피해 3." },
-        { id: "plate", name: "보강 목재", cost: 140, desc: "받는 피해 -3." }],
+        { id: "wide", name: "산탄", cost: 160, desc: "착탄 반경 +20% (불구덩이 포함)." }],
   zerk: [{ id: "reach", name: "넓은 휘두르기", cost: 140, desc: "광역 공격 범위 +25%." },
         { id: "drain", name: "피의 갈증", cost: 200, desc: "주 대상에게 준 피해의 30% 회복." },
         { id: "rush", name: "돌진", cost: 160, desc: "이동속도 +30%." }],
   smith: [{ id: "more", name: "다중 단조", cost: 140, desc: "보호막 대상 2 → 3기, 쿨타임 8 → 6초." },
-        { id: "tough", name: "강철 체력", cost: 140, desc: "대장장이 체력 +33%." },
+        { id: "double", name: "단단한 보호막", cost: 160, desc: "보호막이 공격을 2번까지 막음." },
         { id: "spike", name: "가시 방패", cost: 160, desc: "보호막을 때린 적에게 피해 10 반사." }],
   necro: [{ id: "blast", name: "시체 폭발", cost: 140, desc: "해골이 처치되면 폭발해 주변 적에게 피해 3." },
         { id: "archer", name: "해골 궁수", cost: 180, desc: "4번째 소환마다 해골 궁수와 해골 방패병을 함께 소환." },
@@ -521,7 +521,6 @@ function researchUnit(team, type, id) {
   if (!team.alive || hasUU(team, type, id) || team.money < u.cost) return false;
   team.money -= u.cost; team.uu[type + "." + id] = true;
   if (type === "tri" && id === "range") for (const o of units) if (o.team === team.id && o.type === "tri") o.rb = ARCHER_RANGE;
-  if (type === "smith" && id === "tough") for (const o of units) if (o.team === team.id && o.type === "smith") { o.t = TOUGH_SMITH; o.hp *= SMITH_HP; }
   return true;
 }
 
@@ -537,7 +536,7 @@ const UPKEEP = [{ upTo: 20, price: 1, spawn: 1, name: "없음" }, { upTo: 40, pr
 const supply = team => units.reduce((a, u) => a + (u.alive && u.team === team.id ? POP[u.type] || 0 : 0), 0);
 const upkeepOf = pop => UPKEEP.findIndex(s => pop <= s.upTo);
 // price of the next unit of this type: the step the army will be in once it's bought
-const baseCost = (team, type) => TYPES[type].cost - (type === "tri" && hasUU(team, "tri", "cheap") ? 10 : 0);
+const baseCost = (team, type) => TYPES[type].cost;
 const unitCost = (team, type, pop = supply(team)) => { const st = UPKEEP[Math.max(0, upkeepOf(pop + POP[type]))]; return Math.round(baseCost(team, type) * st.price / 5) * 5; };
 function buy(team, type) {
   const t = TYPES[type], pop = supply(team), c = unitCost(team, type, pop);
@@ -611,7 +610,7 @@ function hit(attacker, victim, dmg, dot, skill) { // skill: ability damage ignor
   }
   if (victim.iceT > time) return; // frost witch in her ice block: untouchable
   // blacksmith shield: swallows the next direct hit whole (damage over time, like storms, goes through)
-  if (victim.shield && !dot) { victim.shield = false; if (fx.length < 400) fx.push({ kind: "shieldpop", x: victim.x, y: victim.y, life: .3, r: victim.t.r });
+  if (victim.shield && !dot) { victim.shield = typeof victim.shield === "number" && victim.shield > 1 ? victim.shield - 1 : false; if (fx.length < 400) fx.push({ kind: "shieldpop", x: victim.x, y: victim.y, life: .3, r: victim.t.r });
     // spiked shield (research): whoever broke it takes 10 back
     if (hasUU(teams[victim.team], "smith", "spike") && attacker.hp !== undefined && attacker.alive && !attacker.isBase && !attacker.isTower) hit(victim, attacker, SPIKE_DMG, true);
     return; }
@@ -622,7 +621,6 @@ function hit(attacker, victim, dmg, dot, skill) { // skill: ability damage ignor
   // natural armour (knight): every direct hit is a few points smaller (never below 20%)
   if (!dot && victim.t.flat) dmg = Math.max(dmg * .2, dmg - victim.t.flat);
   // reinforced catapult (research): every hit on it is 3 smaller (never below 20%)
-  if (!dot && victim.type === "dia" && hasUU(teams[victim.team], "dia", "plate")) dmg = Math.max(dmg * .2, dmg - PLATE);
   // knights' defence aura: every aura knight nearby shaves 1 off each hit (never below 20% of the hit)
   if (!dot && hasUU(teams[victim.team], "sq", "aura")) {
     let n = 0; near(victim.x, victim.y, AURA_R, o => { if (o.alive && o.team === victim.team && o.type === "sq" && Math.hypot(o.x - victim.x, o.y - victim.y) < AURA_R) n++; });
@@ -633,10 +631,6 @@ function hit(attacker, victim, dmg, dot, skill) { // skill: ability damage ignor
   const home = teams[victim.team], atHome = home.alive && Math.hypot(victim.x - home.x, victim.y - home.y) < TURRET_R;
   if (atHome) dmg *= 1 - HOME_DEF;
   victim.hp -= dmg * (basicAtk ? 1 - DEF_STEP * home.def : 1); // shared defence upgrade: every unit, against basic attacks only
-  // ice block (research): a frost witch about to fall freezes herself solid for 5 s, once a minute
-  if (victim.type === "hex" && victim.hp < victim.t.hp * ICE_AT && !(victim.iceCd > time) && hasUU(home, "hex", "ice")) {
-    victim.hp = Math.max(victim.hp, 1); victim.iceT = time + ICE_DUR; victim.iceCd = time + ICE_CD; victim.charge = null;
-  }
   if (victim.hp <= 0) {
     victim.alive = false;
     if (victim.t.summon) { // skeletons: nobody's kill, no gold
@@ -648,9 +642,12 @@ function hit(attacker, victim, dmg, dot, skill) { // skill: ability damage ignor
       }
       return;
     }
-    // lingering soul: a researched cleric keeps healing from where it fell for a few seconds
-    if (victim.type === "heal" && hasUU(teams[victim.team], "heal", "soul")) souls.push({ team: victim.team, type: "heal", t: victim.t, x: victim.x, y: victim.y,
-      ab: 0, soul: true, alive: true, face: victim.face, jx: 0, born: time, dieT: time + SOUL_LIFE });
+    // ice shards (frost witch research): an enemy that dies inside a frost field bursts and stuns those around it
+    for (const z of frosts) if (z.team !== victim.team && hasUU(teams[z.team], "hex", "shard") && Math.hypot(victim.x - z.x, victim.y - z.y) < (z.curR || z.r0)) {
+      near(victim.x, victim.y, SHARD_R + 20, o => { if (o.alive && o.team === victim.team && Math.hypot(o.x - victim.x, o.y - victim.y) < SHARD_R + o.t.r) o.stunT = Math.max(o.stunT || 0, time + SHARD_STUN); });
+      if (fx.length < 400) fx.push({ kind: "pop", x: victim.x, y: victim.y, life: .35, color: "#bfe6ff", r: SHARD_R });
+      break;
+    }
     const killer = teams[attacker.team];
     killer.kills = (killer.kills || 0) + 1;
     if (BLOOD && killer.kills >= KILL_GOAL && !over) end(killer.id === PLAYER, killer);
@@ -955,7 +952,7 @@ function ability(u, dt) {
     if (!cand.length) return;
     u.ab = t.abCd - (hasUU(teams[u.team], "smith", "more") ? SMITH_MORE_CD : 0);
     cand.sort((a, b) => (b === u ? -1 : b.t.cost) - (a === u ? -1 : a.t.cost) || a.hp / a.t.hp - b.hp / b.t.hp);
-    for (const o of cand.slice(0, t.targets + (hasUU(teams[u.team], "smith", "more") ? 1 : 0))) { o.shield = true; if (fx.length < 400) fx.push({ kind: "forge", x0: u.x, y0: u.y, x: o.x, y: o.y, life: .5, color: teams[u.team].color }); }
+    for (const o of cand.slice(0, t.targets + (hasUU(teams[u.team], "smith", "more") ? 1 : 0))) { o.shield = hasUU(teams[u.team], "smith", "double") ? 2 : true; if (fx.length < 400) fx.push({ kind: "forge", x0: u.x, y0: u.y, x: o.x, y: o.y, life: .5, color: teams[u.team].color }); }
   } else if (t.ability === "heal") {
     const hurt = [];
     near(u.x, u.y, t.abR, o => { if (o.team === u.team && o.alive && o !== u && o.hp < o.t.hp && Math.hypot(o.x - u.x, o.y - u.y) < t.abR
@@ -966,7 +963,8 @@ function ability(u, dt) {
     const tm = teams[u.team];
     const amt = t.abHeal * (hasUU(tm, "heal", "power") ? HEAL_POWER : 1);
     for (const o of hurt.slice(0, t.targets + (hasUU(tm, "heal", "triage") ? 2 : 0))) {
-      o.hp = Math.min(o.t.hp, o.hp + amt); o.healT = time;
+      const urg = hasUU(tm, "heal", "urgent") ? 1 + URGENT_MAX * Math.min(1, (1 - o.hp / o.t.hp) / URGENT_AT) : 1; // the more it has lost, the more it gets: double below 10% hp
+      o.hp = Math.min(o.t.hp, o.hp + amt * urg); o.healT = time;
       fx.push({ kind: "heal", x0: u.x, y0: u.y, x: o.x, y: o.y, life: .7 });
     }
   } else if (t.ability === "raise") {
@@ -1120,9 +1118,9 @@ function update(dt) {
     const support = t.ability === "heal" || t.support;
     let threat = null, tdist = 0;
     if (support) { threat = best; tdist = bd; best = null; }
-    // windup: snipers stop 0.5 s to aim (research "move" removes it), catapults 1 s to load and swing
+    // windup: snipers stop 0.5 s to aim, catapults 1 s to load and swing
     let aiming = false;
-    const windup = u.type === "snipe" ? (hasUU(team, "snipe", "move") ? 0 : SNIPE_AIM) : u.type === "dia" ? (hasUU(team, "dia", "quick") ? CATA_QUICK : CATA_AIM) : 0;
+    const windup = u.type === "snipe" ? SNIPE_AIM : u.type === "dia" ? (hasUU(team, "dia", "quick") ? CATA_QUICK : CATA_AIM) : 0;
     if (windup) {
       if (!u.aim && best && bd <= reach && u.cd <= 0) { u.cd = Math.max(t.cd * (u.type === "dia" && hasUU(team, "dia", "quick") ? CATA_RELOAD : 1), windup); u.aim = { tgt: best, t: windup }; }
       if (u.aim) {
@@ -1130,7 +1128,7 @@ function update(dt) {
         if (!tg.alive || Math.hypot(tg.x - u.x, tg.y - u.y) - tr > reach + 80) u.aim = null;
         else if (a.t <= 0) {
           if (u.type === "dia") { const d = Math.hypot(tg.x - u.x, tg.y - u.y);
-            shells.push({ x0: u.x, y0: u.y - 10, x: tg.x, y: tg.y, t: 0, T: Math.max(.8, d / SHELL_SPD), from: u, dmg: t.dmg, color: team.color, bld: tg.isBase || tg.isTower ? tg : null }); }
+            shells.push({ x0: u.x, y0: u.y - 10, x: tg.x, y: tg.y, t: 0, T: Math.max(.8, d / SHELL_SPD), from: u, dmg: t.dmg, r: CATA_R * (hasUU(team, "dia", "wide") ? CATA_WIDE : 1), color: team.color, bld: tg.isBase || tg.isTower ? tg : null }); }
           else projs.push({ x: u.x, y: u.y, tgt: tg, from: u, dmg: t.dmg, color: team.color, big: false });
           u.aim = null;
         }
@@ -1257,9 +1255,15 @@ function update(dt) {
     const dx = tg.x - p.x, dy = tg.y - p.y, d = Math.hypot(dx, dy), sp = 420 * dt;
     const hitR = tg.isTower ? TOWER_R : tg.isBase ? BASE_R : tg.t.r;
     if (d < sp + hitR * .5) {
-      hit(p.from, tg, p.dmg); p.done = true;
-      // chain lightning (storm mage research): the bolt jumps on to nearby enemy units, 10% weaker each jump
-      if (p.from.type === "star" && hasUU(teams[p.from.team], "star", "chain")) {
+      let pdmg = p.dmg;
+      // focus fire (archer research): +5% per consecutive hit on the same target, up to +30%
+      if (p.from.type === "tri" && hasUU(teams[p.from.team], "tri", "focus")) { const a = p.from; a.focN = a.focTg === tg ? Math.min(FOCUS_MAX, (a.focN || 0) + 1) : 0; a.focTg = tg; pdmg *= 1 + FOCUS_STEP * a.focN; }
+      hit(p.from, tg, pdmg); p.done = true;
+      // weak spot (sniper research): killing a caster reloads at once
+      if (p.from.type === "snipe" && !tg.alive && tg.t && tg.t.armor === "light" && hasUU(teams[p.from.team], "snipe", "reload")) p.from.cd = 0;
+      // storm conduction (storm mage research): a bolt that strikes an enemy standing in one of our storms jumps on, 10% weaker each jump
+      const stormed = tg.t && fields.some(f => f.team === p.from.team && f.src.type === "star" && f.warn <= 0 && Math.hypot(tg.x - f.x, tg.y - f.y) < f.r);
+      if (p.from.type === "star" && stormed && hasUU(teams[p.from.team], "star", "chain")) {
         const seen = new Set([tg]); let cur = tg, dmg = p.dmg; const pts = [[tg.x, tg.y]];
         for (let k = 0; k < CHAIN_N; k++) {
           let nx = null, nd = CHAIN_R;
@@ -1290,14 +1294,15 @@ function update(dt) {
   for (const sh of shells) {
     sh.t += dt; if (sh.t < sh.T) continue;
     sh.done = true;
-    near(sh.x, sh.y, CATA_R, o => { const d = Math.hypot(o.x - sh.x, o.y - sh.y); if (o.alive && o.team !== sh.from.team && d < CATA_R + o.t.r * .5) hit(sh.from, o, sh.dmg * (1 - CATA_FALL * Math.min(1, d / CATA_R)) * (o.t.aoeRes || 1)); });
+    const SR = sh.r || CATA_R;
+    near(sh.x, sh.y, SR, o => { const d = Math.hypot(o.x - sh.x, o.y - sh.y); if (o.alive && o.team !== sh.from.team && d < SR + o.t.r * .5) hit(sh.from, o, sh.dmg * (1 - CATA_FALL * Math.min(1, d / SR)) * (o.t.aoeRes || 1)); });
     if (sh.bld && sh.bld.alive) hit(sh.from, sh.bld, sh.dmg);
     // fire pit (research): the impact spot keeps burning
     if (hasUU(teams[sh.from.team], "dia", "fire")) {
-      fields.push({ team: sh.from.team, x: sh.x, y: sh.y, r: FIRE_R, dps: FIRE_DPS, life: FIRE_DUR, warn: 0, src: { team: sh.from.team, type: "dia", t: TYPES.dia } });
-      fx.push({ kind: "firepit", x: sh.x, y: sh.y, r: FIRE_R, life: FIRE_DUR, dur: FIRE_DUR, seed: Math.random() * 99 });
+      fields.push({ team: sh.from.team, x: sh.x, y: sh.y, r: FIRE_R * SR / CATA_R, dps: FIRE_DPS, life: FIRE_DUR, warn: 0, src: { team: sh.from.team, type: "dia", t: TYPES.dia } });
+      fx.push({ kind: "firepit", x: sh.x, y: sh.y, r: FIRE_R * SR / CATA_R, life: FIRE_DUR, dur: FIRE_DUR, seed: Math.random() * 99 });
     }
-    fx.push({ kind: "cataboom", x: sh.x, y: sh.y, life: .4, color: sh.color, r: CATA_R, fire: hasUU(teams[sh.from.team], "dia", "fire"), seed: Math.random() * 99 }); shake = Math.max(shake, 2);
+    fx.push({ kind: "cataboom", x: sh.x, y: sh.y, life: .4, color: sh.color, r: SR, fire: hasUU(teams[sh.from.team], "dia", "fire"), seed: Math.random() * 99 }); shake = Math.max(shake, 2);
   }
   shells = shells.filter(sh => !sh.done);
 
@@ -1311,6 +1316,7 @@ function update(dt) {
   for (const z of frosts) {
     z.life -= dt;
     const r = z.r0 * (z.grow ? 1 + (FROST_GROW - 1) * Math.min(1, (z.dur - z.life) / z.dur) : 1);
+    z.curR = r;
     if (z.grow) z.vis.cur = r / (z.r0 * FROST_GROW);
     near(z.x, z.y, r, o => { if (o.alive && o.team !== z.team && !o.t.strat && Math.hypot(o.x - z.x, o.y - z.y) < r) o.weak = Math.max(o.weak || 0, time + z.life); });
   }
@@ -3026,11 +3032,11 @@ function draw() {
   // catapult impact warning: cached pixel-snapped danger circle + closing target ring + crosshair
   for (const sh of shells) {
     const k = Math.max(0, Math.min(1, sh.t / sh.T)), hot = k > .78;
-    const wr = cataWarnRing(CATA_R), ww = wr.width * P;
+    const SR = sh.r || CATA_R, wr = cataWarnRing(SR), ww = wr.width * P;
     ctx.globalAlpha = .75 + .25 * k;
     ctx.drawImage(wr, snap(sh.x - ww / 2), snap(sh.y - ww / 2), ww, ww);
     // closing pixel-snapped target ring (Bresenham octants)
-    const ri = Math.max(2 * P, CATA_R * (1 - k));
+    const ri = Math.max(2 * P, SR * (1 - k));
     const cx0 = snap(sh.x), cy0 = snap(sh.y);
     let bx = Math.max(2, Math.round(ri / P)), by = 0, err = 1 - bx;
     const rpts = [];
