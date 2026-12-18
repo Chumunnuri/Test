@@ -403,7 +403,8 @@ const AI_WEIGHTS = [["tri", 20], ["sq", 13], ["zerk", 7], ["flail", 6], ["dia", 
 const AI_TOTAL = AI_WEIGHTS.reduce((s, [, w]) => s + w, 0);
 // steep curve: level 1 is cheap, stacking levels gets expensive fast (80, 180, 300, 440, 600)
 let ATK_STEP = .15, DEF_STEP = .1; // per level; both work on every unit, basic attacks only
-const UPG_PRICE = { atk: 55, def: 35, spd: 80, mov: 40 }; // atk/def lift every unit (basic attacks only); mov only the free units
+const UPG_PRICE = { atk: 55, def: 35, spd: 80, mov: 50 }; // atk/def lift every unit (basic attacks only); mov too (+10% move speed a level)
+const MOV_STEP = .1;
 const UPG_CURVE = [.9, 2.25, 3.75, 5.5, 7.5]; // cheap first level so an early upgrade is a real option
 // -10% on the old prices, rounded to 10
 const upgCost = (lv, kind) => kind === "eco" ? ECO_COST[Math.min(lv, 2)] : Math.round(Math.round(UPG_PRICE[kind] * UPG_CURVE[Math.min(lv, UPG_CURVE.length - 1)] / 5) * 5 * .9 / 10) * 10;
@@ -1754,9 +1755,9 @@ function update(dt) {
     let vx = 0, vy = 0;
     if (tx !== null) {
       const d = Math.hypot(tx - u.x, ty - u.y) || 1;
-      const sp = t.speed * (bought(u) ? 1 : 1 + .15 * team.mov) * (u.weak > time ? .5 : 1) * (u.crippleT > time ? 1 - CRIPPLE_SLOW : 1) * (u.rallyT > time ? 1 + RALLY_SPD : 1);
+      const sp = t.speed * (1 + MOV_STEP * team.mov) * (u.weak > time ? .5 : 1) * (u.crippleT > time ? 1 - CRIPPLE_SLOW : 1) * (u.rallyT > time ? 1 + RALLY_SPD : 1);
       let spd = sp;
-      if (u.type === "cav" && !(u.backT > time)) { let mates = 0; near(u.x, u.y, CAV_ALONE, q => { if (q.alive && q.team === u.team && q !== u && !q.t.summon) mates++; }); if (mates >= 3) spd = Math.min(sp, CAV_ESCORT); }
+      if (u.type === "cav" && !(u.backT > time)) { let mates = 0; near(u.x, u.y, CAV_ALONE, q => { if (q.alive && q.team === u.team && q !== u && !q.t.summon) mates++; }); if (mates >= 3) spd = Math.min(sp, CAV_ESCORT * (1 + MOV_STEP * team.mov)); }
       vx = (tx - u.x) / d * spd; vy = (ty - u.y) / d * spd;
     }
     // separation
@@ -5411,14 +5412,14 @@ const TIPS = { tri: "기본 원거리 유닛.",
   atk: "모든 유닛 일반 공격 피해 +15%. 스킬 피해는 제외. 최대 5단계.",
   def: "모든 유닛이 받는 일반 공격 피해 -10%, 성·수호탑 -8%. 스킬 피해는 제외. 최대 5단계.",
   spd: "병사 생산 속도 +20%. 최대 5단계.",
-  mov: "병사·해골 이동 속도 +15%. 구매 유닛은 제외. 최대 5단계.",
+  mov: "모든 유닛 이동 속도 +10%. 최대 5단계.",
   eco: "수입 초당 +1원. 최대 3단계." };
 // ---------- rich tooltip card ----------
 const tipEl = document.getElementById("tip");
 const NAMES_K = { flail: "철퇴병", tri: "궁수", sq: "방패병", cav: "기사", dia: "투석기", snipe: "저격수", star: "폭풍술사", hex: "서리마녀", heal: "사제", zerk: "광전사", necro: "강령술사", smith: "대장장이",
   atk: "공격 업그레이드", def: "방어 업그레이드", spd: "생산 업그레이드", mov: "이속 업그레이드", eco: "경제 업그레이드" };
 const UPG_EFFECT = { atk: lv => `일반 공격 +${lv * 15}%`, def: lv => `받는 일반 공격 피해 -${lv * 10}%`, spd: lv => `생산 속도 +${lv * 20}%`,
-  mov: lv => `이동 속도 +${lv * 15}%`, eco: lv => `수입 +${lv}원/초` };
+  mov: lv => `이동 속도 +${lv * 10}%`, eco: lv => `수입 +${lv}원/초` };
 // HUD icons come from the same pixel art as the map
 const iconCache = {};
 function pixImg(key, make, size) {
