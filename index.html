@@ -34,9 +34,10 @@
   .buy b { font: 700 14px/1.1 var(--px); }
   .buy span { font-size: 11px; color: #6a4f36; font-variant-numeric: tabular-nums; }
   .buy kbd { position: absolute; top: -9px; right: -7px; font: 700 11px/1 var(--px); background: var(--ink); color: var(--gold); padding: 3px 4px; }
-  .buy:hover:not(:disabled) { background: #fff3cf; }
-  .buy:active:not(:disabled) { transform: translateY(3px); box-shadow: inset 3px 3px 0 var(--parch2); }
-  .buy:disabled { filter: grayscale(.8) brightness(.75); cursor: default; }
+  .buy:hover:not(.off) { background: #fff3cf; }
+  .buy:active:not(.off) { transform: translateY(3px); box-shadow: inset 3px 3px 0 var(--parch2); }
+  /* unaffordable: greyed by a class, not `disabled`, so the research ▲ on it still takes clicks */
+  .buy.off { filter: grayscale(.8) brightness(.75); cursor: default; }
   .buy.strat { background: #ffe39a; box-shadow: inset -3px -3px 0 #d9a92f, inset 3px 3px 0 #fff2c4, 0 3px 0 var(--ink); }
   .buy.up { background: #d9e6f5; box-shadow: inset -3px -3px 0 #a9bdd8, inset 3px 3px 0 #f3f8ff, 0 3px 0 var(--ink); }
   #target { align-self: center; font-size: 12px; color: var(--parch2); min-width: 120px; padding: 0 6px; }
@@ -75,7 +76,7 @@
   .buy .ub { position: absolute; left: -7px; bottom: -8px; font: 700 10px/1 var(--px); font-style: normal; background: var(--gold); color: var(--ink);
     border: 2px solid var(--ink); padding: 2px 3px; cursor: pointer; }
   .buy .ub:hover { background: #fff3cf; } .buy .ub.all { background: #9fdc7a; }
-  .buy:disabled .ub { filter: none; }
+  .buy .ub::before { content: ""; position: absolute; inset: -5px; } /* bigger hit area than the little tab */
   #uupg { position: fixed; z-index: 4; display: none; width: 250px; padding: 8px; flex-direction: column; gap: 6px; }
   #uupg.show { display: flex; }
   #uupg .hd { display: flex; align-items: center; gap: 6px; font: 700 14px/1 var(--px); color: var(--gold); }
@@ -5526,7 +5527,7 @@ btns.forEach(b => {
     ub.addEventListener("click", e => { e.stopPropagation(); openUnitUpg(k, b); });
     b.appendChild(ub);
   }
-  b.onclick = () => { b.dataset.type ? buy(teams[PLAYER], k) : upgrade(teams[PLAYER], k); if (tipBtn === b) showTip(b); };
+  b.onclick = () => { if (b.classList.contains("off")) return; b.dataset.type ? buy(teams[PLAYER], k) : upgrade(teams[PLAYER], k); if (tipBtn === b) showTip(b); };
   b.addEventListener("mouseenter", () => showTip(b));
   b.addEventListener("mouseleave", () => { tipEl.classList.remove("show"); tipBtn = null; });
 });
@@ -5553,12 +5554,12 @@ function hud() {
     if (b.dataset.upg) {
       const lv = me[b.dataset.upg];
       span.textContent = lv >= maxLv(b.dataset.upg) ? `Lv${lv} 최대` : `Lv${lv} · ${upgCost(lv, b.dataset.upg)}원`;
-      b.disabled = !me.alive || lv >= maxLv(b.dataset.upg) || me.money < upgCost(lv, b.dataset.upg);
+      b.classList.toggle("off", !me.alive || lv >= maxLv(b.dataset.upg) || me.money < upgCost(lv, b.dataset.upg));
     } else {
       const k = b.dataset.type, c = unitCost(me, k, pop), full = pop + POP[k] > POP_MAX;
       const html = full ? "인구 초과" : `${c}원<small> · 인구${POP[k]}</small>`; if (span.innerHTML !== html) span.innerHTML = html;
       span.classList.toggle("dear", c > baseCost(me, k));
-      b.disabled = !me.alive || me.money < c || full;
+      b.classList.toggle("off", !me.alive || me.money < c || full);
     }
   });
   renderUnitUpg();
