@@ -2401,6 +2401,37 @@ const SPR = {
   ]] },
 };
 // all units now share one pixel size; strategic units are simply drawn bigger by their art
+// dedicated compact shop/tooltip icons for wide sprites (same material-key row format as SPR, shaded by shade())
+const ICON_SPR = {
+  cav: [ // knight icon (27x26): 3/4 warhorse in team caparison & steel chamfron, plumed great helm, kite shield, raised upright lance with swallowtail pennant
+    "....TTTTT.......m..........",
+    "..TTTTTTTT.....mmm.........",
+    ".TTTT..TTgT....mmTTTTTT....",
+    "TTT...mmmmmm...wwTTggTTT...",
+    ".....mmmmmmmm..wwTTTTTT....",
+    ".....mmmkkkkm..wwTT..TT....",
+    ".....mmmmmmmm..ww..........",
+    ".....mmmkmmkm..ww...H.H....",
+    "......mmmmmm...ww..hHHHH...",
+    "...mmmmTTTTmm..ww.hHHmmH...",
+    ".UUUUUUUTTTTmm.gg.hHHkmmHH.",
+    ".UUUggUUTTTTmmmmg.hHHlmmHHH",
+    ".UgggggUTTTTmmmww.hHHHlmmHk",
+    ".UUUggUUTTTlllMww.hHHHHlHHl",
+    "..UUggUUTTlllMMHHhhHHHHH...",
+    ".hUUggUUTTTTTTTHHHHHHHH....",
+    "hh..UUUUTTTTTTTTTTTTTTHHH..",
+    "hh.HHUU.TTTTTTTTTTTTTTTHH..",
+    "h..HHHHHTTTTTTTTTTTTTTTHH..",
+    "...HHHHHTTTTTTTTTTTTTTTHH..",
+    "...HHH.HgTTTTTTTTTTTTTgHH..",
+    ".......gggggggg..gggggggg..",
+    ".....HHH..hh.......hh..HHH.",
+    "....HHH....hh......hh...HHH",
+    "...HH......hh.......hh...HH",
+    "...kk......kk.......kk...kk",
+  ],
+};
 
 // shade a material map: a pixel is lit where its material ends above or to the left, dark where it ends
 // below or to the right, darkest on the lower-right corner. ink outline all round, 1 px.
@@ -5394,9 +5425,8 @@ function pixImg(key, make, size) {
   if (!iconCache[key]) iconCache[key] = make().toDataURL();
   return `<img src="${iconCache[key]}" width="${size}" height="${size}" alt="" style="image-rendering:pixelated;object-fit:contain">`;
 }
-// icons: very wide sprites are cropped so the figure isn't shrunk to fit (the knight's lance tip and tail stick out)
-const ICON_CROP = { cav: [0, 38] }; // columns [from, to), rows [from, to)
-const unitImg = (k, size = 34) => pixImg("u" + k, () => { const s = SPR[k], c = ICON_CROP[k]; let r = s.rows.concat(s.legs[0]); if (c) r = r.slice(c[2] ?? 0, c[3] ?? r.length).map(x => x.slice(c[0], c[1])); return shade(r, COLORS[PLAYER], 0); }, size);
+// icons: dedicated ICON_SPR overrides wide sprites (e.g. knight) so they match the other icons' visual weight
+const unitImg = (k, size = 34) => pixImg("u" + k, () => shade(ICON_SPR[k] || SPR[k].rows.concat(SPR[k].legs[0]), COLORS[PLAYER], 0), size);
 const upgImg = (k, size = 34) => pixImg("g" + k, () => paint(ICONS[k], COLORS[PLAYER], 0), size);
 const COIN_IMG = () => upgImg("eco", 22);
 function tipHtml(k) {
