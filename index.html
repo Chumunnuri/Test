@@ -401,15 +401,12 @@ const ECO_COST = [140, 210, 280]; // economy: +1 money/s per level
 const AI_WEIGHTS = [["tri", 20], ["sq", 13], ["zerk", 7], ["flail", 6], ["dia", 10], ["snipe", 5], ["heal", 6], ["necro", 6], ["star", 8], ["hex", 7],
   ["atk", 9], ["def", 9], ["spd", 9], ["mov", 7], ["eco", 6]];
 const AI_TOTAL = AI_WEIGHTS.reduce((s, [, w]) => s + w, 0);
-// steep curve: level 1 is cheap, stacking levels gets expensive fast (80, 180, 300, 440, 600)
 let ATK_STEP = .15, DEF_STEP = .1; // per level; both work on every unit, basic attacks only
 const UPG_PRICE = { atk: 55, def: 35, spd: 80, mov: 50 }; // atk/def lift every unit (basic attacks only); mov too (+10% move speed a level)
 const MOV_STEP = .1;
-const UPG_CURVE = [.9, 2.25, 3.75, 5.5, 7.5]; // cheap first level so an early upgrade is a real option
-// -10% on the old prices, rounded to 10
-// move speed climbs gently: every level is the same +10% for the whole army
-const MOV_COST = [50, 90, 140, 200, 270];
-const upgCost = (lv, kind) => kind === "eco" ? ECO_COST[Math.min(lv, 2)] : kind === "mov" ? MOV_COST[Math.min(lv, 4)] : Math.round(Math.round(UPG_PRICE[kind] * UPG_CURVE[Math.min(lv, UPG_CURVE.length - 1)] / 5) * 5 * .9 / 10) * 10;
+// every level gives the same step, so prices climb gently (no x2.5 jump after the first level)
+const UPG_COST = { atk: [70, 120, 180, 250, 330], def: [40, 80, 120, 170, 230], spd: [90, 170, 260, 360, 480], mov: [50, 90, 140, 200, 270] };
+const upgCost = (lv, kind) => kind === "eco" ? ECO_COST[Math.min(lv, 2)] : UPG_COST[kind][Math.min(lv, 4)];
 // anti-siege: steady income, and fighting at home is easier
 const INCOME = 3;          // money per second for every living base
 const HOME_DEF = .25;      // units near their own base take 25% less damage
