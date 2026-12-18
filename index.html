@@ -1939,7 +1939,7 @@ if (window.ResizeObserver) new ResizeObserver(() => { if (document.body.classLis
 function resize() {
   applyLayout();
   // keep looking at the same spot through rotations and fullscreen changes
-  const keep = cv.width ? { z: zoom, x: (cv.width / 2 - ox) / scale, y: (cv.height / 2 - oy) / scale } : null;
+  const keep = cv.width ? { z: zoom, x: (vcx - ox) / scale, y: (vcy - oy) / scale } : null;
   dpr = Math.min(2, window.devicePixelRatio || 1); // phones report 3+; 2 is plenty for pixel art and much cheaper
   cv.width = innerWidth * dpr; cv.height = innerHeight * dpr;
   cv.style.width = innerWidth + "px"; cv.style.height = innerHeight + "px";
@@ -1951,8 +1951,7 @@ function resize() {
     if (bc.contains("p")) { // portrait: panels sit along the bottom, the map gets everything above them
       const rr = document.getElementById("railR"); rr.style.bottom = (innerHeight - document.getElementById("railL").getBoundingClientRect().top + 4) + "px";
       left = right = 0; top = 4; bottom = innerHeight - rr.getBoundingClientRect().top + 4;
-    } else document.getElementById("railR").style.bottom = "";
-    bottom = bc.contains("d") && !bc.contains("min") && !bc.contains("nohelp") ? 40 : 4;
+    } else { document.getElementById("railR").style.bottom = ""; bottom = bc.contains("d") && !bc.contains("min") && !bc.contains("nohelp") ? 40 : 4; }
   } else { top = document.getElementById("hud").getBoundingClientRect().bottom + 8; bottom = document.body.classList.contains("min") || document.body.classList.contains("nohelp") ? 8 : 40; }
   const aw = innerWidth - left - right, ah = innerHeight - top - bottom;
   const VIEW = 2 * (RING + 120) + 40; // the whole island plus a margin
@@ -1960,16 +1959,17 @@ function resize() {
   scale = fitScale; zoom = 1;
   ox = left * dpr + (aw * dpr - W * scale) / 2; oy = top * dpr + (ah * dpr - H * scale) / 2;
   fitOx = ox; fitOy = oy;
-  if (keep && keep.z > 1.001) { zoom = keep.z; scale = fitScale * zoom; ox = cv.width / 2 - keep.x * scale; oy = cv.height / 2 - keep.y * scale; clampCam(); }
+  vcx = (left + aw / 2) * dpr; vcy = (top + ah / 2) * dpr; // centre of the open map area, not of the whole screen (the panels cover the rest)
+  if (keep && keep.z > 1.001) { zoom = keep.z; scale = fitScale * zoom; ox = vcx - keep.x * scale; oy = vcy - keep.y * scale; clampCam(); }
 }
 // centre the camera on the player's castle, close enough to read the units
 function focusHome(z = 2.6) {
   const me = teams[PLAYER]; zoom = 1; scale = fitScale; ox = fitOx; oy = fitOy;
   zoomAt(me.x * scale + ox, me.y * scale + oy, z);
-  pan(cv.width / 2 - (me.x * scale + ox), cv.height / 2 - ((me.y - 120) * scale + oy));
+  pan(vcx - (me.x * scale + ox), vcy - ((me.y - 120) * scale + oy));
 }
 // ---------- camera: zoom around a screen point (device px), pan by delta ----------
-let fitScale = 1, fitOx = 0, fitOy = 0, zoom = 1;
+let fitScale = 1, fitOx = 0, fitOy = 0, zoom = 1, vcx = 0, vcy = 0; // vcx/vcy: centre of the open map area (device px)
 function zoomAt(sx, sy, factor) {
   const nz = Math.max(1, Math.min(document.body.classList.contains("m") ? 7 : 4, zoom * factor));
   const wx = (sx - ox) / scale, wy = (sy - oy) / scale;
@@ -1980,8 +1980,8 @@ function zoomAt(sx, sy, factor) {
 function pan(dx, dy) { ox += dx; oy += dy; clampCam(); }
 function clampCam() {
   if (zoom <= 1.001) { zoom = 1; scale = fitScale; ox = fitOx; oy = fitOy; return; }
-  // keep the screen centre over the map
-  const cx = cv.width / 2, cy = cv.height / 2;
+  // keep the centre of the open map area over the map
+  const cx = vcx, cy = vcy;
   ox = Math.min(cx, Math.max(cx - W * scale, ox));
   oy = Math.min(cy, Math.max(cy - H * scale, oy));
 }
@@ -5660,8 +5660,8 @@ addEventListener("keydown", e => {
   if (menuPage) return; // no buying behind the menu
   if (e.key === "p" || e.key === "P") paused = !paused;
   if (e.key === "Tab") { e.preventDefault(); toggleHud(); }
-  if (e.key === "+" || e.key === "=") zoomAt(cv.width / 2, cv.height / 2, 1.25);
-  if (e.key === "-" || e.key === "_") zoomAt(cv.width / 2, cv.height / 2, 0.8);
+  if (e.key === "+" || e.key === "=") zoomAt(vcx, vcy, 1.25);
+  if (e.key === "-" || e.key === "_") zoomAt(vcx, vcy, 0.8);
   if (e.key === " " && e.target === document.body) { e.preventDefault(); clampCam(zoom = 1); }
 });
 // ---------- menu ----------
