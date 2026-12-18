@@ -1176,10 +1176,21 @@ function end(win, by) {
 
 // ---------- AI ----------
 // knight charge: ride straight down the locked line, trampling whatever is in the way; a shield bearer blocks it
+// can a knight charge at o? the whole run (to 30 past the target, as chargeStep rides it) must miss walls and the plaza ring,
+// checked with the same body margin chargeStep stops at
+function chargeClear(u, o) {
+  const dx = o.x - u.x, dy = o.y - u.y, d = Math.hypot(dx, dy) || 1, L = d + 30, ex = u.x + dx / d * L, ey = u.y + dy / d * L;
+  if (walled(u.x, u.y, ex, ey)) return false;
+  for (let k = 8; k <= L; k += 8) if (inRock(u.x + dx / d * k, u.y + dy / d * k, u.t.r * .6 + 2)) return false;
+  return true;
+}
 function chargeStep(u, dt) {
   const c = u.charge, tg = c.tgt, step = Math.min(c.left, CHARGE_SPD * dt), tm = teams[u.team];
   const nx = u.x + c.dx * step, ny = u.y + c.dy * step;
-  if (walled(u.x, u.y, nx, ny) || inRock(nx, ny, u.t.r * .6)) { u.charge = null; return; }
+  if (walled(u.x, u.y, nx, ny) || inRock(nx, ny, u.t.r * .6)) { // ran into a wall: still strike the target if it's right there
+    if (tg.alive && Math.hypot(tg.x - u.x, tg.y - u.y) < u.t.r + tg.t.r + 30) { hit(u, tg, CHARGE_HIT, false, true); shake = Math.max(shake, 3); u.cd = .5;
+      fx.push({ kind: "chargehit", x: tg.x, y: tg.y, life: .35, color: tm.color, r: 22, dx: c.dx, dy: c.dy }); }
+    u.charge = null; return; }
   u.x = nx; u.y = ny; c.left -= step; u.mv = true; u.face = c.dx >= 0 ? 1 : -1;
   if (fx.length < 400 && Math.random() < .6) fx.push({ kind: "dust", x: u.x - c.dx * 14, y: u.y + u.t.r - 4, life: .45, dx: c.dx, dy: c.dy, seed: Math.random() * 99 });
   const bonus = 0;
@@ -1434,7 +1445,7 @@ function ability(u, dt) {
     near(u.x, u.y, holdR, o => {
       if (!o.alive || o.team === u.team || o.t.armor !== "light" || o.t.summon || o.iceT > time) return;
       const d = Math.hypot(o.x - u.x, o.y - u.y);
-      if (d < CHARGE_MIN || d > holdR || walled(u.x, u.y, o.x, o.y) || arcBlocked(u.x, u.y, o.x, o.y, t.r * .6)) return;
+      if (d < CHARGE_MIN || d > holdR || !chargeClear(u, o)) return;
       if (d > reachR) { lightNear = true; return; }
       const sc = (o.castT > time ? 1e4 : 0) + (CHARGE_PRI[o.type] || 1) * 100 - d * .2; // a mage mid-cast comes first
       if (sc > ts) { ts = sc; tg = o; }
@@ -1448,7 +1459,7 @@ function ability(u, dt) {
       near(u.x, u.y, reachR, o => {
         if (!o.alive || o.team === u.team || o.t.summon || o.iceT > time) return;
         const d = Math.hypot(o.x - u.x, o.y - u.y);
-        if (d >= CHARGE_MIN && d <= reachR && !walled(u.x, u.y, o.x, o.y) && !arcBlocked(u.x, u.y, o.x, o.y, t.r * .6)) cands.push([o, d]);
+        if (d >= CHARGE_MIN && d <= reachR && chargeClear(u, o)) cands.push([o, d]);
       });
       cands.sort((a, b) => a[1] - b[1]);
       for (const [o, d] of cands.slice(0, CHARGE_CANDS)) {
