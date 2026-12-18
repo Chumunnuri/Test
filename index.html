@@ -898,6 +898,7 @@ let GRACE = 60, AI_INC = 1; // seconds before AI starts attacking bases; AI inco
 
 // ---------- state ----------
 let shells = [];
+const SHELL_DODGE = .5; // share of catapult stones a bot unit standing under the mark tries to step out of
 let teams, units, projs, fx, paused, over, lastT, time, shake = 0;
 const PLAYER = 0;
 
@@ -1344,6 +1345,24 @@ function score(me, t) { return Math.hypot(t.x - me.x, t.y - me.y) + t.hp * .15 +
 // no per-frame pushing at the rim, so the crowd scatters instead of sliding along an invisible wall.
 function stormDodge(u, t, tx, ty, set) {
   if (u.dodgeK === undefined) u.dodgeK = Math.random();
+  // catapult stones: about half the time a bot sees the marked circle in time and steps out of it before the stone lands
+  if (!t.summon) {
+    if (u.sflee && u.sflee.sh.done) u.sflee = null;
+    if (u.sflee) { if (Math.hypot(u.sflee.x - u.x, u.sflee.y - u.y) > 4) { set([u.sflee.x, u.sflee.y]); return; } }
+    else for (const sh of shells) {
+      if (sh.from.team === u.team || sh.t < .15 + .3 * u.dodgeK) continue;   // reaction time 0.15 - 0.45 s
+      const R = (sh.r || CATA_R) + t.r * .5 + 6, dx = u.x - sh.x, dy = u.y - sh.y, d = Math.hypot(dx, dy);
+      if (d >= R) continue;
+      const roll = Math.sin((sh.k + u.dodgeK) * 12.9898) * 43758.5453;
+      if (roll - Math.floor(roll) >= SHELL_DODGE) continue;                // this one goes unnoticed
+      const a = d > 1 ? Math.atan2(dy, dx) : u.dodgeK * 6.28;
+      for (const da of [0, .7, -.7, 1.4, -1.4]) {
+        const x = sh.x + Math.cos(a + da) * R, y = sh.y + Math.sin(a + da) * R;
+        if (walled(u.x, u.y, x, y) || inRock(x, y, t.r * .6)) continue;
+        u.sflee = { sh, x, y }; set([x, y]); return;
+      }
+    }
+  }
   if (u.dodgeK > .88) return;                                    // ~1 in 8 just doesn't notice
   if (u.flee && !fields.includes(u.flee.f)) u.flee = null;       // storm over: back to normal orders
   if (u.flee) {
@@ -1641,7 +1660,7 @@ function update(dt) {
         if (!tg.alive || Math.hypot(tg.x - u.x, tg.y - u.y) - tr > reach + 80) u.aim = null;
         else if (a.t <= 0) {
           if (u.type === "dia") { const d = Math.hypot(tg.x - u.x, tg.y - u.y);
-            shells.push({ x0: u.x, y0: u.y - 10, x: tg.x, y: tg.y, t: 0, T: Math.max(.8, d / SHELL_SPD), from: u, dmg: t.dmg, r: CATA_R * (hasUU(team, "dia", "wide") ? CATA_WIDE : 1), color: team.color, bld: tg.isBase || tg.isTower ? tg : null }); }
+            shells.push({ k: Math.random(), x0: u.x, y0: u.y - 10, x: tg.x, y: tg.y, t: 0, T: Math.max(.8, d / SHELL_SPD), from: u, dmg: t.dmg, r: CATA_R * (hasUU(team, "dia", "wide") ? CATA_WIDE : 1), color: team.color, bld: tg.isBase || tg.isTower ? tg : null }); }
           else projs.push({ x: u.x, y: u.y, tgt: tg, from: u, dmg: t.dmg, color: team.color, big: false });
           u.aim = null;
         }
