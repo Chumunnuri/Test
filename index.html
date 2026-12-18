@@ -407,7 +407,9 @@ const UPG_PRICE = { atk: 55, def: 35, spd: 80, mov: 50 }; // atk/def lift every 
 const MOV_STEP = .1;
 const UPG_CURVE = [.9, 2.25, 3.75, 5.5, 7.5]; // cheap first level so an early upgrade is a real option
 // -10% on the old prices, rounded to 10
-const upgCost = (lv, kind) => kind === "eco" ? ECO_COST[Math.min(lv, 2)] : Math.round(Math.round(UPG_PRICE[kind] * UPG_CURVE[Math.min(lv, UPG_CURVE.length - 1)] / 5) * 5 * .9 / 10) * 10;
+// move speed climbs gently: every level is the same +10% for the whole army
+const MOV_COST = [50, 90, 140, 200, 270];
+const upgCost = (lv, kind) => kind === "eco" ? ECO_COST[Math.min(lv, 2)] : kind === "mov" ? MOV_COST[Math.min(lv, 4)] : Math.round(Math.round(UPG_PRICE[kind] * UPG_CURVE[Math.min(lv, UPG_CURVE.length - 1)] / 5) * 5 * .9 / 10) * 10;
 // anti-siege: steady income, and fighting at home is easier
 const INCOME = 3;          // money per second for every living base
 const HOME_DEF = .25;      // units near their own base take 25% less damage
